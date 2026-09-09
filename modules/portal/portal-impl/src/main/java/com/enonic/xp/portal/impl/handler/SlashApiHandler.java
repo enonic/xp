@@ -51,6 +51,7 @@ import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.dispatch.DispatchConstants;
+import com.enonic.xp.web.serializer.WebSerializerService;
 import com.enonic.xp.web.sse.SseConfig;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
@@ -83,6 +84,8 @@ public class SlashApiHandler
 
     private final ScopeService scopeService;
 
+    private final WebSerializerService webSerializerService;
+
     private volatile boolean mediaApiAutoMount = true;
 
     @Activate
@@ -92,7 +95,7 @@ public class SlashApiHandler
                             @Reference final AdminToolDescriptorService adminToolDescriptorService,
                             @Reference final DynamicUniversalApiHandlerRegistry universalApiHandlerRegistry,
                             @Reference final SseManager sseManager, @Reference final PortalScriptService scriptService,
-                            @Reference final ScopeService scopeService )
+                            @Reference final ScopeService scopeService, @Reference final WebSerializerService webSerializerService )
     {
         this.controllerScriptFactory = controllerScriptFactory;
         this.apiDescriptorService = apiDescriptorService;
@@ -103,6 +106,7 @@ public class SlashApiHandler
         this.sseManager = sseManager;
         this.scriptService = scriptService;
         this.scopeService = scopeService;
+        this.webSerializerService = webSerializerService;
     }
 
     @Activate
@@ -168,6 +172,11 @@ public class SlashApiHandler
             }
         }
 
+        if ( portalRequest.getBody() == null && portalRequest.getRawRequest() != null )
+        {
+            portalRequest.setBody( readBody( portalRequest.getRawRequest() ) );
+        }
+
         final Supplier<WebResponse> handler;
         if ( preflight )
         {
@@ -181,6 +190,18 @@ public class SlashApiHandler
         }
 
         return execute( portalRequest, descriptorKey, handler );
+    }
+
+    private Object readBody( final HttpServletRequest rawRequest )
+    {
+        try
+        {
+            return webSerializerService.readBody( rawRequest );
+        }
+        catch ( IOException e )
+        {
+            throw new UncheckedIOException( e );
+        }
     }
 
     private ApiDescriptor resolveApiDescriptor( DynamicUniversalApiHandler dynamicApiHandler, final DescriptorKey descriptorKey )
