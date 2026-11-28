@@ -1,7 +1,9 @@
 package com.enonic.xp.impl.server.rest;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -13,14 +15,17 @@ import org.slf4j.LoggerFactory;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationDescriptor;
 import com.enonic.xp.app.ApplicationDescriptorService;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.event.EventPublisher;
+import com.enonic.xp.icon.Icon;
 import com.enonic.xp.impl.server.rest.model.ApplicationActionResultJson;
 import com.enonic.xp.impl.server.rest.model.ApplicationInstallParams;
 import com.enonic.xp.impl.server.rest.model.ApplicationInfoJson;
 import com.enonic.xp.impl.server.rest.model.ApplicationParams;
+import com.enonic.xp.util.ByteSizeParser;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.multipart.MultipartForm;
 import com.enonic.xp.web.multipart.MultipartItem;
@@ -52,7 +57,9 @@ public class ApplicationResourceService
     @Modified
     public void activate( final AppManagementConfig config )
     {
-        this.applicationLoader = new ApplicationLoader( allowedUrls( config ), checksumRequired( config ) );
+        this.applicationLoader = new ApplicationLoader( allowedUrls( config ), checksumRequired( config ), maxSize( config ),
+                                                        maxRedirects( config ), connectTimeoutMillis( config ),
+                                                        readTimeoutMillis( config ) );
     }
 
     static String allowedUrls( final AppManagementConfig config )
@@ -65,6 +72,31 @@ public class ApplicationResourceService
     {
         final String pull = config.pull_checksumRequired();
         return pull.isBlank() ? config.installUrl_checksumRequired() : Boolean.parseBoolean( pull.strip() );
+    }
+
+    static long maxSize( final AppManagementConfig config )
+    {
+        return ByteSizeParser.parse( config.pull_maxSize().strip() );
+    }
+
+    static int maxRedirects( final AppManagementConfig config )
+    {
+        return config.pull_maxRedirects();
+    }
+
+    static int connectTimeoutMillis( final AppManagementConfig config )
+    {
+        return parseTimeoutMillis( config.pull_connectTimeout() );
+    }
+
+    static int readTimeoutMillis( final AppManagementConfig config )
+    {
+        return parseTimeoutMillis( config.pull_readTimeout() );
+    }
+
+    private static int parseTimeoutMillis( final String duration )
+    {
+        return Math.toIntExact( Duration.parse( duration.strip() ).toMillis() );
     }
 
     public ApplicationInfoJson install( final MultipartForm form )
@@ -132,6 +164,16 @@ public class ApplicationResourceService
             .toList();
     }
 
+    public List<ApplicationInfoJson> getGlobalApplications()
+    {
+        return getInstalledApplications().stream().filter( application -> !application.getLocal() && !application.getSystem() ).toList();
+    }
+
+    public boolean isLocalApplication( final ApplicationKey applicationKey )
+    {
+        return applicationService.isLocalApplication( applicationKey );
+    }
+
     public ApplicationInfoJson getInstalledApplication( final ApplicationKey applicationKey )
     {
         final Application application = applicationService.getInstalledApplication( applicationKey );
@@ -141,6 +183,15 @@ public class ApplicationResourceService
         }
         return ApplicationInfoJson.create( application, applicationDescriptorService.get( applicationKey ),
                                         applicationService.isLocalApplication( application.getKey() ) );
+    }
+
+    public Optional<Icon> getApplicationIcon( final ApplicationKey applicationKey )
+    {
+        if ( applicationService.getInstalledApplication( applicationKey ) == null )
+        {
+            return Optional.empty();
+        }
+        return Optional.ofNullable( applicationDescriptorService.get( applicationKey ) ).map( ApplicationDescriptor::getIcon );
     }
 
     public ApplicationActionResultJson uninstall( final ApplicationParams params )

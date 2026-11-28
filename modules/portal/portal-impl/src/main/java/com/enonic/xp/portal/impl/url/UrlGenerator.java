@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 
 import com.enonic.xp.exception.NotFoundException;
 import com.enonic.xp.portal.impl.exception.OutOfScopeException;
+import com.enonic.xp.portal.url.ContentOutOfScopeException;
 import com.enonic.xp.portal.url.UrlGeneratorParams;
 
 import static com.google.common.base.Strings.isNullOrEmpty;
@@ -28,6 +29,12 @@ final class UrlGenerator
             final String queryParams = nullToEmpty( params.getQueryString() != null ? params.getQueryString().get() : null );
 
             return baseUrl + path + queryParams;
+        }
+        catch ( ContentOutOfScopeException e )
+        {
+            // this URL does not exist, so an error URL in its place would be just as unusable in
+            // an href, and would leave pageUrlParts throwing while pageUrl answered with a string
+            throw e;
         }
         catch ( Exception e )
         {
@@ -55,16 +62,31 @@ final class UrlGenerator
         return !path.startsWith( "/" ) ? "/" + path : path;
     }
 
-    private static String buildErrorUrl( final Exception e )
+    /**
+     * @return an error URL answered with 404, logging the failure under the log reference the URL carries
+     */
+    static String notFoundUrl( final Exception e )
+    {
+        final String logRef = logFailure( e );
+        return buildErrorUrl( 404, String.join( " ", "Not Found.", logRef ) );
+    }
+
+    private static String logFailure( final Exception e )
     {
         final String logRef = LOG.isWarnEnabled() ? newLogRef() : "";
         LOG.warn( "Portal url build failed. Logref: {}", logRef, e );
+        return logRef;
+    }
 
+    private static String buildErrorUrl( final Exception e )
+    {
         if ( e instanceof NotFoundException )
         {
-            return buildErrorUrl( 404, String.join( " ", "Not Found.", logRef ) );
+            return notFoundUrl( e );
         }
-        else if ( e instanceof OutOfScopeException )
+
+        final String logRef = logFailure( e );
+        if ( e instanceof OutOfScopeException )
         {
             return buildErrorUrl( 400, String.join( " ", "Out of scope.", logRef ) );
         }

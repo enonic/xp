@@ -38,6 +38,7 @@ import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebResponse;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -49,6 +50,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AttachmentHandlerTest
@@ -191,6 +194,22 @@ class AttachmentHandlerTest
     }
 
     @Test
+    void malformedMimeTypeServedAsOctetStream()
+        throws Exception
+    {
+        final Attachment attachment = Attachment.create().name( "logo.png" ).mimeType( "png" ).label( "small" ).build();
+        final Media content = createMedia( "123456", "path/to/content", attachment );
+        when( this.contentService.getById( eq( content.getId() ) ) ).thenReturn( content );
+
+        this.request.setRawPath( "/_/attachment/download/123456/logo.png" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.OK, res.getStatus() );
+        assertEquals( MediaType.OCTET_STREAM, res.getContentType() );
+        assertSame( this.mediaBytes, res.getBody() );
+    }
+
+    @Test
     void idNotFound()
         throws Exception
     {
@@ -266,8 +285,74 @@ class AttachmentHandlerTest
         final byte[] responseBody = ( (ByteSource) res.getBody() ).read();
         final byte[] mediaBytesData = mediaBytes.read();
 
-        assertEquals( 4, responseBody.length );
-        assertArrayEquals( new byte[]{mediaBytesData[3], mediaBytesData[4], mediaBytesData[5], mediaBytesData[6]}, responseBody );
+        assertEquals( 3, responseBody.length );
+        assertArrayEquals( new byte[]{mediaBytesData[4], mediaBytesData[5], mediaBytesData[6]}, responseBody );
+        assertEquals( "bytes 4-6/7", res.getHeaders().get( "Content-Range" ) );
+    }
+
+    @Test
+    void byteServingSuffixLongerThanFile()
+        throws Exception
+    {
+        this.request.setRawPath( "/_/attachment/inline/123456/logo.png" );
+        this.request.getHeaders().put( "Range", "bytes=-100" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.PARTIAL_CONTENT, res.getStatus() );
+        assertEquals( "bytes 0-6/7", res.getHeaders().get( "Content-Range" ) );
+        assertArrayEquals( mediaBytes.read(), ( (ByteSource) res.getBody() ).read() );
+    }
+
+    @Test
+    void byteServingSuffixZero()
+        throws Exception
+    {
+        this.request.setRawPath( "/_/attachment/inline/123456/logo.png" );
+        this.request.getHeaders().put( "Range", "bytes=-0" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE, res.getStatus() );
+        assertEquals( "bytes */7", res.getHeaders().get( "Content-Range" ) );
+        assertNull( res.getBody() );
+    }
+
+    @Test
+    void byteServingTooManyRangesServesWholeBody()
+        throws Exception
+    {
+        this.request.setRawPath( "/_/attachment/inline/123456/logo.png" );
+        this.request.getHeaders().put( "Range", "bytes=" + "0-,".repeat( 10 ) + "0-" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.OK, res.getStatus() );
+        assertNull( res.getHeaders().get( "Content-Range" ) );
+        assertSame( this.mediaBytes, res.getBody() );
+    }
+
+    @Test
+    void byteServingUnknownUnitServesWholeBody()
+        throws Exception
+    {
+        this.request.setRawPath( "/_/attachment/inline/123456/logo.png" );
+        this.request.getHeaders().put( "Range", "items=0-1" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.OK, res.getStatus() );
+        assertNull( res.getHeaders().get( "Content-Range" ) );
+        assertArrayEquals( mediaBytes.read(), ( (ByteSource) res.getBody() ).read() );
+    }
+
+    @Test
+    void byteServingOverlappingRangesServeWholeBody()
+        throws Exception
+    {
+        this.request.setRawPath( "/_/attachment/inline/123456/logo.png" );
+        this.request.getHeaders().put( "Range", "bytes=0-,0-" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.OK, res.getStatus() );
+        assertEquals( MediaType.PNG, res.getContentType() );
+        assertArrayEquals( mediaBytes.read(), ( (ByteSource) res.getBody() ).read() );
     }
 
     @Test
@@ -418,4 +503,73 @@ class AttachmentHandlerTest
         assertEquals( "Not a valid request", ex.getMessage() );
     }
 
+    @Test
+    void noEtagInLegacyMode()
+        throws Exception
+    {
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.OK, res.getStatus() );
+        assertNull( res.getHeaders().get( "ETag" ) );
+    }
+
+    @Test
+    void ifNoneMatchTagWithoutEtag()
+        throws Exception
+    {
+        this.request.getHeaders().put( "If-None-Match", "\"ec25d6e4126c7064f82aaab8b34693fc\"" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.OK, res.getStatus() );
+        assertSame( this.mediaBytes, res.getBody() );
+    }
+
+    @Test
+    void ifNoneMatchStarWithoutEtag()
+        throws Exception
+    {
+        this.request.getHeaders().put( "If-None-Match", " * " );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.NOT_MODIFIED, res.getStatus() );
+        assertNull( res.getHeaders().get( "ETag" ) );
+        assertNull( res.getBody() );
+        verify( this.contentService, never() ).getBinary( any(), any() );
+    }
+
+    @Test
+    void ifRangeWithoutEtagIgnoresRange()
+        throws Exception
+    {
+        this.request.getHeaders().put( "Range", "bytes=2-4" );
+        this.request.getHeaders().put( "If-Range", "\"ec25d6e4126c7064f82aaab8b34693fc\"" );
+
+        final PortalResponse res = this.handler.handle( this.request );
+        assertEquals( HttpStatus.OK, res.getStatus() );
+        assertNull( res.getHeaders().get( "Content-Range" ) );
+        assertEquals( "bytes", res.getHeaders().get( "Accept-Ranges" ) );
+        assertSame( this.mediaBytes, res.getBody() );
+    }
+
+    @Test
+    void ifNoneMatchStarDoesNotBypassAccessCheck()
+    {
+        when( this.contentService.getById( any() ) ).thenThrow( ContentNotFoundException.class );
+        when( this.contentService.contentExists( any( ContentId.class ) ) ).thenReturn( true );
+        this.request.getHeaders().put( "If-None-Match", "*" );
+
+        assertThatThrownBy( () -> this.handler.handle( this.request ) ).isInstanceOf( WebException.class )
+            .extracting( e -> ( (WebException) e ).getStatus() )
+            .isEqualTo( HttpStatus.UNAUTHORIZED );
+    }
+
+    @Test
+    void ifNoneMatchStarForMissingContent()
+    {
+        when( this.contentService.getById( any() ) ).thenThrow( ContentNotFoundException.class );
+        this.request.getHeaders().put( "If-None-Match", "*" );
+
+        assertThatThrownBy( () -> this.handler.handle( this.request ) ).isInstanceOf( WebException.class )
+            .extracting( e -> ( (WebException) e ).getStatus() )
+            .isEqualTo( HttpStatus.NOT_FOUND );
+    }
 }

@@ -17,6 +17,9 @@ import com.enonic.xp.audit.CleanUpAuditLogResult;
 import com.enonic.xp.audit.FindAuditLogParams;
 import com.enonic.xp.audit.FindAuditLogResult;
 import com.enonic.xp.audit.LogAuditLogParams;
+import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.User;
+import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.impl.audit.config.AuditLogConfig;
 import com.enonic.xp.core.impl.audit.serializer.AuditLogSerializer;
 import com.enonic.xp.data.PropertyTree;
@@ -38,6 +41,7 @@ import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.Nodes;
 import com.enonic.xp.repository.internal.InternalRepositoryService;
+import com.enonic.xp.exception.ForbiddenAccessException;
 import com.enonic.xp.security.PrincipalKey;
 
 import static java.util.Objects.requireNonNullElse;
@@ -50,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AuditLogServiceImplTest
@@ -100,6 +105,41 @@ class AuditLogServiceImplTest
     }
 
     @Test
+    void log_with_actor()
+    {
+        final PrincipalKey alice = PrincipalKey.from( "user:system:alice" );
+        final PrincipalKey service = PrincipalKey.from( "user:system:automation" );
+
+        final CreateNodeParams named = AuditLogSerializer.toCreateNodeParams(
+            LogAuditLogParams.create().type( "t" ).user( alice ).actor( service ).build() ).setNodeId( new NodeId() ).build();
+        assertEquals( "user:system:alice", named.getData().getString( AuditLogPropertyNames.USER ) );
+        assertEquals( "user:system:automation", named.getData().getString( AuditLogPropertyNames.ACTOR ) );
+        final AuditLog read = AuditLogSerializer.fromNode( Node.create().id( named.getNodeId() ).data( named.getData() ).build() );
+        assertEquals( service, read.getActor() );
+
+        final User user = User.create().key( alice ).login( "alice" ).build();
+        final AuthenticationInfo acted = AuthenticationInfo.create().user( user ).actor( service ).build();
+        final CreateNodeParams fromContext = ContextBuilder.create().authInfo( acted ).build().callWith(
+            () -> AuditLogSerializer.toCreateNodeParams( LogAuditLogParams.create().type( "t" ).build() ).setNodeId( new NodeId() ).build() );
+        assertEquals( "user:system:alice", fromContext.getData().getString( AuditLogPropertyNames.USER ) );
+        assertEquals( "user:system:automation", fromContext.getData().getString( AuditLogPropertyNames.ACTOR ) );
+
+        final CreateNodeParams sameUser = ContextBuilder.create().authInfo( acted ).build().callWith(
+            () -> AuditLogSerializer.toCreateNodeParams( LogAuditLogParams.create().type( "t" ).user( alice ).build() )
+                .setNodeId( new NodeId() )
+                .build() );
+        assertEquals( "user:system:automation", sameUser.getData().getString( AuditLogPropertyNames.ACTOR ),
+                      "a writer naming the context's user, as the built-in ones do, keeps the context's actor" );
+
+        final CreateNodeParams otherUser = ContextBuilder.create().authInfo( acted ).build().callWith(
+            () -> AuditLogSerializer.toCreateNodeParams( LogAuditLogParams.create().type( "t" ).user( PrincipalKey.ofAnonymous() ).build() )
+                .setNodeId( new NodeId() )
+                .build() );
+        assertEquals( null, otherUser.getData().getString( AuditLogPropertyNames.ACTOR ) );
+        assertEquals( null, AuditLogSerializer.fromNode( Node.create().id( otherUser.getNodeId() ).data( otherUser.getData() ).build() ).getActor() );
+    }
+
+    @Test
     void log_no_parameters()
     {
         assertThrows( NullPointerException.class, () -> {
@@ -140,6 +180,13 @@ class AuditLogServiceImplTest
     }
 
     @Test
+    void cleanUpRequiresAdmin()
+    {
+        assertThrows( ForbiddenAccessException.class, () -> auditLogService.cleanUp( CleanUpAuditLogParams.create().build() ) );
+        verifyNoInteractions( nodeService );
+    }
+
+    @Test
     void cleanUpOneEmpty()
     {
         when( config.ageThreshold() ).thenReturn( "PT1s" );
@@ -148,7 +195,7 @@ class AuditLogServiceImplTest
 
         final CleanUpAuditLogListener listener = mock( CleanUpAuditLogListener.class );
 
-        final CleanUpAuditLogResult result = auditLogService.cleanUp( CleanUpAuditLogParams.create().listener( listener ).build() );
+        final CleanUpAuditLogResult result = AuditLogContext.createAdminContext().callWith( () -> auditLogService.cleanUp( CleanUpAuditLogParams.create().listener( listener ).build() ) );
 
         assertEquals( 0, result.getDeleted() );
         verify( listener, times( 1 ) ).resolved( 0 );
@@ -169,7 +216,7 @@ class AuditLogServiceImplTest
 
         final CleanUpAuditLogListener listener = mock( CleanUpAuditLogListener.class );
 
-        final CleanUpAuditLogResult result = auditLogService.cleanUp( CleanUpAuditLogParams.create().listener( listener ).build() );
+        final CleanUpAuditLogResult result = AuditLogContext.createAdminContext().callWith( () -> auditLogService.cleanUp( CleanUpAuditLogParams.create().listener( listener ).build() ) );
 
         assertEquals( 3, result.getDeleted() );
         verify( listener, times( 1 ) ).resolved( 3 );
@@ -191,7 +238,7 @@ class AuditLogServiceImplTest
 
         final CleanUpAuditLogListener listener = mock( CleanUpAuditLogListener.class );
 
-        final CleanUpAuditLogResult result = auditLogService.cleanUp( CleanUpAuditLogParams.create().listener( listener ).build() );
+        final CleanUpAuditLogResult result = AuditLogContext.createAdminContext().callWith( () -> auditLogService.cleanUp( CleanUpAuditLogParams.create().listener( listener ).build() ) );
 
         assertEquals( 10500, result.getDeleted() );
         verify( listener, times( 1 ) ).resolved( 10_500 );
@@ -213,7 +260,7 @@ class AuditLogServiceImplTest
         when( nodeService.enumerate( any( EnumerateNodesParams.class ) ) ).thenReturn(
             createBatch( 2, Instant.now().minus( Duration.ofHours( 2 ) ), null ) );
 
-        final CleanUpAuditLogResult result = auditLogService.cleanUp( CleanUpAuditLogParams.create().build() );
+        final CleanUpAuditLogResult result = AuditLogContext.createAdminContext().callWith( () -> auditLogService.cleanUp( CleanUpAuditLogParams.create().build() ) );
 
         assertEquals( 2, result.getDeleted() );
 

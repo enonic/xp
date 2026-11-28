@@ -2,15 +2,14 @@ package com.enonic.xp.portal.impl.url;
 
 import java.util.function.Supplier;
 
-import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentService;
+import com.enonic.xp.exception.NotFoundException;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalRequestAccessor;
 import com.enonic.xp.portal.impl.PortalRequestHelper;
-import com.enonic.xp.portal.url.BaseUrlParams;
+import com.enonic.xp.portal.url.ContentOutOfScopeException;
 import com.enonic.xp.portal.url.PageUrlParams;
 import com.enonic.xp.project.ProjectService;
-import com.enonic.xp.site.Site;
 
 final class PageBaseUrlSupplier
     implements Supplier<String>
@@ -28,46 +27,48 @@ final class PageBaseUrlSupplier
         this.params = params;
     }
 
+    /**
+     * @throws PageNotFoundException if the page URL cannot be generated, so that it is answered with 404
+     */
     @Override
     public String get()
     {
-        final BaseUrlParams baseUrlParams = BaseUrlParams.create()
-            .setUrlType( params.getType() )
-            .setProjectName( params.getProjectName() )
-            .setBranch( params.getBranch() )
-            .setId( params.getId() )
-            .setPath( params.getPath() )
-            .build();
+        try
+        {
+            return resolve();
+        }
+        catch ( ContentOutOfScopeException | NotFoundException e )
+        {
+            throw e;
+        }
+        catch ( RuntimeException e )
+        {
+            throw new PageNotFoundException( e );
+        }
+    }
 
+    private String resolve()
+    {
         final PortalRequest portalRequest = PortalRequestAccessor.get();
 
-        final boolean preferSiteRequest = params.getBaseUrl() == null && PortalRequestHelper.isSiteBase( portalRequest ) &&
+        final boolean preferSiteRequest = PortalRequestHelper.isSiteBase( portalRequest ) &&
             params.getProjectName() == null && params.getBranch() == null;
 
         final String baseUrl =
-            new ContentBaseUrlResolver( contentService, projectService, baseUrlParams, params.getBaseUrl() ).resolve( metadata -> {
-            if ( preferSiteRequest )
-            {
-                return new ContentPathResolver().portalRequest( portalRequest )
-                    .contentService( this.contentService )
-                    .id( params.getId() )
-                    .path( params.getPath() )
-                    .resolve()
-                    .toString();
-            }
-            else if ( metadata.getBaseUrl() == null )
-            {
-                return metadata.getContent().getPath().toString();
-            }
-            else
-            {
-                final Site nearestSite = metadata.getNearestSite();
-                final Content content = metadata.getContent();
-                return nearestSite != null
-                    ? content.getPath().toString().substring( nearestSite.getPath().toString().length() )
-                    : content.getPath().toString();
-            }
-        } );
+            new ContentBaseUrlResolver( contentService, projectService, PageBase.params( params ), preferSiteRequest ).resolve(
+                metadata -> {
+                    if ( preferSiteRequest )
+                    {
+                        return new ContentPathResolver().portalRequest( portalRequest )
+                            .contentService( this.contentService )
+                            .id( params.getId() )
+                            .path( params.getPath() )
+                            .resolve()
+                            .toString();
+                    }
+
+                    return ContentPathResolver.relativeToAnchor( metadata.content().getPath(), PageBase.level( metadata ) );
+                } );
 
         return preferSiteRequest ? UrlBuilderHelper.rewriteUri( portalRequest.getRawRequest(), params.getType(), baseUrl ) : baseUrl;
     }

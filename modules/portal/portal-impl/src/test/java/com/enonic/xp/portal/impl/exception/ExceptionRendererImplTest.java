@@ -40,7 +40,6 @@ import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.impl.exception.ExceptionMapperImpl;
 import com.enonic.xp.web.vhost.VirtualHost;
-import com.enonic.xp.web.vhost.VirtualHostHelper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -276,6 +275,20 @@ class ExceptionRendererImplTest
     }
 
     @Test
+    void render_internal_server_error_prod_hides_details()
+    {
+        RunModeSupport.set( RunMode.PROD );
+        this.renderer =
+            new ExceptionRendererImpl( resourceService, errorHandlerScriptFactory, null, postProcessor, new ExceptionMapperImpl() );
+
+        final RuntimeException cause = new RuntimeException( "/opt/xp/home/repo/blob is not writable" );
+        final PortalResponse res = this.renderer.render( this.request, cause );
+
+        assertThat( res.getStatus() ).isEqualTo( HttpStatus.INTERNAL_SERVER_ERROR );
+        assertThat( res.getBody().toString() ).isEqualTo( "{\"status\":500,\"message\":\"Internal Server Error\"}" );
+    }
+
+    @Test
     void render_internal_server_error()
     {
         this.request.getHeaders().put( HttpHeaders.ACCEPT, "text/html,text/*" );
@@ -308,8 +321,8 @@ class ExceptionRendererImplTest
         when( virtualHost.getSource() ).thenReturn( "/admin" );
         when( virtualHost.getTarget() ).thenReturn( "/admin" );
         when( request.getRawRequest().getAttribute( VirtualHost.class.getName() ) ).thenReturn( virtualHost );
+        request.setVirtualHost( virtualHost );
 
-        VirtualHostHelper.setVirtualHost( request.getRawRequest(), virtualHost );
 
         final RuntimeException cause = new RuntimeException( "Custom message" );
 
@@ -348,6 +361,7 @@ class ExceptionRendererImplTest
         when( virtualHost.getSource() ).thenReturn( "/intranet" );
         when( virtualHost.getTarget() ).thenReturn( "/site/intra/master" );
         when( request.getRawRequest().getAttribute( VirtualHost.class.getName() ) ).thenReturn( virtualHost );
+        request.setVirtualHost( virtualHost );
 
         final RuntimeException cause = new RuntimeException( "Custom message" );
 
