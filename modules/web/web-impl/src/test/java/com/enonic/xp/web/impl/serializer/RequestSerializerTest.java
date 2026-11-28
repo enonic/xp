@@ -49,6 +49,32 @@ class RequestSerializerTest
     }
 
     @Test
+    void remoteAddressIsAnAddress()
+    {
+        assertEquals( "2001:db8::7", remoteAddress( "[2001:db8::7]" ) );
+        assertEquals( "2001:db8::7", remoteAddress( "2001:db8::7" ) );
+        assertEquals( "192.0.2.7", remoteAddress( "192.0.2.7" ) );
+        assertNull( remoteAddress( null ) );
+    }
+
+    private static String remoteAddress( final String servletRemoteAddr )
+    {
+        final HttpServletRequest request = mock( HttpServletRequest.class );
+        when( request.getMethod() ).thenReturn( "GET" );
+        when( request.getScheme() ).thenReturn( "http" );
+        when( request.getServerName() ).thenReturn( "localhost" );
+        when( request.getRemoteAddr() ).thenReturn( servletRemoteAddr );
+        when( request.getPathInfo() ).thenReturn( "/" );
+        when( request.getRequestURI() ).thenReturn( "/" );
+        when( request.getLocales() ).thenReturn( Collections.emptyEnumeration() );
+        when( request.getHeaderNames() ).thenReturn( Collections.emptyEnumeration() );
+        when( request.getParameterMap() ).thenReturn( Map.of() );
+        final WebRequest webRequest = new WebRequest();
+        new RequestSerializer( webRequest ).serialize( request );
+        return webRequest.getRemoteAddress();
+    }
+
+    @Test
     void unknownMethod()
     {
         final HttpServletRequest request = mock( HttpServletRequest.class );
