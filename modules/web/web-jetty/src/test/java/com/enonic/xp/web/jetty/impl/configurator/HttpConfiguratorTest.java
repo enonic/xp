@@ -6,7 +6,6 @@ import java.net.SocketException;
 import java.util.Arrays;
 import java.util.List;
 
-import org.eclipse.jetty.server.ForwardedRequestCustomizer;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Server;
@@ -21,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.when;
 
@@ -31,7 +29,7 @@ class HttpConfiguratorTest
     @Override
     protected JettyConfigurator<Server> newConfigurator()
     {
-        return new HttpConfigurator();
+        return new HttpConfigurator( connector -> false );
     }
 
     @Test
@@ -61,40 +59,12 @@ class HttpConfiguratorTest
         assertEquals( true, configuration.getSendDateHeader() );
         assertEquals( false, configuration.getSendXPoweredBy() );
         assertEquals( false, configuration.getSendServerVersion() );
-        assertNotNull( configuration.getCustomizer( ForwardedRequestCustomizer.class ) );
+        assertNotNull( configuration.getCustomizer( ProxyForwardedCustomizer.class ) );
         assertEquals( 32 * 1024, configuration.getRequestHeaderSize() );
         assertEquals( 32 * 1024, configuration.getResponseHeaderSize() );
 
-        assertTrue( getHttpConfiguration( DispatchConstants.MANAGEMENT_CONNECTOR ).getCustomizers().isEmpty() );
-        assertTrue( getHttpConfiguration( DispatchConstants.STATISTICS_CONNECTOR ).getCustomizers().isEmpty() );
-    }
-
-    @Test
-    void forwardedPerConnector()
-    {
-        RunModeSupport.set( RunMode.PROD );
-        when( this.config.http_web_forwarded_enabled() ).thenReturn( false );
-        when( this.config.http_management_forwarded_enabled() ).thenReturn( true );
-        when( this.config.http_statistics_forwarded_enabled() ).thenReturn( true );
-
-        configure();
-
-        assertTrue( getHttpConfiguration( DispatchConstants.WEB_CONNECTOR ).getCustomizers().isEmpty() );
-        assertNotNull( getHttpConfiguration( DispatchConstants.MANAGEMENT_CONNECTOR ).getCustomizer( ForwardedRequestCustomizer.class ) );
-        assertNotNull( getHttpConfiguration( DispatchConstants.STATISTICS_CONNECTOR ).getCustomizer( ForwardedRequestCustomizer.class ) );
-    }
-
-    @Test
-    void forwardedTrustedProxies()
-    {
-        RunModeSupport.set( RunMode.PROD );
-        when( this.config.http_forwarded_trustedProxies() ).thenReturn( "10.0.0.0/8, 127.0.0.1" );
-
-        configure();
-
-        final HttpConfiguration configuration = getHttpConfiguration( DispatchConstants.WEB_CONNECTOR );
-        assertNotNull( configuration.getCustomizer( TrustedProxyForwardedCustomizer.class ) );
-        assertNull( configuration.getCustomizer( ForwardedRequestCustomizer.class ) );
+        assertThat( getHttpConfiguration( DispatchConstants.MANAGEMENT_CONNECTOR ) ).isNotSameAs( configuration );
+        assertThat( getHttpConfiguration( DispatchConstants.STATISTICS_CONNECTOR ) ).isNotSameAs( configuration );
     }
 
     private HttpConfiguration getHttpConfiguration( final String name )
@@ -159,7 +129,7 @@ class HttpConfiguratorTest
         assertEquals( true, configuration.getSendDateHeader() );
         assertEquals( true, configuration.getSendXPoweredBy() );
         assertEquals( true, configuration.getSendServerVersion() );
-        assertNotNull( configuration.getCustomizer( ForwardedRequestCustomizer.class ) );
+        assertNotNull( configuration.getCustomizer( ProxyForwardedCustomizer.class ) );
         assertEquals( 8000, configuration.getRequestHeaderSize() );
         assertEquals( 9000, configuration.getResponseHeaderSize() );
     }

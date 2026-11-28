@@ -413,4 +413,27 @@ class VirtualHostResolverImplTest
         return createVirtualHostMapping( name, host, source, target, order, null );
     }
 
+
+    @Test
+    void directMappingIsNotMatchedByForwardedRequest()
+    {
+        final VirtualHostMapping direct =
+            new VirtualHostMapping( "local", "localhost", "/", "/", VirtualHostIdProvidersMapping.create().build(), 0, Map.of(),
+                                    DispatchConstants.STATISTICS_CONNECTOR, null, Set.of(), true );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( direct ) );
+
+        final VirtualHostResolver virtualHostResolver = new VirtualHostResolverImpl( virtualHostService );
+
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        when( req.getAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE ) ).thenReturn( DispatchConstants.STATISTICS_CONNECTOR );
+        when( req.getServerName() ).thenReturn( "localhost" );
+        when( req.getPathInfo() ).thenReturn( "/metrics" );
+
+        final VirtualHost resolved = virtualHostResolver.resolveVirtualHost( req );
+        assertNotNull( resolved );
+        assertThat( resolved.isDirect() ).isTrue();
+
+        when( req.getAttribute( DispatchConstants.FORWARDED_ATTRIBUTE ) ).thenReturn( Boolean.TRUE );
+        assertNull( virtualHostResolver.resolveVirtualHost( req ) );
+    }
 }

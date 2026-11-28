@@ -346,6 +346,22 @@ class VirtualHostConfigMapTest
     }
 
     @Test
+    void testDirect()
+    {
+        map.put( "mapping.local.host", "localhost" );
+        map.put( "mapping.local.endpoint", "statistics" );
+        map.put( "mapping.local.direct", "true" );
+        map.put( "mapping.stats.host", "stats.example.com" );
+        map.put( "mapping.stats.endpoint", "statistics" );
+
+        final Map<String, Boolean> direct = new VirtualHostConfigMap( map ).buildMappings()
+            .stream()
+            .collect( Collectors.toMap( VirtualHost::getName, VirtualHost::isDirect ) );
+
+        assertEquals( Map.of( "local", true, "stats", false ), direct );
+    }
+
+    @Test
     void testAllow_default()
     {
         map.put( "mapping.myapp1.host", "example.com" );

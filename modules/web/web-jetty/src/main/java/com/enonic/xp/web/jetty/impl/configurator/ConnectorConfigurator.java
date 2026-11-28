@@ -4,6 +4,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
@@ -34,15 +35,12 @@ public abstract class ConnectorConfigurator
         }
     }
 
-    protected final HttpConnectionFactory newConnectionFactory( final boolean forwarded )
+    protected final HttpConnectionFactory newConnectionFactory( final BooleanSupplier forwarded )
     {
         final HttpConnectionFactory factory = new HttpConnectionFactory();
         final HttpConfiguration config = factory.getHttpConfiguration();
 
-        if ( forwarded )
-        {
-            config.addCustomizer( TrustedProxyForwardedCustomizer.from( this.config.http_forwarded_trustedProxies() ) );
-        }
+        config.addCustomizer( ProxyForwardedCustomizer.create( this.config.http_forwarded_trustedProxies(), this.config.http_forwarded_rfc7239(), forwarded ) );
 
         // HTTP/1.1 requires Date header if possible
         config.setSendDateHeader( true );

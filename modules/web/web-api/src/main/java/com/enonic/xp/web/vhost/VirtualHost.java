@@ -79,6 +79,17 @@ public interface VirtualHost
     PrincipalKeys getAllowedPrincipals();
 
     /**
+     * Whether the mapping serves only requests that came without forwarded headers (the mapping's
+     * {@code direct} flag): requests sent straight to XP, such as a local metrics scraper. A
+     * request that a reverse proxy forwarded never matches such a mapping, whatever host name it
+     * carries.
+     */
+    default boolean isDirect()
+    {
+        return false;
+    }
+
+    /**
      * Returns the mapping's order: mappings with lower values are matched first.
      */
     int getOrder();

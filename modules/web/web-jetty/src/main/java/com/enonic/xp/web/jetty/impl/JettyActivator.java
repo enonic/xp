@@ -16,12 +16,16 @@ import org.eclipse.jetty.server.handler.ContextHandlerCollection;
 import org.eclipse.jetty.session.HouseKeeper;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.eclipse.jetty.util.thread.VirtualThreadPool;
+import org.jspecify.annotations.Nullable;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
+import org.osgi.service.component.annotations.ReferenceCardinality;
+import org.osgi.service.component.annotations.ReferencePolicy;
+import org.osgi.service.component.annotations.ReferencePolicyOption;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,6 +42,7 @@ import com.enonic.xp.web.jetty.impl.configurator.RequestLogConfigurator;
 import com.enonic.xp.web.jetty.impl.configurator.SessionConfigurator;
 import com.enonic.xp.web.jetty.impl.session.JettySessionStoreConfigurator;
 import com.enonic.xp.web.jetty.impl.websocket.WebSocketSessionTracker;
+import com.enonic.xp.web.vhost.VirtualHostService;
 
 @Component(immediate = true, configurationPid = "com.enonic.xp.web.jetty")
 public final class JettyActivator
@@ -58,6 +63,9 @@ public final class JettyActivator
 
     private volatile ServiceRegistration<Server> serverServiceRegistration;
 
+    @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC, policyOption = ReferencePolicyOption.GREEDY)
+    private volatile @Nullable VirtualHostService virtualHostService;
+
     @Activate
     public JettyActivator( final JettyConfig config, final BundleContext bundleContext,
                            @Reference final JettySessionStoreConfigurator jettySessionStoreConfigurator,
@@ -69,6 +77,13 @@ public final class JettyActivator
         this.jettySessionStoreConfigurator = jettySessionStoreConfigurator;
         this.webSocketSessionTracker = webSocketSessionTracker;
         this.dispatchServlets = dispatchServlets;
+    }
+
+    private boolean hasVirtualHosts( final String connector )
+    {
+        final VirtualHostService service = this.virtualHostService;
+        return service != null && service.isEnabled() &&
+            service.getVirtualHosts().stream().anyMatch( virtualHost -> connector.equals( virtualHost.getConnector() ) );
     }
 
     @Activate
@@ -95,7 +110,7 @@ public final class JettyActivator
         final Server server = new Server( threadPool );
 
         this.jettySessionStoreConfigurator.configure( server, sessionScavengeIntervalSeconds( config.session_timeout() ) );
-        new HttpConfigurator().configure( this.config, server );
+        new HttpConfigurator( this::hasVirtualHosts ).configure( this.config, server );
         new RequestLogConfigurator().configure( this.config, server );
         new ErrorHandlerConfigurator().configure( server );
 

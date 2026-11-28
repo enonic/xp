@@ -87,8 +87,10 @@ final class VirtualHostConfigMap
         final PrincipalKeys allowedPrincipals = getAllowedPrincipals( prefix );
         final Set<String> audience = getAudience( prefix );
 
+        final boolean direct = getBoolean( prefix + "direct", false );
+
         return new VirtualHostMapping( name, host, source, target, idProvidersMapping, order, context, connector, allowedPrincipals,
-                                       audience );
+                                       audience, direct );
     }
 
     private Set<String> getAudience( final String mappingPrefix )
