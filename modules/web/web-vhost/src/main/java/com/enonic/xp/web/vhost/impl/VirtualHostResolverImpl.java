@@ -74,7 +74,7 @@ public class VirtualHostResolverImpl
         @Nullable
         VirtualHostMapping matches( String serverName, @Nullable String pathInfo, String connector, boolean forwarded )
         {
-            if ( !virtualHost.getConnector().equals( connector ) || forwarded && virtualHost.isDirect() )
+            if ( !virtualHost.getConnector().equals( connector ) || virtualHost.getForwarded().filter( only -> only != forwarded ).isPresent() )
             {
                 return null;
             }
@@ -86,7 +86,8 @@ public class VirtualHostResolverImpl
                     return new VirtualHostMapping( virtualHost.getName(), serverName, virtualHost.getSource(),
                                                    matcher.replaceAll( virtualHost.getTarget() ), createIdProvidersMapping(),
                                                    virtualHost.getOrder(), virtualHost.getContext(), virtualHost.getConnector(),
-                                                   virtualHost.getAllowedPrincipals(), virtualHost.getAudience(), virtualHost.isDirect() );
+                                                   virtualHost.getAllowedPrincipals(), virtualHost.getAudience(),
+                                                   virtualHost.getForwarded().orElse( null ) );
                 }
             }
             else if ( originalHost.equalsIgnoreCase( serverName ) && matchesSource( pathInfo ) )
@@ -94,7 +95,7 @@ public class VirtualHostResolverImpl
                 return new VirtualHostMapping( virtualHost.getName(), serverName, virtualHost.getSource(), virtualHost.getTarget(),
                                                createIdProvidersMapping(), virtualHost.getOrder(), virtualHost.getContext(),
                                                virtualHost.getConnector(), virtualHost.getAllowedPrincipals(), virtualHost.getAudience(),
-                                               virtualHost.isDirect() );
+                                               virtualHost.getForwarded().orElse( null ) );
             }
             return null;
         }

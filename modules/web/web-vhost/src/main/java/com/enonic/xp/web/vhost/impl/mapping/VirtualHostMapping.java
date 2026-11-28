@@ -44,7 +44,7 @@ public final class VirtualHostMapping
 
     private final @Nullable VirtualHostApiFilter apiFilter;
 
-    private final boolean direct;
+    private final @Nullable Boolean forwarded;
 
     public VirtualHostMapping( final String name, final String host, final String source, final String target,
                                final VirtualHostIdProvidersMapping idProvidersMapping, final int order )
@@ -78,14 +78,14 @@ public final class VirtualHostMapping
                                @Nullable final Map<String, String> context, @Nullable final String connector,
                                @Nullable final PrincipalKeys allowedPrincipals, @Nullable final Set<String> audience )
     {
-        this( name, host, source, target, idProvidersMapping, order, context, connector, allowedPrincipals, audience, false );
+        this( name, host, source, target, idProvidersMapping, order, context, connector, allowedPrincipals, audience, null );
     }
 
     public VirtualHostMapping( final String name, final String host, final String source, final String target,
                                final VirtualHostIdProvidersMapping idProvidersMapping, final int order,
                                @Nullable final Map<String, String> context, @Nullable final String connector,
                                @Nullable final PrincipalKeys allowedPrincipals, @Nullable final Set<String> audience,
-                               final boolean direct )
+                               @Nullable final Boolean forwarded )
     {
         requireNonNull( name, "name must be set" );
         requireNonNull( host, "host must be set" );
@@ -105,7 +105,7 @@ public final class VirtualHostMapping
         this.audience = Set.copyOf( requireNonNullElse( audience, Set.of() ) );
         final String apiAllow = this.context.get( VirtualHostApiFilter.CONTEXT_KEY );
         this.apiFilter = apiAllow != null ? VirtualHostApiFilter.parse( apiAllow ) : null;
-        this.direct = direct;
+        this.forwarded = forwarded;
     }
 
     @Override
@@ -214,9 +214,9 @@ public final class VirtualHostMapping
     }
 
     @Override
-    public boolean isDirect()
+    public Optional<Boolean> getForwarded()
     {
-        return direct;
+        return Optional.ofNullable( forwarded );
     }
 
     @Override

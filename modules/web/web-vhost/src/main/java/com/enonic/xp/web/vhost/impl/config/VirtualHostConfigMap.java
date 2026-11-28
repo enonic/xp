@@ -15,6 +15,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
+
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
@@ -87,10 +89,23 @@ final class VirtualHostConfigMap
         final PrincipalKeys allowedPrincipals = getAllowedPrincipals( prefix );
         final Set<String> audience = getAudience( prefix );
 
-        final boolean direct = getBoolean( prefix + "direct", false );
+        final Boolean forwarded = getForwarded( prefix );
 
         return new VirtualHostMapping( name, host, source, target, idProvidersMapping, order, context, connector, allowedPrincipals,
-                                       audience, direct );
+                                       audience, forwarded );
+    }
+
+    private @Nullable Boolean getForwarded( final String mappingPrefix )
+    {
+        final String value = getString( mappingPrefix + "forwarded" );
+        return switch ( value )
+        {
+            case null -> null;
+            case "true" -> Boolean.TRUE;
+            case "false" -> Boolean.FALSE;
+            default -> throw new IllegalArgumentException(
+                "Invalid forwarded value [" + value + "] in vhost mapping, must be true or false" );
+        };
     }
 
     private Set<String> getAudience( final String mappingPrefix )

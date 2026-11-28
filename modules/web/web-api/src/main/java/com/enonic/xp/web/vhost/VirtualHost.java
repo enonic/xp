@@ -79,14 +79,14 @@ public interface VirtualHost
     PrincipalKeys getAllowedPrincipals();
 
     /**
-     * Whether the mapping serves only requests that came without forwarded headers (the mapping's
-     * {@code direct} flag): requests sent straight to XP, such as a local metrics scraper. A
-     * request that a reverse proxy forwarded never matches such a mapping, whatever host name it
-     * carries.
+     * Returns which requests the mapping serves by how they arrived (the mapping's
+     * {@code forwarded} setting). {@code false} serves only requests that came without forwarded
+     * headers: requests sent straight to XP, such as a local metrics scraper. {@code true} serves
+     * only requests that a reverse proxy forwarded. Empty serves both.
      */
-    default boolean isDirect()
+    default Optional<Boolean> getForwarded()
     {
-        return false;
+        return Optional.empty();
     }
 
     /**
