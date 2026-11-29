@@ -737,15 +737,7 @@ public class OAuthHandler
 
     private static boolean sameButPort( final String registered, final URI uri )
     {
-        final URI candidate;
-        try
-        {
-            candidate = new URI( registered );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
+        final URI candidate = URI.create( registered );
         return isLoopback( candidate ) && candidate.getHost().equalsIgnoreCase( uri.getHost() ) &&
             Objects.equals( candidate.getRawUserInfo(), uri.getRawUserInfo() ) && Objects.equals( candidate.getRawPath(), uri.getRawPath() ) &&
             Objects.equals( candidate.getRawQuery(), uri.getRawQuery() );
