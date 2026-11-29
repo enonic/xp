@@ -106,7 +106,7 @@ public class IdentityHandler
             return PortalResponse.create()
                 .status( HttpStatus.OK )
                 .contentType( MediaType.JSON_UTF_8 )
-                .header( "Cache-Control", "public, max-age=300" )
+                .header( "Cache-Control", "private, max-age=300" )
                 .body( oauthMetadata.authorizationServer( webRequest, idProviderKey ) )
                 .build();
         }
