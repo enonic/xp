@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -433,7 +434,7 @@ public class OAuthHandler
         if ( !redirectAllowed( redirectUri.trim(), client.get() ) )
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_request",
-                               "redirect_uri must be a loopback address or one registered for the client" );
+                               "redirect_uri must be one registered for the client, or a loopback address for a client that registered none" );
         }
         final String state = param( request, "state" );
         if ( !"code".equals( param( request, "response_type" ) ) )
@@ -698,8 +699,9 @@ public class OAuthHandler
     }
 
     /**
-     * Whether the browser may be sent to the redirect URI: a loopback address, for any client XP
-     * knows, or one the client registered.
+     * Whether the browser may be sent to the redirect URI. A client that registered redirect URIs is
+     * sent to one of them only; a loopback one matches on any port (RFC 8252, section 7.3). A client
+     * that registered none is a native one and is sent to a loopback address only.
      */
     static boolean redirectAllowed( final String redirectUri, final Client client )
     {
@@ -716,11 +718,37 @@ public class OAuthHandler
         {
             return false;
         }
-        if ( "http".equals( uri.getScheme() ) && uri.getHost() != null && LOOPBACK_HOSTS.contains( uri.getHost().toLowerCase( Locale.ROOT ) ) )
+        final Set<String> registered = client.getRedirectUris();
+        if ( registered.contains( redirectUri ) )
         {
             return true;
         }
-        return client.getRedirectUris().contains( redirectUri );
+        if ( !isLoopback( uri ) )
+        {
+            return false;
+        }
+        return registered.isEmpty() || registered.stream().anyMatch( candidate -> sameButPort( candidate, uri ) );
+    }
+
+    private static boolean isLoopback( final URI uri )
+    {
+        return "http".equals( uri.getScheme() ) && uri.getHost() != null && LOOPBACK_HOSTS.contains( uri.getHost().toLowerCase( Locale.ROOT ) );
+    }
+
+    private static boolean sameButPort( final String registered, final URI uri )
+    {
+        final URI candidate;
+        try
+        {
+            candidate = new URI( registered );
+        }
+        catch ( URISyntaxException e )
+        {
+            return false;
+        }
+        return isLoopback( candidate ) && candidate.getHost().equalsIgnoreCase( uri.getHost() ) &&
+            Objects.equals( candidate.getRawUserInfo(), uri.getRawUserInfo() ) && Objects.equals( candidate.getRawPath(), uri.getRawPath() ) &&
+            Objects.equals( candidate.getRawQuery(), uri.getRawQuery() );
     }
 
     private static PortalResponse redirectError( final String redirectUri, final @Nullable String state, final String error,
