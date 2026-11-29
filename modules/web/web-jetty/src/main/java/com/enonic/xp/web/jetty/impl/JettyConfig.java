@@ -102,6 +102,12 @@ public @interface JettyConfig
     boolean http_forwarded_rfc7239() default false;
 
     /**
+     * Read the host and port from the X-Forwarded-Host and X-Forwarded-Port headers. When false the host and port of the
+     * request are those of its Host header.
+     */
+    boolean http_forwarded_host() default true;
+
+    /**
      * Session cookie name.
      */
     String session_cookieName() default "JSESSIONID";

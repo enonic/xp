@@ -40,7 +40,8 @@ public abstract class ConnectorConfigurator
         final HttpConnectionFactory factory = new HttpConnectionFactory();
         final HttpConfiguration config = factory.getHttpConfiguration();
 
-        config.addCustomizer( ProxyForwardedCustomizer.create( this.config.http_forwarded_trustedProxies(), this.config.http_forwarded_rfc7239(), forwarded ) );
+        config.addCustomizer( ProxyForwardedCustomizer.create( this.config.http_forwarded_trustedProxies(), this.config.http_forwarded_rfc7239(),
+                                                               this.config.http_forwarded_host(), forwarded ) );
 
         // HTTP/1.1 requires Date header if possible
         config.setSendDateHeader( true );

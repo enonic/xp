@@ -32,13 +32,24 @@ final class ProxyForwardedCustomizer
         this.enabled = enabled;
     }
 
-    static ProxyForwardedCustomizer create( final String trustedProxies, final boolean rfc7239, final BooleanSupplier enabled )
+    static ProxyForwardedCustomizer create( final String trustedProxies, final boolean rfc7239, final boolean host,
+                                            final BooleanSupplier enabled )
     {
         final InetAddressSet addresses = new InetAddressSet();
         Splitter.on( ',' ).trimResults().omitEmptyStrings().split( trustedProxies ).forEach( addresses::add );
 
+        if ( rfc7239 && !host )
+        {
+            throw new IllegalArgumentException( "http.forwarded.host = false is not supported with http.forwarded.rfc7239 = true" );
+        }
+
         final ForwardedRequestCustomizer forwarded = new ForwardedRequestCustomizer();
         forwarded.setForwardedOnly( rfc7239 );
+        if ( !host )
+        {
+            forwarded.setForwardedHostHeader( null );
+            forwarded.setForwardedPortHeader( null );
+        }
         forwarded.setForwardedServerHeader( null );
         forwarded.setForwardedHttpsHeader( null );
         forwarded.setForwardedCipherSuiteHeader( null );

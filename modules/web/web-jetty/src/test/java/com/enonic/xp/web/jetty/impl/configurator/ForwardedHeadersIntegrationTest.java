@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Set;
 
 import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
@@ -40,7 +41,7 @@ class ForwardedHeadersIntegrationTest
     void forwardedHeadersAreAppliedOnTheWebConnector()
         throws Exception
     {
-        start( "", false, Set.of() );
+        start( "", false, true, Set.of() );
 
         assertThat( get( DispatchConstants.WEB_CONNECTOR, "X-Forwarded-Host: www.example.com", "X-Forwarded-Proto: https",
                          "X-Forwarded-For: 192.0.2.7" ) ).isEqualTo( "https://www.example.com 192.0.2.7 forwarded=true" );
@@ -50,7 +51,7 @@ class ForwardedHeadersIntegrationTest
     void requestWithoutForwardedHeadersIsNotForwarded()
         throws Exception
     {
-        start( "", false, Set.of() );
+        start( "", false, true, Set.of() );
 
         assertThat( get( DispatchConstants.WEB_CONNECTOR ) ).isEqualTo( "http://direct.example 127.0.0.1 forwarded=null" );
     }
@@ -59,7 +60,7 @@ class ForwardedHeadersIntegrationTest
     void headersNoProxyIsExpectedToSendAreNotRead()
         throws Exception
     {
-        start( "", false, Set.of() );
+        start( "", false, true, Set.of() );
 
         assertThat( get( DispatchConstants.WEB_CONNECTOR, "X-Forwarded-Server: other.example", "X-Proxied-Https: on", "Proxy-ssl-id: 1",
                          "Proxy-auth-cert: 2" ) ).isEqualTo( "http://direct.example 127.0.0.1 forwarded=null" );
@@ -69,7 +70,7 @@ class ForwardedHeadersIntegrationTest
     void forwardedHeaderIsNotReadByDefault()
         throws Exception
     {
-        start( "", false, Set.of() );
+        start( "", false, true, Set.of() );
 
         assertThat( get( DispatchConstants.WEB_CONNECTOR, "Forwarded: for=192.0.2.7;host=www.example.com;proto=https" ) ).isEqualTo(
             "http://direct.example 127.0.0.1 forwarded=null" );
@@ -79,7 +80,7 @@ class ForwardedHeadersIntegrationTest
     void forwardedHeaderReplacesXForwardedHeadersWhenSelected()
         throws Exception
     {
-        start( "", true, Set.of() );
+        start( "", true, true, Set.of() );
 
         assertThat( get( DispatchConstants.WEB_CONNECTOR, "Forwarded: for=192.0.2.7;host=www.example.com;proto=https" ) ).isEqualTo(
             "https://www.example.com 192.0.2.7 forwarded=true" );
@@ -88,10 +89,25 @@ class ForwardedHeadersIntegrationTest
     }
 
     @Test
+    void hostAndPortAreNotReadFromForwardedHeadersWhenSwitchedOff()
+        throws Exception
+    {
+        start( "", false, false, Set.of() );
+
+        assertThat( get( DispatchConstants.WEB_CONNECTOR, "X-Forwarded-Host: other.example", "X-Forwarded-Port: 4848",
+                         "X-Forwarded-Proto: https", "X-Forwarded-For: 192.0.2.7" ) ).isEqualTo(
+            "https://direct.example 192.0.2.7 forwarded=true" );
+        assertThat( port( DispatchConstants.WEB_CONNECTOR, "X-Forwarded-Host: other.example", "X-Forwarded-Port: 4848",
+                          "X-Forwarded-Proto: https" ) ).isEqualTo( "443" );
+        assertThat( get( DispatchConstants.WEB_CONNECTOR, "X-Forwarded-Host: other.example", "X-Forwarded-Port: 4848" ) ).isEqualTo(
+            "http://direct.example 127.0.0.1 forwarded=null" );
+    }
+
+    @Test
     void connectorWithoutVirtualHostsDoesNotReadForwardedHeaders()
         throws Exception
     {
-        start( "", false, Set.of( DispatchConstants.STATISTICS_CONNECTOR ) );
+        start( "", false, true, Set.of( DispatchConstants.STATISTICS_CONNECTOR ) );
 
         assertThat( get( DispatchConstants.MANAGEMENT_CONNECTOR, "X-Forwarded-Host: www.example.com" ) ).isEqualTo(
             "http://direct.example 127.0.0.1 forwarded=null" );
@@ -103,7 +119,7 @@ class ForwardedHeadersIntegrationTest
     void forwardedHeadersFromAnUntrustedPeerAreNotRead()
         throws Exception
     {
-        start( "10.0.0.0/8", false, Set.of() );
+        start( "10.0.0.0/8", false, true, Set.of() );
 
         assertThat( get( DispatchConstants.WEB_CONNECTOR, "X-Forwarded-Host: www.example.com" ) ).isEqualTo(
             "http://direct.example 127.0.0.1 forwarded=null" );
@@ -113,13 +129,14 @@ class ForwardedHeadersIntegrationTest
     void forwardedHeadersFromATrustedPeerAreRead()
         throws Exception
     {
-        start( "127.0.0.1", false, Set.of() );
+        start( "127.0.0.1", false, true, Set.of() );
 
         assertThat( get( DispatchConstants.WEB_CONNECTOR, "X-Forwarded-Host: www.example.com" ) ).isEqualTo(
             "http://www.example.com 127.0.0.1 forwarded=true" );
     }
 
-    private void start( final String trustedProxies, final boolean rfc7239, final Set<String> connectorsWithVirtualHosts )
+    private void start( final String trustedProxies, final boolean rfc7239, final boolean host,
+                        final Set<String> connectorsWithVirtualHosts )
         throws Exception
     {
         final JettyConfig config = mock( JettyConfig.class );
@@ -133,6 +150,7 @@ class ForwardedHeadersIntegrationTest
         when( config.http_responseHeaderSize() ).thenReturn( 32 * 1024 );
         when( config.http_forwarded_trustedProxies() ).thenReturn( trustedProxies );
         when( config.http_forwarded_rfc7239() ).thenReturn( rfc7239 );
+        when( config.http_forwarded_host() ).thenReturn( host );
 
         server = new Server();
         new HttpConfigurator( connectorsWithVirtualHosts::contains ).configure( config, server );
@@ -141,6 +159,14 @@ class ForwardedHeadersIntegrationTest
         context.addServlet( new ServletHolder( new EchoServlet() ), "/*" );
         server.setHandler( context );
         server.start();
+    }
+
+    private String port( final String connectorName, final String... headers )
+        throws IOException
+    {
+        final String[] withPort = Arrays.copyOf( headers, headers.length + 1 );
+        withPort[headers.length] = "X-Echo: port";
+        return get( connectorName, withPort );
     }
 
     private String get( final String connectorName, final String... headers )
@@ -176,6 +202,11 @@ class ForwardedHeadersIntegrationTest
         protected void doGet( final HttpServletRequest req, final HttpServletResponse res )
             throws IOException
         {
+            if ( "port".equals( req.getHeader( "X-Echo" ) ) )
+            {
+                res.getWriter().print( req.getServerPort() );
+                return;
+            }
             res.getWriter()
                 .print( req.getScheme() + "://" + req.getServerName() + " " + req.getRemoteAddr() + " forwarded=" +
                             req.getAttribute( DispatchConstants.FORWARDED_ATTRIBUTE ) );

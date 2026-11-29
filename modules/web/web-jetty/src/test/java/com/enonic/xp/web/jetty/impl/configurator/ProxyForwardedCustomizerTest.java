@@ -109,7 +109,14 @@ class ProxyForwardedCustomizerTest
     @Test
     void invalidTrustedProxyIsRejected()
     {
-        assertThatThrownBy( () -> ProxyForwardedCustomizer.create( "not an address", false, () -> true ) ).isInstanceOf(
+        assertThatThrownBy( () -> ProxyForwardedCustomizer.create( "not an address", false, true, () -> true ) ).isInstanceOf(
+            IllegalArgumentException.class );
+    }
+
+    @Test
+    void forwardedHeaderWithoutHostIsRejected()
+    {
+        assertThatThrownBy( () -> ProxyForwardedCustomizer.create( "", true, false, () -> true ) ).isInstanceOf(
             IllegalArgumentException.class );
     }
 }
