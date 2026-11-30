@@ -512,7 +512,8 @@ public final class ApplicationHelper
      * The descriptor of an application installed from a bundle is never written: it is owned by the build of the bundle. The
      * descriptor of a codeless application, which has no bundle, is.
      *
-     * @param bundle {@code true} when the descriptor of an application installed from a bundle is about to be edited
+     * @param bundle {@code true} when the descriptor of an application installed from a bundle is about to be edited, see
+     *               {@link #hasBundle}
      */
     static void requireNoBundle( final ApplicationKey key, final boolean bundle )
     {

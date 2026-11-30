@@ -461,6 +461,24 @@ class ApplicationDescriptorServiceImplTest
         verify( eventPublisher, never() ).publish( any() );
     }
 
+    // the bundle is read from the application node: a cluster node whose application filter keeps the bundle out of its
+    // registry still holds the descriptor the other cluster nodes run
+    @Test
+    void createOrUpdate_rejects_applications_whose_bundle_is_kept_out_of_this_cluster_node()
+    {
+        final PropertyTree data = new PropertyTree();
+        data.setBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF, BinaryReference.from( ApplicationNodeTransformer.APPLICATION_BINARY_REF ) );
+        when( repoService.getApplicationNode( MYAPP ) ).thenReturn(
+            Node.create().id( new NodeId() ).name( "myapp" ).parentPath( ApplicationRepoServiceImpl.APPLICATIONS_ROOT ).data( data ).build() );
+
+        assertThatThrownBy( () -> asAdmin( () -> appDescriptorService.createOrUpdate( params( edit -> edit.title = "Hijacked" ) ) ) )
+            .isInstanceOf( IllegalArgumentException.class )
+            .hasMessage( "Cannot modify descriptor of application installed from a bundle: " + MYAPP );
+
+        verify( repoService, never() ).upsertApplicationDescriptor( any(), any(), any() );
+        verify( eventPublisher, never() ).publish( any() );
+    }
+
     @Test
     void createOrUpdate_keeps_the_scopes()
     {
