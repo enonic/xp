@@ -63,9 +63,7 @@ public final class FileBlobStore
     {
         try
         {
-            final BlobKey key = in instanceof FileBlobByteSource source && source.getKey().toString().startsWith( "sha256:" )
-                ? source.getKey()
-                : BlobKey.sha256( in );
+            final BlobKey key = in instanceof FileBlobRecord record ? record.getKey() : BlobKey.sha256( in );
             return addRecord( segment, key, in );
         }
         catch ( final IOException e )

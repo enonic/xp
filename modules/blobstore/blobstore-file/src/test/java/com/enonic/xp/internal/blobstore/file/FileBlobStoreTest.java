@@ -118,19 +118,35 @@ class FileBlobStoreTest
     }
 
     @Test
-    void normalize_legacy_file_blob_key()
+    void copy_legacy_file_blob_preserves_key()
         throws Exception
     {
         final BlobKey legacyKey = BlobKey.from( "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d" );
         final Path file = Files.writeString( temporaryFolder.resolve( "legacy" ), "hello" );
-        final BlobRecord legacy = blobStore.addRecord( segment, new FileBlobRecord( legacyKey, file ) );
+        final BlobRecord original = new FileBlobRecord( legacyKey, file );
+        final BlobRecord legacy = blobStore.addRecord( segment, original );
         final ByteSource source = spy( legacy.getBytes() );
+        final Segment targetSegment = Segment.from( "other", "blob" );
 
-        final BlobRecord added = blobStore.addRecord( segment, source );
+        final BlobRecord added = blobStore.addRecord( targetSegment, source );
 
-        assertEquals( "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", added.getKey().toString() );
+        assertEquals( legacyKey, added.getKey() );
         assertEquals( "hello", new String( added.getBytes().read() ) );
-        verify( source, times( 2 ) ).openStream();
+        assertNotNull( blobStore.getRecord( targetSegment, legacyKey ) );
+        verify( source, times( 1 ) ).openStream();
+    }
+
+    @Test
+    void hash_legacy_file_blob_explicitly()
+        throws Exception
+    {
+        final BlobKey legacyKey = BlobKey.from( "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d" );
+        final Path file = Files.writeString( temporaryFolder.resolve( "legacy" ), "hello" );
+        final BlobRecord legacy = new FileBlobRecord( legacyKey, file );
+
+        final BlobKey key = BlobKey.sha256( legacy.getBytes() );
+
+        assertEquals( "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", key.toString() );
     }
 
     @Test

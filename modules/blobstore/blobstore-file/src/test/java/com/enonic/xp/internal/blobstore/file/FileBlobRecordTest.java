@@ -10,7 +10,6 @@ import com.enonic.xp.blob.BlobKey;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class FileBlobRecordTest
@@ -27,7 +26,7 @@ class FileBlobRecordTest
 
         final FileBlobRecord record = new FileBlobRecord( key, file );
         assertSame( key, record.getKey() );
-        assertNotNull( record.getBytes() );
+        assertSame( record, record.getBytes() );
         assertEquals( 0, record.getLength() );
     }
 
