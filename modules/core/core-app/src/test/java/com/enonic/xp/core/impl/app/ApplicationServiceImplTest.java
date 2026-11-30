@@ -304,6 +304,27 @@ class ApplicationServiceImplTest
     }
 
     @Test
+    void uninstall_codeless_application_requires_force_while_this_node_still_holds_the_bundle_it_replaced()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        applicationRegistry.registerApplication( deployAppBundle( "app1" ) );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", persistedNodeData() ) );
+
+        assertThatThrownBy( () -> this.service.uninstallApplication( applicationKey ) )
+            .isInstanceOf( ApplicationForceRequiredException.class )
+            .hasMessage( "Cannot uninstall codeless application app1 without force: its descriptor and schema are removed along with it" );
+
+        assertNotNull( applicationRegistry.get( applicationKey ) );
+        verify( this.repoService, never() ).deleteApplicationNode( any() );
+        verify( this.eventPublisher, never() ).publish( any() );
+
+        this.service.uninstallApplication( applicationKey, true );
+
+        assertNull( applicationRegistry.get( applicationKey ) );
+        verify( this.repoService ).deleteApplicationNode( applicationKey );
+    }
+
+    @Test
     void install_global_over_a_codeless_application_requires_force()
     {
         final String bundleName = "my.bundle";

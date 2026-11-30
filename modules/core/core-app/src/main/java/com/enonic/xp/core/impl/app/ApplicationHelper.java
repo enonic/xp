@@ -482,10 +482,22 @@ public final class ApplicationHelper
     }
 
     /**
+     * An application node holding the bundle binary belongs to an application installed from a bundle. A node without it is a
+     * codeless application, installed from a jar without a manifest or created through
+     * {@link com.enonic.xp.app.ApplicationDescriptorService#createOrUpdate}: there is no bundle to install. The node is read from
+     * the storage shared by the cluster, so it tells the same on every cluster node, whether or not the bundle is installed on it.
+     */
+    static boolean hasBundle( final Node applicationNode )
+    {
+        return applicationNode.data().getBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF ) != null;
+    }
+
+    /**
      * The schema of an application installed from a bundle is written in DEV mode only: in PROD it is replaced by a new
      * installation of the application. The schema of a codeless application, which has no bundle, is written in every mode.
      *
-     * @param bundle {@code true} when the schema of an application installed from a bundle is about to be written
+     * @param bundle {@code true} when the schema of an application installed from a bundle is about to be written, see
+     *               {@link #hasBundle}
      */
     static void requireDevModeForBundle( final ApplicationKey key, final boolean bundle )
     {

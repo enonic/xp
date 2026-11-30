@@ -1124,6 +1124,38 @@ class DynamicSchemaServiceImplTest
     }
 
     @Test
+    void bundleApplicationKeptOutOfThisClusterNodeIsWrittenInDevModeOnly()
+        throws Exception
+    {
+        final ApplicationKey key = ApplicationKey.from( "com.enonic.app.filtered" );
+        final PropertyTree data = new PropertyTree();
+        data.setBinaryReference( "applicationFile", BinaryReference.from( "applicationFile" ) );
+        ApplicationHelper.runAsAdmin( () -> {
+            nodeService.create( CreateNodeParams.create()
+                                    .data( data )
+                                    .name( key.toString() )
+                                    .parent( NodePath.ROOT )
+                                    .inheritPermissions( true )
+                                    .attachBinary( BinaryReference.from( "applicationFile" ), ByteSource.wrap( new byte[]{1} ) )
+                                    .build() );
+            nodeService.refresh( RefreshMode.ALL );
+        } );
+        assertNull( applicationRegistry.get( key ) );
+        final Runnable write = () -> dynamicSchemaService.createOrUpdateCms(
+            CreateOrUpdateCmsParams.create().key( key ).resource( CMS_DESCRIPTOR_DEFAULT_VALUE ).build() );
+
+        RunModeSupport.set( RunMode.PROD );
+        assertThatThrownBy( () -> createAdminContext().runWith( write ) )
+            .isInstanceOf( IllegalArgumentException.class )
+            .hasMessage( "Cannot modify schema of application " + key + ": it is installed from a bundle and the server runs in PROD mode" );
+        assertFalse( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms" ) ) ) );
+
+        RunModeSupport.set( RunMode.DEV );
+        assertDoesNotThrow( () -> createAdminContext().runWith( write ) );
+        assertTrue( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms" ) ) ) );
+    }
+
+    @Test
     void localApplicationIsNeverWritten()
         throws Exception
     {
