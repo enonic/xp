@@ -2316,6 +2316,48 @@ class OAuthHandlerTest
             handler.handle( request( HttpMethod.GET, "authorize", authorizeParams( "https://claude.ai/api/mcp/auth_callback/" ) ), IDP,
                             "authorize", UNRESTRICTED );
         assertThat( nearMiss.getStatus() ).as( "matched exactly" ).isEqualTo( HttpStatus.BAD_REQUEST );
+        final PortalResponse loopback =
+            handler.handle( request( HttpMethod.GET, "authorize", authorizeParams( "http://127.0.0.1:7/cb" ) ), IDP, "authorize", UNRESTRICTED );
+        assertThat( loopback.getStatus() ).as( "a client with only HTTPS callbacks cannot use loopback" ).isEqualTo( HttpStatus.BAD_REQUEST );
+    }
+
+    @Test
+    void a_registered_loopback_redirect_uri_matches_on_any_port()
+    {
+        final Client client = Client.create()
+            .idProvider( IDP )
+            .id( "native" )
+            .grantTypes( List.of( GrantTypes.AUTHORIZATION_CODE ) )
+            .redirectUris( List.of( "https://app.example.com/cb", "http://127.0.0.1/cb?x=1" ) )
+            .build();
+
+        for ( String allowed : List.of( "http://127.0.0.1/cb?x=1", "http://127.0.0.1:51234/cb?x=1", "https://app.example.com/cb" ) )
+        {
+            assertThat( OAuthHandler.redirectAllowed( allowed, client ) ).as( allowed ).isTrue();
+        }
+        for ( String refused : List.of( "http://127.0.0.1:51234/cb", "http://127.0.0.1:51234/other?x=1", "http://localhost:51234/cb?x=1",
+                                        "http://[::1]:51234/cb?x=1", "http://user@127.0.0.1:51234/cb?x=1", "https://127.0.0.1:51234/cb?x=1",
+                                        "https://app.example.com:8443/cb" ) )
+        {
+            assertThat( OAuthHandler.redirectAllowed( refused, client ) ).as( refused ).isFalse();
+        }
+
+        final Client others = Client.create()
+            .idProvider( IDP )
+            .id( "native" )
+            .grantTypes( List.of( GrantTypes.AUTHORIZATION_CODE ) )
+            .redirectUris( List.of( "http://localhost:8080/cb", "http://[::1]/cb" ) )
+            .build();
+
+        for ( String allowed : List.of( "http://localhost:8080/cb", "http://localhost:51234/cb", "http://localhost/cb", "http://LOCALHOST:7/cb",
+                                        "http://[::1]/cb", "http://[::1]:51234/cb" ) )
+        {
+            assertThat( OAuthHandler.redirectAllowed( allowed, others ) ).as( allowed ).isTrue();
+        }
+        for ( String refused : List.of( "http://127.0.0.1:8080/cb", "http://localhost:8080/other", "http://[::1]:51234/other" ) )
+        {
+            assertThat( OAuthHandler.redirectAllowed( refused, others ) ).as( refused ).isFalse();
+        }
     }
 
     @Test
