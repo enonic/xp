@@ -15,7 +15,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.portal.impl.idprovider.OAuthMetadataService;
 import com.enonic.xp.security.IdProviderKey;
-import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.web.HttpMethod;
