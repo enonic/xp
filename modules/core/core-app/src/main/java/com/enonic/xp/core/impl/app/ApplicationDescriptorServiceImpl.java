@@ -23,6 +23,7 @@ import com.enonic.xp.app.CreateOrUpdateApplicationDescriptorParams;
 import com.enonic.xp.app.EditableApplicationDescriptor;
 import com.enonic.xp.core.impl.app.event.ApplicationEvents;
 import com.enonic.xp.core.internal.ApplicationBundleUtils;
+import com.enonic.xp.node.Node;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.icon.Icon;
 import com.enonic.xp.icon.IconUpdate;
@@ -133,10 +134,10 @@ public class ApplicationDescriptorServiceImpl
         final Optional<Bundle> bundle = this.applicationFactoryService.findBundle( key );
         ApplicationHelper.requireNonSystemApplication( key, bundle.filter( ApplicationBundleUtils::isSystemApplication ).isPresent() );
         ApplicationHelper.requireNonLocalApplication( key, bundle.filter( ApplicationHelper::isLocalApplication ).isPresent() );
-        ApplicationHelper.requireNoBundle( key, bundle.isPresent() );
-
         // the application nodes live in the application repository, whatever the context of the caller
-        final boolean created = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) ) == null;
+        final Node applicationNode = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) );
+        ApplicationHelper.requireNoBundle( key, bundle.isPresent() || applicationNode != null && ApplicationHelper.hasBundle( applicationNode ) );
+        final boolean created = applicationNode == null;
 
         // the descriptor is edited and read back from the persisted source the write goes to, whatever resource source the
         // context of the caller selects
