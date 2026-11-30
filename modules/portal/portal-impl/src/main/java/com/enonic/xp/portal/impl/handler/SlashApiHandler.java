@@ -31,6 +31,7 @@ import com.enonic.xp.portal.impl.PortalConfig;
 import com.enonic.xp.portal.impl.PortalRequestHelper;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandler;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
+import com.enonic.xp.portal.impl.idprovider.OAuthMetadata;
 import com.enonic.xp.portal.impl.sse.SseApiEndpointImpl;
 import com.enonic.xp.portal.impl.sse.SseEndpointImpl;
 import com.enonic.xp.portal.impl.websocket.WebSocketApiEndpointImpl;
@@ -156,8 +157,22 @@ public class SlashApiHandler
 
         final MountContext mountContext = resolveMountContext( portalRequest );
         final boolean preflight = HandlerHelper.isPreflight( portalRequest );
+        final boolean requiresResourceToken = dynamicApiHandler != null && dynamicApiHandler.requiresResourceToken();
+        final boolean protectResource = !preflight && requiresResourceToken;
+        if ( protectResource )
+        {
+            verifyRequestMounted( apiDescriptor, portalRequest, mountContext );
+            final var challenge = resourceTokenChallenge( apiDescriptor, portalRequest );
+            if ( challenge.isPresent() )
+            {
+                return challenge.get();
+            }
+        }
         final boolean accessAllowed = verifyAccessToApi( apiDescriptor, portalRequest, mountContext, preflight );
-        verifyRequestMounted( apiDescriptor, portalRequest, mountContext );
+        if ( !protectResource )
+        {
+            verifyRequestMounted( apiDescriptor, portalRequest, mountContext );
+        }
 
         if ( !preflight )
         {
@@ -374,6 +389,28 @@ public class SlashApiHandler
         }
     }
 
+    private static Optional<WebResponse> resourceTokenChallenge( final ApiDescriptor api, final PortalRequest request )
+    {
+        final var auth = ContextAccessor.current().getAuthInfo();
+        final var token = auth.getAccessToken();
+        final var servletRequest = request.getRawRequest();
+        final var resource = servletRequest == null ? null : OAuthMetadata.requestResource( servletRequest );
+        if ( auth.isAuthenticated() && token != null && token.getGrantId() != null && resource != null &&
+            token.getAudience().contains( resource ) )
+        {
+            return Optional.empty();
+        }
+        final var challenge = new StringBuilder( "Bearer" );
+        if ( token != null )
+        {
+            challenge.append( " error=\"invalid_token\"" );
+        }
+        api.getScope().ifPresent( scope -> challenge.append( token == null ? " " : ", " ).append( "scope=\"" )
+            .append( scope ).append( '"' ) );
+        return Optional.of( WebResponse.create().status( HttpStatus.UNAUTHORIZED )
+                                .header( "WWW-Authenticate", challenge.toString() ).body( "" ).build() );
+    }
+
     /**
      * The answer to a token that lacks the scope the request takes, itself or through a scope that includes it: 403
      * naming it (RFC 6750, section 3.1). Empty when the request may go on: it takes no scope, its token has the scope,
@@ -385,7 +422,7 @@ public class SlashApiHandler
             .map( scope -> WebResponse.create()
                 .status( HttpStatus.FORBIDDEN )
                 .header( "WWW-Authenticate", scopeService.insufficientScopeChallenge( scope ) )
-                .build() );
+                .body( "" ).build() );
     }
 
     private static WebException forbidden( final ApiDescriptor apiDescriptor )

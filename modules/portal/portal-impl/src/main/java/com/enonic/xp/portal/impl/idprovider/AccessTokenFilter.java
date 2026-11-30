@@ -105,12 +105,10 @@ public final class AccessTokenFilter
         throws Exception
     {
         final VirtualHost virtualHost = VirtualHostHelper.getVirtualHost( req );
-        final String path = VirtualHostHelper.getRequestedPath( req );
-        final String requestUrl =
-            virtualHost == null || path == null ? null : OAuthMetadata.origin( req.getScheme(), req.getServerName(), req.getServerPort() ) + path;
+        final String requestUrl = OAuthMetadata.requestResource( req );
         final String refusal = virtualHost == null
             ? "No virtual host"
-            : path == null ? "the path is not in canonical form, so it names no resource" : refusal( claims, virtualHost, requestUrl );
+            : requestUrl == null ? "the path is not in canonical form, so it names no resource" : refusal( claims, virtualHost, requestUrl );
         if ( refusal != null )
         {
             LOG.debug( "Token [{}] not accepted on vhost [{}]: {}", claims.getTokenId(), virtualHost == null ? null : virtualHost.getName(),

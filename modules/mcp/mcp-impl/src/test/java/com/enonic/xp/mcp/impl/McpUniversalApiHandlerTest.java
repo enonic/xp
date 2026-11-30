@@ -48,8 +48,10 @@ import com.enonic.xp.mcp.McpInvocation;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalRequestAccessor;
 import com.enonic.xp.portal.controller.ControllerScriptFactory;
+import com.enonic.xp.portal.idprovider.IdProviderControllerService;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
 import com.enonic.xp.portal.impl.handler.SlashApiHandler;
+import com.enonic.xp.portal.impl.idprovider.IdProviderResponseWrapper;
 import com.enonic.xp.portal.script.PortalScriptService;
 import com.enonic.xp.portal.sse.SseManager;
 import com.enonic.xp.resource.ResourceKey;
@@ -59,13 +61,19 @@ import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
+import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.XpScopes;
+
 import com.enonic.xp.server.VersionInfo;
 import com.enonic.xp.site.SiteService;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.dispatch.DispatchConstants;
+import com.enonic.xp.web.impl.exception.ExceptionMapperImpl;
 import com.enonic.xp.web.impl.serializer.WebSerializerServiceImpl;
+import com.enonic.xp.web.vhost.VirtualHost;
+import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.webapp.WebappService;
 
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
@@ -1246,6 +1254,80 @@ class McpUniversalApiHandlerTest
         }
     }
 
+    @Test
+    void protected_mcp_endpoint_requires_resource_token_and_scope()
+        throws Exception
+    {
+        final var fixture = new ScriptFixture( ( arguments, helper ) -> {
+            final var auth = ContextAccessor.current().getAuthInfo();
+            assertThat( auth.getUser().getLogin() ).isEqualTo( "mcp-user" );
+            assertThat( auth.getAccessToken().getScope() ).containsExactly( XpScopes.FULL );
+            assertThat( auth.hasRole( RoleKeys.ADMIN ) ).isFalse();
+        } );
+        try ( var endpoint = new Endpoint( fixture.handler(), true, AuthenticationInfo.unAuthenticated(), true ) )
+        {
+            final var params = Map.of( "name", CatalogFixture.PUBLIC_NAME, "arguments", Map.of( "message", "secured" ) );
+            final var missing = endpoint.rpc( "tools/call", params );
+            final var resourceMetadata = endpoint.uri.resolve( "/.well-known/oauth-protected-resource/api/system:mcp" );
+            assertThat( missing.statusCode() ).isEqualTo( 401 );
+            assertThat( missing.headers().firstValue( "WWW-Authenticate" ) ).hasValueSatisfying(
+                header -> assertThat( header ).contains( "Bearer scope=\"full\"", "resource_metadata=\"" + resourceMetadata + "\"" ) );
+            for ( var mode : List.of( "session", "parent-audience", "other-issuer" ) )
+            {
+                assertThat( endpoint.protectedCall( params, mode ).statusCode() ).isEqualTo( 401 );
+            }
+            final var insufficient = endpoint.protectedCall( params, "wrong-scope" );
+            assertThat( insufficient.statusCode() ).isEqualTo( 403 );
+            assertThat( insufficient.headers().firstValue( "WWW-Authenticate" ) ).hasValueSatisfying(
+                header -> assertThat( header ).contains( "insufficient_scope", "scope=\"full\"", resourceMetadata.toString() ) );
+            verifyNoInteractions( fixture.scripts );
+            assertThat( json( endpoint.protectedCall( params, "valid" ), 200 ).path( "result" ).path( "structuredContent" ) )
+                .isEqualTo( MAPPER.valueToTree( Map.of( "message", "secured" ) ) );
+        }
+    }
+
+    @Test
+    void protected_mcp_streams_require_resource_token_and_scope()
+        throws Exception
+    {
+        final var fixture = new ScriptFixture( ( arguments, helper ) -> {
+            final var auth = ContextAccessor.current().getAuthInfo();
+            assertThat( auth.getUser().getLogin() ).isEqualTo( "mcp-user" );
+            assertThat( auth.getAccessToken().getScope() ).containsExactly( XpScopes.FULL );
+            assertThat( auth.hasRole( RoleKeys.ADMIN ) ).isFalse();
+            helper.progress( 0, "Started" );
+        } );
+        try ( var endpoint = new Endpoint( fixture.handler(), true, AuthenticationInfo.unAuthenticated(), true ) )
+        {
+            final var progress = Map.of( "name", CatalogFixture.PUBLIC_NAME, "arguments", Map.of( "message", "secured" ),
+                                         "_meta", Map.of( "progressToken", "oauth-progress" ) );
+            final var subscription = Map.of( "notifications", Map.of( "toolsListChanged", true ) );
+            for ( var mode : List.of( "session", "wrong-scope" ) )
+            {
+                final int status = mode.equals( "session" ) ? 401 : 403;
+                assertThat( endpoint.protectedCall( progress, mode ).statusCode() ).isEqualTo( status );
+                final var denied = endpoint.protectedSubscription( subscription, mode );
+                try ( var body = denied.body() )
+                {
+                    assertThat( denied.statusCode() ).isEqualTo( status );
+                    assertThat( body.read() ).isEqualTo( -1 );
+                }
+            }
+            verifyNoInteractions( fixture.scripts );
+            final var response = endpoint.protectedCall( progress, "valid" );
+            assertThat( response.statusCode() ).isEqualTo( 200 );
+            assertThat( response.headers().firstValue( "Content-Type" ) ).hasValueSatisfying(
+                contentType -> assertThat( contentType ).startsWith( "text/event-stream" ) );
+            final var frames = response.body().split( "\n\n", -1 );
+            assertProgressFrame( frames[0] + "\n\n", "oauth-progress", 0, null, "Started" );
+            assertResultFrame( frames[1] + "\n\n", "secured" );
+            try ( var stream = new SseStream( endpoint.protectedSubscription( subscription, "valid" ) ) )
+            {
+                assertThat( frameJson( stream.frame() ).path( "method" ).asText() ).isEqualTo( "notifications/subscriptions/acknowledged" );
+            }
+        }
+    }
+
     private static final class Endpoint
         implements AutoCloseable
     {
@@ -1266,8 +1348,19 @@ class McpUniversalApiHandlerTest
         private Endpoint( final McpUniversalApiHandler handler, final boolean routed, final AuthenticationInfo authInfo )
             throws Exception
         {
+            this( handler, routed, authInfo, false );
+        }
+
+        private Endpoint( final McpUniversalApiHandler handler, final boolean routed, final AuthenticationInfo authInfo,
+                          final boolean protectResource )
+            throws Exception
+        {
             this.handler = handler;
-            final Function<WebRequest, WebResponse> dispatch = routed ? routing( handler ) : handler::handle;
+            final Function<WebRequest, WebResponse> dispatch = routed ? routing( handler, protectResource ) : handler::handle;
+            final var vhost = mock( VirtualHost.class );
+            when( vhost.getSource() ).thenReturn( "/" );
+            when( vhost.getTarget() ).thenReturn( "/" );
+            final var idProviders = mock( IdProviderControllerService.class );
             final var connector = new ServerConnector( server );
             connector.setHost( "localhost" );
             connector.setPort( 0 );
@@ -1281,19 +1374,31 @@ class McpUniversalApiHandlerTest
                     throws IOException
                 {
                     request.setAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE, DispatchConstants.WEB_CONNECTOR );
+                    if ( protectResource )
+                    {
+                        VirtualHostHelper.setVirtualHost( request, vhost );
+                        VirtualHostHelper.setRequestedPath( request, request.getRequestURI() );
+                    }
                     final var serializer = new WebSerializerServiceImpl();
                     final var webRequest = new PortalRequest( serializer.request( request ) );
                     webRequest.setApplicationKey( ApplicationKey.from( "caller.app" ) );
                     webRequest.setBody( new String( request.getInputStream().readAllBytes(), UTF_8 ) );
                     assertThat( request.getInputStream().read() ).isEqualTo( -1 );
                     final var login = request.getHeader( "X-Mcp-Caller" );
-                    final var requestAuth = login == null ? authInfo : caller( login );
+                    final var mode = request.getHeader( "X-Test-Auth" );
+                    final var requestAuth = protectResource && mode != null
+                        ? requestAuth( request, mode ) : login == null ? authInfo : caller( login );
                     final var context = ContextBuilder.create().authInfo( requestAuth ).build();
                     context.callWith( () -> {
                         final var webResponse = PortalRequestAccessor.callWith( webRequest, () -> dispatch.apply( webRequest ) );
                         final var applicationKey = webRequest.getApplicationKey();
                         assertThat( PortalRequestAccessor.get() ).isNull();
-                        serializer.response( webRequest, webResponse, response );
+                        if ( protectResource )
+                        {
+                            new ExceptionMapperImpl().throwIfNeeded( webResponse );
+                        }
+                        serializer.response( webRequest, webResponse, protectResource
+                            ? new IdProviderResponseWrapper( idProviders, request, response ) : response );
                         assertThat( PortalRequestAccessor.get() ).isNull();
                         assertThat( webRequest.getApplicationKey() ).isEqualTo( applicationKey );
                         assertThat( ContextAccessor.current().getAuthInfo() ).isSameAs( requestAuth );
@@ -1314,6 +1419,42 @@ class McpUniversalApiHandlerTest
                 close();
                 throw e;
             }
+        }
+
+        private static AuthenticationInfo requestAuth( final HttpServletRequest request, final String mode )
+        {
+            final var user = caller( "mcp-user" );
+            if ( mode.equals( "session" ) )
+            {
+                return user;
+            }
+            final var origin = request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort();
+            final var token = AccessTokenInfo.create().issuer( "xp" )
+                .grantId( mode.equals( "other-issuer" ) ? null : "grant" )
+                .audience( List.of( mode.equals( "parent-audience" ) ? origin : origin + request.getRequestURI() ) )
+                .scope( List.of( mode.equals( "wrong-scope" ) ? XpScopes.READ_FULL : XpScopes.FULL ) ).build();
+            return AuthenticationInfo.copyOf( user ).accessToken( token ).build();
+        }
+
+        private HttpResponse<String> protectedCall( final Map<String, ?> params, final String mode )
+            throws IOException, InterruptedException
+        {
+            final var headers = headers( "tools/call" );
+            headers.put( "Mcp-Name", List.of( CatalogFixture.PUBLIC_NAME ) );
+            headers.put( "X-Test-Auth", List.of( mode ) );
+            headers.put( "Accept", List.of( "application/json, text/event-stream" ) );
+            return post( request( "tools/call", params ), "application/json", headers );
+        }
+
+        private HttpResponse<InputStream> protectedSubscription( final Map<String, ?> params, final String mode )
+            throws Exception
+        {
+            final var method = "subscriptions/listen";
+            final var builder = HttpRequest.newBuilder( uri ).timeout( TIMEOUT ).header( "Content-Type", "application/json" )
+                .header( "Accept", "application/json, text/event-stream" ).header( "X-Test-Auth", mode )
+                .POST( HttpRequest.BodyPublishers.ofString( request( method, params ), UTF_8 ) );
+            headers( method ).forEach( ( name, values ) -> values.forEach( value -> builder.header( name, value ) ) );
+            return http.sendAsync( builder.build(), HttpResponse.BodyHandlers.ofInputStream() ).get( TIMEOUT.toMillis(), MILLISECONDS );
         }
 
         private McpSyncClient sdkClient()
@@ -1389,18 +1530,19 @@ class McpUniversalApiHandlerTest
             }
         }
 
-        private static Function<WebRequest, WebResponse> routing( final McpUniversalApiHandler handler )
+        private static Function<WebRequest, WebResponse> routing( final McpUniversalApiHandler handler, final boolean protectResource )
         {
             final var registry = new DynamicUniversalApiHandlerRegistry();
             registry.addApiHandler( handler, Map.of( "key", "system:mcp", "title", "MCP API",
-                "allowedPrincipals", "role:system.everyone", "mount", "web" ) );
+                "allowedPrincipals", protectResource ? "role:system.authenticated" : "role:system.everyone", "mount", "web",
+                "requiresResourceToken", protectResource, "scope", XpScopes.FULL ) );
             final var descriptor = registry.getApiHandler( DescriptorKey.from( "system:mcp" ) ).getApiDescriptor();
             assertThat( descriptor.getKey().toString() ).isEqualTo( "system:mcp" );
             assertThat( descriptor.getMount() ).containsExactly( "web" );
             final var scripts = mock( ControllerScriptFactory.class );
             final var descriptors = mock( ApiDescriptorService.class );
             final var slash = new SlashApiHandler( scripts, descriptors, mock( SiteService.class ), mock( WebappService.class ),
-                mock( AdminToolDescriptorService.class ), registry, mock( SseManager.class ), mock( PortalScriptService.class ) );
+                mock( AdminToolDescriptorService.class ), registry, mock( SseManager.class ), mock( PortalScriptService.class ), XpScopes::all );
             return request -> {
                 final var response = slash.handle( request );
                 verifyNoInteractions( scripts, descriptors );

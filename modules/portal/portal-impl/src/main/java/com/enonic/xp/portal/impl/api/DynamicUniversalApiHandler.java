@@ -16,10 +16,19 @@ public final class DynamicUniversalApiHandler
 
     private final ApiDescriptor apiDescriptor;
 
+    private final boolean requiresResourceToken;
+
     DynamicUniversalApiHandler( final UniversalApiHandler apiHandler, final ApiDescriptor apiDescriptor )
+    {
+        this( apiHandler, apiDescriptor, false );
+    }
+
+    DynamicUniversalApiHandler( final UniversalApiHandler apiHandler, final ApiDescriptor apiDescriptor,
+                                final boolean requiresResourceToken )
     {
         this.apiHandler = apiHandler;
         this.apiDescriptor = apiDescriptor;
+        this.requiresResourceToken = requiresResourceToken;
     }
 
     @Override
@@ -47,6 +56,11 @@ public final class DynamicUniversalApiHandler
     public Set<String> getSupportedScopes()
     {
         return apiDescriptor.getScope().isPresent() ? apiDescriptor.getSupportedScopes() : apiHandler.getSupportedScopes();
+    }
+
+    public boolean requiresResourceToken()
+    {
+        return requiresResourceToken;
     }
 
     public ApiDescriptor getApiDescriptor()

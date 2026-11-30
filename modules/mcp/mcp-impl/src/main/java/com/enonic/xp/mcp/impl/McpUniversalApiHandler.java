@@ -17,6 +17,7 @@ import jakarta.servlet.ServletException;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalRequestAccessor;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.XpScopes;
 
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.ServletResponseBody;
@@ -32,7 +33,8 @@ import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
 
 @NullMarked
 @Component(service = UniversalApiHandler.class,
-    property = {"key=system:mcp", "title=MCP API", "allowedPrincipals=role:system.everyone", "mount=web"})
+    property = {"key=system:mcp", "title=MCP API", "allowedPrincipals=role:system.authenticated", "mount=web",
+        "requiresResourceToken:Boolean=true", "scope=" + XpScopes.FULL})
 public final class McpUniversalApiHandler
     implements UniversalApiHandler
 {

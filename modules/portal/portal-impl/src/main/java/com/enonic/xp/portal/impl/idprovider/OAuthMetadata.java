@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.jspecify.annotations.Nullable;
 
 import org.jspecify.annotations.NullMarked;
@@ -16,6 +18,7 @@ import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
+import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 import com.enonic.xp.web.vhost.WellKnownPaths;
 
@@ -25,7 +28,7 @@ import com.enonic.xp.web.vhost.WellKnownPaths;
  * id provider enabled on it. Every URL in them is external, as the client sees the host.
  */
 @NullMarked
-final class OAuthMetadata
+public final class OAuthMetadata
 {
     private OAuthMetadata()
     {
@@ -39,6 +42,13 @@ final class OAuthMetadata
     {
         final boolean defaultPort = port <= 0 || ( "https".equals( scheme ) ? port == 443 : "http".equals( scheme ) && port == 80 );
         return scheme + "://" + host + ( defaultPort ? "" : ":" + port );
+    }
+
+    public static @Nullable String requestResource( final HttpServletRequest request )
+    {
+        final String path = VirtualHostHelper.getRequestedPath( request );
+        return VirtualHostHelper.getVirtualHost( request ) == null || path == null ? null :
+            origin( request.getScheme(), request.getServerName(), request.getServerPort() ) + path;
     }
 
     /**

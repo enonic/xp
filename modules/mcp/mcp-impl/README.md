@@ -137,7 +137,7 @@ The runtime includes the SDK's OSGi bundles and required dependencies. Reactor i
 
 ## Universal API endpoint
 
-The built-in API is available at `/api/system:mcp` on XP's web connector. It requires no site, webapp or custom vhost. It supports protocol revision `2026-07-28` through the official SDK server and servlet transport. This iteration is for isolated development use: the API declares `role:system.everyone`, retains the SDK's default Origin checks, and has no OAuth or MCP-specific authorization enforcement.
+The built-in API is available at `/api/system:mcp` on XP's web connector and requires no site or webapp. It supports protocol revision `2026-07-28` through the official SDK server and servlet transport. The endpoint retains the SDK's default Origin checks and requires an XP-issued bearer access token for the exact external MCP URI, with XP's existing `full` OAuth scope. This scope gates endpoint access; XP roles and content permissions remain those of the signed-in caller. An XP browser session can sign the user in during consent; each MCP request needs the bearer token. Tools execute with the signed-in caller's XP permissions.
 
 `McpCatalog` discovers contributions from started installed apps through the descriptor service and owns an immutable ordered group snapshot plus one shared SDK change feed. Apps and groups are sorted by name; tools retain descriptor order. An installation with no contributions has an empty catalog. A scan rebuilds the snapshot from current app/resource state and publishes it. `McpCatalog` scans once on activation; `McpCatalogMonitor` triggers further scans on its own activation, on its schedule and on application events. Lists, lookups and calls read the snapshot published by the last scan; they take no lock and start no scan. Lifecycle monitoring publishes tool-list changes as described below. An application whose descriptors fail to load, or whose public tool names are oversized or duplicated, is excluded from the snapshot as a whole; all other applications keep listing and serving their tools.
 
@@ -153,16 +153,34 @@ Tests inject an SDK echo repository into the handler; no echo registration or fi
 
 Requests use HTTP POST with JSON bodies. The SDK handles JSON-RPC decoding, mirrored protocol/method/name headers, metadata, version errors, notification acknowledgments and response statuses. GET/DELETE receive the modern transport's method rejection. Calls without progress tokens return JSON. Calls with progress tokens and tools-only `subscriptions/listen` requests use separate SDK-managed SSE response streams. Broader subscriptions remain #12656.
 
-Example discovery request against a running development server:
+### OAuth setup and local smoke test
+
+On an isolated development XP, configure `com.enonic.xp.web.vhost.cfg` with a dedicated loopback mapping. This example uses the `system` ID provider; deploy a compatible Standard ID Provider build that exports `oauthConsent` and configure browser sign-in first. Use HTTPS for a remote deployment.
+
+```properties
+enabled = true
+mapping.mcp.host = localhost
+mapping.mcp.source = /
+mapping.mcp.target = /
+mapping.mcp.idProvider.system = default
+mapping.mcp.idProvider.system.flows = login,code,autologin
+```
+
+Enable the ID provider's `register` flow only if the local client needs Dynamic Client Registration. With a pre-registered client, authorize its loopback redirect URI and the MCP resource and scope. The client should discover the authorization server from the endpoint's `WWW-Authenticate` challenge and RFC 9728 document, then use the authorization code flow with S256 PKCE. Use the exact `resource` URL from metadata in both the authorization and token requests (in this example, `http://localhost:8080/api/system:mcp`) and request `scope=full`.
+
+Send this discovery request without `Authorization` first to check for a `401` with `scope="full"` and `resource_metadata` in the Bearer challenge. Follow the advertised metadata URL and confirm it names the same resource and advertises the ID provider as an authorization server. Then use a local MCP client to sign in and consent. With its access token, the same request should succeed:
 
 ```sh
 curl http://localhost:8080/api/system:mcp \
+  -H "Authorization: Bearer ${MCP_ACCESS_TOKEN}" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -H 'MCP-Protocol-Version: 2026-07-28' \
   -H 'Mcp-Method: server/discover' \
   --data '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"xp-dev","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}'
 ```
+
+From the client, run `tools/list` and `tools/call` with the same bearer token. With Guillotine installed, read a draft the signed-in user can access and verify a caller without draft access cannot read it. Also check that a token for a different resource produces `401` and a correctly targeted token without `full` produces `403`. Progress calls and subscription opens each require authorization; this endpoint check does not revalidate a stream already open.
 
 `ServletResponseBody` lets the SDK servlet write through XP's existing response serializer. XP may consume JSON bodies before invoking a Universal API; `McpServletRequest` replays the cached UTF-8 body for the SDK. Other request attributes and multi-value headers are retained. SDK request limits apply after XP's eager body read; complete ingress budgets and early rejection remain iteration-2 work in #12639.
 
@@ -207,12 +225,13 @@ Record client/version, protocol, subscription acknowledgment, notifications, aut
 
 ## Delivery boundaries
 
-This slice implements group metadata, discovery, shared YAML loading directly into SDK tools, namespaced catalog, app script-controller execution, catalog lifecycle detection and the SDK-backed Universal API with JSON responses and tools-only subscription streams. Progress uses invocation-scoped SDK streaming notifications; the shared change feed serves catalog/resource changes. Broader subscriptions, authentication and MCP-specific authorization have separate implementation tasks. Existing XP permissions remain intact. All security implementation is iteration 2. Echo exists only in test fixtures. HTTP integration tests exercise catalog and dispatch with mocked script exports; the recorded local-AI smoke run used an injected fixture. A real installed-app fact invocation remains a manual integration gate.
+This slice implements group metadata, discovery, shared YAML loading directly into SDK tools, namespaced catalog, app script-controller execution, catalog lifecycle detection and the SDK-backed Universal API with JSON responses and tools-only subscription streams. Progress uses invocation-scoped SDK streaming notifications; the shared change feed serves catalog/resource changes. Iteration 2 adds endpoint authorization through XP OAuth (#12637). Tool-level authorization (#12638), exposure and budgets (#12639), production security verification (#12640), and broader subscriptions have separate tasks. Existing XP permissions remain intact. Echo exists only in test fixtures. HTTP integration tests exercise catalog and dispatch with mocked script exports; the recorded local-AI smoke run used an injected fixture. A real installed-app fact invocation remains a manual integration gate.
 
 Guillotine contributes through this same contract. Its controller invokes its internal `SchemaProvider` in-process, with no HTTP request and no `lib-guillotine-query` dependency.
 
 ## References
 
+- [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
 - [MCP tools specification](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
 - [Official Java SDK 2.2.0](https://github.com/modelcontextprotocol/java-sdk/releases/tag/v2.2.0)
 - [Modern Java server documentation](https://java.sdk.modelcontextprotocol.io/latest/server-modern/)

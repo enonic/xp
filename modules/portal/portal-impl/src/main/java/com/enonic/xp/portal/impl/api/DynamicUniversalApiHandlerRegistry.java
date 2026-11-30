@@ -47,7 +47,15 @@ public class DynamicUniversalApiHandlerRegistry
     public void addApiHandler( final UniversalApiHandler apiHandler, final Map<String, ?> properties )
     {
         final ApiDescriptor apiDescriptor = createDynamicApiDescriptor( properties );
-        this.dynamicApiHandlers.add( new DynamicUniversalApiHandler( apiHandler, apiDescriptor ) );
+
+        final boolean requiresResourceToken = switch ( properties.get( "requiresResourceToken" ) )
+        {
+            case null -> false;
+            case Boolean value -> value;
+            default -> throw new IllegalArgumentException( "requiresResourceToken must be a boolean" );
+        };
+        this.dynamicApiHandlers.add( new DynamicUniversalApiHandler( apiHandler, apiDescriptor, requiresResourceToken ) );
+
     }
 
     public void removeApiHandler( final UniversalApiHandler apiHandler )
