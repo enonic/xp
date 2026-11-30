@@ -23,7 +23,6 @@ assert.assertJsonEquals({
     modifiedTime: '2020-09-25T10:00:00Z',
     started: true,
     system: true,
-    codeless: false,
-    locked: false
+    codeless: false
 }, result);
 

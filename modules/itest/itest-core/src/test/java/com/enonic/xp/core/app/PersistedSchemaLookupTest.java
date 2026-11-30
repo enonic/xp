@@ -26,6 +26,7 @@ import org.osgi.framework.Constants;
 
 import com.google.common.io.ByteSource;
 
+import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.audit.AuditLogService;
@@ -64,6 +65,8 @@ import com.enonic.xp.schema.formfragment.FormFragmentName;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.server.RunMode;
+import com.enonic.xp.server.RunModeSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -118,6 +121,8 @@ class PersistedSchemaLookupTest
     void setUp()
         throws Exception
     {
+        // the schema of an application installed from a bundle is written in DEV mode only
+        RunModeSupport.set( RunMode.DEV );
         final Path cacheDir = Files.createDirectory( this.felixTempFolder.resolve( "cache" ) ).toAbsolutePath();
 
         final Map<String, Object> config = new HashMap<>();
@@ -129,6 +134,7 @@ class PersistedSchemaLookupTest
         final AppConfig appConfig = mock( AppConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
 
         this.repoService = new ApplicationRepoServiceImpl( nodeService );
+        ApplicationServiceTest.deleteApplicationNodes( repoService );
 
         final BundleContext bundleContext = felix.getBundleContext();
 
@@ -158,6 +164,7 @@ class PersistedSchemaLookupTest
     void destroy()
         throws Exception
     {
+        RunModeSupport.set( RunMode.PROD );
         this.felix.stop();
         this.felix.waitForStop( 10_000 );
     }
@@ -225,12 +232,17 @@ class PersistedSchemaLookupTest
             assertEquals( 2, schemaRevision( "staticapp" ) );
             assertThat( applicationService.getInstalledApplication( appKey ).getModifiedTime() ).isAfterOrEqualTo( fragmentEdited );
 
-            // a new version of the bundle ships its schema anew: nothing changed since
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            // a new version of the bundle ships its schema anew: the form fragment written through the schema service is lost,
+            // which takes force; nothing changed since
+            final ByteSource newVersion = createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) );
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( newVersion ) )
+                .isInstanceOf( ApplicationForceRequiredException.class )
+                .hasMessageContaining( "its schema was modified after it was installed" );
+            applicationService.installGlobalApplication( newVersion, true );
             assertEquals( 0, schemaRevision( "staticapp" ) );
             assertEquals( List.of( "street" ), inputNames( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) ) );
         } );

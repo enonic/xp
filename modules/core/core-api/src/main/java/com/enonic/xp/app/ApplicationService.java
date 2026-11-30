@@ -19,11 +19,38 @@ public interface ApplicationService
 
     void stopApplication( ApplicationKey key );
 
+    /**
+     * Installs the application cluster-wide without {@code force}, see {@link #installGlobalApplication(ByteSource, boolean)}.
+     */
     Application installGlobalApplication( ByteSource byteSource );
+
+    /**
+     * Installs the application cluster-wide from its jar: a bundle, or a codeless application (a jar without a manifest, holding
+     * the application descriptor and schema). Installed over an application of the same key, it replaces the persisted descriptor
+     * and schema. The installation is refused with {@link ApplicationForceRequiredException} when the application in place is
+     * codeless, or when its schema was modified through the schema service after it was installed: the modifications are lost.
+     *
+     * @param byteSource the jar
+     * @param force      {@code true} to install over such an application all the same
+     * @return the installed application
+     */
+    Application installGlobalApplication( ByteSource byteSource, boolean force );
 
     Application installLocalApplication( ByteSource byteSource );
 
+    /**
+     * Uninstalls the application without {@code force}, see {@link #uninstallApplication(ApplicationKey, boolean)}.
+     */
     void uninstallApplication( ApplicationKey key );
+
+    /**
+     * Uninstalls the application cluster-wide, removing its bundle and its nodes: the persisted descriptor, icon and schema.
+     * Uninstalling a codeless application, which exists as nodes only, is refused with {@link ApplicationForceRequiredException}.
+     *
+     * @param key   the application
+     * @param force {@code true} to uninstall a codeless application
+     */
+    void uninstallApplication( ApplicationKey key, boolean force );
 
     void uninstallLocalApplication( ApplicationKey key );
 

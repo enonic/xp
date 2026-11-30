@@ -17,6 +17,7 @@ import com.google.common.io.ByteSource;
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationDescriptor;
 import com.enonic.xp.app.ApplicationDescriptorService;
+import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.event.EventPublisher;
@@ -109,14 +110,15 @@ public class ApplicationResourceService
             throw WebException.badRequest( "Missing file item" );
         }
 
-        final Application application = this.applicationService.installGlobalApplication( appFile.getBytes() );
+        final boolean force = Boolean.parseBoolean( form.getAsString( "force" ) );
+        final Application application = this.applicationService.installGlobalApplication( appFile.getBytes(), force );
         return ApplicationInfoJson.create( application, applicationDescriptorService.get( application.getKey() ), false );
     }
 
     public ApplicationInfoJson installUrl( final ApplicationInstallParams params )
     {
         final ByteSource source = applicationLoader.load( params.getUrl(), params.getSha512(), eventPublisher::publish );
-        final Application application = this.applicationService.installGlobalApplication( source );
+        final Application application = this.applicationService.installGlobalApplication( source, params.isForce() );
         return ApplicationInfoJson.create( application, applicationDescriptorService.get( application.getKey() ), false );
     }
 
@@ -219,8 +221,12 @@ public class ApplicationResourceService
         {
             try
             {
-                this.applicationService.uninstallApplication( ApplicationKey.from( key ) );
+                this.applicationService.uninstallApplication( ApplicationKey.from( key ), params.isForce() );
                 results.add( new ApplicationActionResultJson.ActionResult( key, true ) );
+            }
+            catch ( ApplicationForceRequiredException e )
+            {
+                results.add( new ApplicationActionResultJson.ActionResult( key, false, e.getMessage() ) );
             }
             catch ( Exception e )
             {

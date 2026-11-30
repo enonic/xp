@@ -30,6 +30,7 @@ import com.google.common.io.ByteStreams;
 
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationDescriptor;
+import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationRepoConstants;
 import com.enonic.xp.app.ApplicationService;
@@ -47,6 +48,7 @@ import com.enonic.xp.core.impl.app.ApplicationAuditLogSupportImpl;
 import com.enonic.xp.core.impl.app.ApplicationBundleException;
 import com.enonic.xp.core.impl.app.ApplicationDescriptorServiceImpl;
 import com.enonic.xp.core.impl.app.ApplicationFactoryServiceImpl;
+import com.enonic.xp.core.impl.app.ApplicationHelper;
 import com.enonic.xp.core.impl.app.ApplicationListenerHub;
 import com.enonic.xp.core.impl.app.ApplicationRegistryImpl;
 import com.enonic.xp.core.impl.app.ApplicationRepoServiceImpl;
@@ -57,6 +59,8 @@ import com.enonic.xp.core.impl.event.EventPublisherImpl;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.RefreshMode;
+import com.enonic.xp.node.UpdateNodeParams;
 import com.enonic.xp.resource.Resource;
 import com.enonic.xp.resource.ResourceKey;
 import com.enonic.xp.resource.ResourceProcessor;
@@ -107,6 +111,7 @@ class ApplicationServiceTest
         AppConfig appConfig = mock( AppConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
 
         ApplicationRepoServiceImpl repoService = new ApplicationRepoServiceImpl( nodeService );
+        deleteApplicationNodes( repoService );
 
         BundleContext bundleContext = felix.getBundleContext();
 
@@ -126,6 +131,13 @@ class ApplicationServiceTest
             new ApplicationRegistryImpl( bundleContext, new ApplicationListenerHub(), applicationFactoryService ), repoService,
             new EventPublisherImpl( Executors.newSingleThreadExecutor() ), new AppFilterServiceImpl( appConfig ),
             applicationAuditLogSupport );
+    }
+
+    // the application nodes of the previous test: a codeless application or a modified schema left over takes force to install over
+    static void deleteApplicationNodes( final ApplicationRepoServiceImpl repoService )
+    {
+        ApplicationHelper.runAsAdmin( () -> repoService.getApplications()
+            .forEach( node -> repoService.deleteApplicationNode( ApplicationKey.from( node.name().toString() ) ) ) );
     }
 
     @AfterEach
@@ -494,11 +506,15 @@ class ApplicationServiceTest
             final Instant iconRemoved = applicationService.getInstalledApplication( appKey ).getModifiedTime();
             assertThat( iconRemoved ).isAfterOrEqualTo( iconReplaced );
 
-            // a new version of the bundle persists its own descriptor over the edited one
+            // a new version of the bundle persists its own descriptor over the edited one: the edits of the codeless application
+            // are lost, which takes force
             final Instant beforeReinstall = Instant.now();
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            final ByteSource newVersion = createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", "kind: \"Application\"\ntitle: \"Shipped again\"\n", //
-                "enonic.svg", "<svg>again</svg>" ) ) );
+                "enonic.svg", "<svg>again</svg>" ) );
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( newVersion ) )
+                .isInstanceOf( ApplicationForceRequiredException.class );
+            applicationService.installGlobalApplication( newVersion, true );
             assertEquals( "Shipped again", applicationDescriptorService.get( appKey ).getTitle() );
             assertEquals( "<svg>again</svg>",
                           new String( applicationDescriptorService.get( appKey ).getIcon().toByteArray(), StandardCharsets.UTF_8 ) );
@@ -643,11 +659,18 @@ class ApplicationServiceTest
                 CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).editor( edit -> edit.title = "Edited" ).build() );
             assertEquals( "Edited", applicationDescriptorService.get( appKey ).getTitle() );
 
-            // a bundle installed over it replaces the nodes and brings code: no codeless application any more, its descriptor is
-            // the build's
-            applicationService.installGlobalApplication( createAppSource( "codelessapp", "1.0.1", Map.of( //
+            // a bundle installed over it replaces the nodes and brings code, which takes force: no codeless application any more,
+            // its descriptor is the build's
+            final ByteSource bundle = createAppSource( "codelessapp", "1.0.1", Map.of( //
                 "enonic.yaml", "kind: \"Application\"\ntitle: \"Shipped\"\n", //
-                "lib/util.js", "exports.util = function() {}" ) ) );
+                "lib/util.js", "exports.util = function() {}" ) );
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( bundle ) )
+                .isInstanceOf( ApplicationForceRequiredException.class )
+                .hasMessage( "Cannot install over codeless application codelessapp without force: its descriptor and schema are replaced" );
+            assertNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
+            assertEquals( "Edited", applicationDescriptorService.get( appKey ).getTitle() );
+
+            applicationService.installGlobalApplication( bundle, true );
             assertNotNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
             assertNotNull( appNode( "codelessapp" ).data().getBinaryReference( "applicationFile" ) );
             assertNull( appChildNode( "codelessapp", "cms" ) );
@@ -656,28 +679,50 @@ class ApplicationServiceTest
                 CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).editor( edit -> edit.title = "Hijacked" ).build() ) )
                 .isInstanceOf( IllegalArgumentException.class );
 
-            // locked, the bundle is not replaced by the codeless jar
-            applicationDescriptorService.createOrUpdate(
-                CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).locked( true ).build() );
+            // the schema of the bundle application modified after the install: installing over it takes force as well
+            markSchemaChanged( "codelessapp" );
             assertThatThrownBy( () -> applicationService.installGlobalApplication( codeless ) )
-                .isInstanceOf( ApplicationBundleException.class )
-                .hasMessage( "Cannot install application codelessapp: it is locked" );
+                .isInstanceOf( ApplicationForceRequiredException.class )
+                .hasMessage( "Cannot install over application codelessapp without force: its schema was modified after it was installed, " +
+                                 "the modifications are lost" );
             assertNotNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
 
-            // unlocked, the codeless jar replaces the bundle: uninstalled, the nodes are the codeless application again
-            applicationDescriptorService.createOrUpdate(
-                CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).locked( false ).build() );
-            applicationService.installGlobalApplication( codeless );
+            // forced, the codeless jar replaces the bundle: uninstalled, the nodes are the codeless application again
+            applicationService.installGlobalApplication( codeless, true );
             assertNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
             assertNull( appNode( "codelessapp" ).data().getBinaryReference( "applicationFile" ) );
             assertNotNull( appChildNode( "codelessapp", "cms" ) );
             assertEquals( "Codeless", applicationDescriptorService.get( appKey ).getTitle() );
 
+            // the schema as the bundle shipped it: the bundle is installed over without force
+            applicationService.installGlobalApplication( bundle, true );
+            applicationService.installGlobalApplication( bundle );
+            assertNotNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
+
             // a codeless jar is never a local application
             assertThatThrownBy( () -> applicationService.installLocalApplication( codeless ) )
                 .isInstanceOf( ApplicationBundleException.class )
                 .hasMessageContaining( "locally" );
+
+            // a codeless application is uninstalled with force only: its nodes are all it has
+            applicationService.installGlobalApplication( codeless, true );
+            assertThatThrownBy( () -> applicationService.uninstallApplication( appKey ) )
+                .isInstanceOf( ApplicationForceRequiredException.class )
+                .hasMessage( "Cannot uninstall codeless application codelessapp without force: its descriptor and schema are removed along with it" );
+            assertNotNull( appNode( "codelessapp" ) );
+            applicationService.uninstallApplication( appKey, true );
+            assertNull( appNode( "codelessapp" ) );
         } );
+    }
+
+    // a modification of the schema through the schema service, as the application node counts it
+    private void markSchemaChanged( final String appName )
+    {
+        appRepoContext().runWith( () -> nodeService.update( UpdateNodeParams.create()
+                                                                .path( NodePath.create( NodePath.ROOT ).addElement( appName ).build() )
+                                                                .editor( node -> node.data.setLong( "schemaRevision", 1L ) )
+                                                                .refresh( RefreshMode.ALL )
+                                                                .build() ) );
     }
 
     @Test
