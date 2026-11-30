@@ -79,6 +79,17 @@ public interface VirtualHost
     PrincipalKeys getAllowedPrincipals();
 
     /**
+     * Returns which requests the mapping serves by how they arrived (the mapping's
+     * {@code forwarded} setting). {@code false} serves only requests that came without forwarded
+     * headers: requests sent straight to XP, such as a local metrics scraper. {@code true} serves
+     * only requests that a reverse proxy forwarded. Empty serves both.
+     */
+    default Optional<Boolean> getForwarded()
+    {
+        return Optional.empty();
+    }
+
+    /**
      * Returns the mapping's order: mappings with lower values are matched first.
      */
     int getOrder();

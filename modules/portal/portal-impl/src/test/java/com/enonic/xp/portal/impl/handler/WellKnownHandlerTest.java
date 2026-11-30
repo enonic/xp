@@ -15,7 +15,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.portal.impl.idprovider.OAuthMetadataService;
 import com.enonic.xp.security.IdProviderKey;
-import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.web.HttpMethod;
@@ -102,7 +101,7 @@ class WellKnownHandlerTest
         assertThat( handler.canHandle( resource ) ).isTrue();
         final WebResponse answered = handler.handle( resource, WebResponse.create().build(), chain );
         assertThat( answered.getStatus() ).isEqualTo( HttpStatus.OK );
-        assertThat( answered.getHeaders() ).containsEntry( "Cache-Control", "public, max-age=300" );
+        assertThat( answered.getHeaders() ).containsEntry( "Cache-Control", "private, max-age=300" );
         @SuppressWarnings("unchecked") final Map<String, Object> body = (Map<String, Object>) answered.getBody();
         assertThat( body ).containsEntry( "resource", "https://h/api/mcp" )
             .containsEntry( "authorization_servers", List.of( "https://h/_/idprovider/system" ) );

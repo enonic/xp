@@ -413,4 +413,60 @@ class VirtualHostResolverImplTest
         return createVirtualHostMapping( name, host, source, target, order, null );
     }
 
+
+    @Test
+    void mappingForRequestsThatWereNotForwarded()
+    {
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( statisticsMapping( false ) ) );
+        final VirtualHostResolver virtualHostResolver = new VirtualHostResolverImpl( virtualHostService );
+        final HttpServletRequest req = statisticsRequest();
+
+        final VirtualHost resolved = virtualHostResolver.resolveVirtualHost( req );
+        assertNotNull( resolved );
+        assertThat( resolved.getForwarded() ).contains( false );
+
+        when( req.getAttribute( DispatchConstants.FORWARDED_ATTRIBUTE ) ).thenReturn( Boolean.TRUE );
+        assertNull( virtualHostResolver.resolveVirtualHost( req ) );
+    }
+
+    @Test
+    void mappingForForwardedRequests()
+    {
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( statisticsMapping( true ) ) );
+        final VirtualHostResolver virtualHostResolver = new VirtualHostResolverImpl( virtualHostService );
+        final HttpServletRequest req = statisticsRequest();
+
+        assertNull( virtualHostResolver.resolveVirtualHost( req ) );
+
+        when( req.getAttribute( DispatchConstants.FORWARDED_ATTRIBUTE ) ).thenReturn( Boolean.TRUE );
+        assertNotNull( virtualHostResolver.resolveVirtualHost( req ) );
+    }
+
+    @Test
+    void mappingWithoutForwardedSettingServesBoth()
+    {
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( statisticsMapping( null ) ) );
+        final VirtualHostResolver virtualHostResolver = new VirtualHostResolverImpl( virtualHostService );
+        final HttpServletRequest req = statisticsRequest();
+
+        assertNotNull( virtualHostResolver.resolveVirtualHost( req ) );
+
+        when( req.getAttribute( DispatchConstants.FORWARDED_ATTRIBUTE ) ).thenReturn( Boolean.TRUE );
+        assertNotNull( virtualHostResolver.resolveVirtualHost( req ) );
+    }
+
+    private static VirtualHostMapping statisticsMapping( final Boolean forwarded )
+    {
+        return new VirtualHostMapping( "stats", "localhost", "/", "/", VirtualHostIdProvidersMapping.create().build(), 0, Map.of(),
+                                       DispatchConstants.STATISTICS_CONNECTOR, null, Set.of(), forwarded );
+    }
+
+    private static HttpServletRequest statisticsRequest()
+    {
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        when( req.getAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE ) ).thenReturn( DispatchConstants.STATISTICS_CONNECTOR );
+        when( req.getServerName() ).thenReturn( "localhost" );
+        when( req.getPathInfo() ).thenReturn( "/metrics" );
+        return req;
+    }
 }

@@ -3,6 +3,7 @@ package com.enonic.xp.web.vhost.impl.config;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -343,6 +344,31 @@ class VirtualHostConfigMapTest
         map.put( "mapping.myapp1.idProvider.other", "default" );
 
         assertThrows( IllegalArgumentException.class, () -> new VirtualHostConfigMap( map ).buildMappings() );
+    }
+
+    @Test
+    void testForwarded()
+    {
+        map.put( "mapping.scrape.host", "localhost" );
+        map.put( "mapping.scrape.forwarded", "false" );
+        map.put( "mapping.stats.host", "stats.example.com" );
+        map.put( "mapping.stats.forwarded", "true" );
+        map.put( "mapping.any.host", "any.example.com" );
+
+        final Map<String, Optional<Boolean>> forwarded = new VirtualHostConfigMap( map ).buildMappings()
+            .stream()
+            .collect( Collectors.toMap( VirtualHost::getName, VirtualHost::getForwarded ) );
+
+        assertEquals( Map.of( "scrape", Optional.of( false ), "stats", Optional.of( true ), "any", Optional.empty() ), forwarded );
+    }
+
+    @Test
+    void testForwarded_invalidFails()
+    {
+        map.put( "mapping.scrape.host", "localhost" );
+        map.put( "mapping.scrape.forwarded", "no" );
+
+        assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).isInstanceOf( IllegalArgumentException.class );
     }
 
     @Test

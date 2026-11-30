@@ -90,6 +90,24 @@ public @interface JettyConfig
     int http_responseHeaderSize() default 32 * 1024;
 
     /**
+     * Comma-separated addresses or CIDR ranges of the proxies whose Forwarded and X-Forwarded-* headers are honoured.
+     * Empty honours them from every peer.
+     */
+    String http_forwarded_trustedProxies() default "";
+
+    /**
+     * Read the client address, host and scheme from the RFC 7239 Forwarded header. The X-Forwarded-* headers are then
+     * not read.
+     */
+    boolean http_forwarded_rfc7239() default false;
+
+    /**
+     * Read the host and port from the X-Forwarded-Host and X-Forwarded-Port headers. When false the host and port of the
+     * request are those of its Host header.
+     */
+    boolean http_forwarded_host() default true;
+
+    /**
      * Session cookie name.
      */
     String session_cookieName() default "JSESSIONID";

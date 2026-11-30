@@ -4,8 +4,8 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
-import org.eclipse.jetty.server.ForwardedRequestCustomizer;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Server;
@@ -35,11 +35,13 @@ public abstract class ConnectorConfigurator
         }
     }
 
-    protected final void doConfigure( final HttpConnectionFactory factory )
+    protected final HttpConnectionFactory newConnectionFactory( final BooleanSupplier forwarded )
     {
-        factory.getHttpConfiguration().addCustomizer( new ForwardedRequestCustomizer() );
-
+        final HttpConnectionFactory factory = new HttpConnectionFactory();
         final HttpConfiguration config = factory.getHttpConfiguration();
+
+        config.addCustomizer( ProxyForwardedCustomizer.create( this.config.http_forwarded_trustedProxies(), this.config.http_forwarded_rfc7239(),
+                                                               this.config.http_forwarded_host(), forwarded ) );
 
         // HTTP/1.1 requires Date header if possible
         config.setSendDateHeader( true );
@@ -47,6 +49,7 @@ public abstract class ConnectorConfigurator
         config.setSendXPoweredBy( this.config.sendServerHeader() );
         config.setRequestHeaderSize( this.config.http_requestHeaderSize() );
         config.setResponseHeaderSize( this.config.http_responseHeaderSize() );
+        return factory;
     }
 
     private List<String> resolveHosts( final String connectorHost )

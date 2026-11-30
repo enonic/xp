@@ -52,7 +52,7 @@ final class WellKnownDocuments
         return WebResponse.create()
             .status( HttpStatus.OK )
             .contentType( MediaType.JSON_UTF_8 )
-            .header( "Cache-Control", "public, max-age=300" )
+            .header( "Cache-Control", "private, max-age=300" )
             .body( body )
             .build();
     }

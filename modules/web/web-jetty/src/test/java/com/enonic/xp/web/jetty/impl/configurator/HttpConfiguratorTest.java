@@ -6,7 +6,6 @@ import java.net.SocketException;
 import java.util.Arrays;
 import java.util.List;
 
-import org.eclipse.jetty.server.ForwardedRequestCustomizer;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Server;
@@ -30,7 +29,7 @@ class HttpConfiguratorTest
     @Override
     protected JettyConfigurator<Server> newConfigurator()
     {
-        return new HttpConfigurator();
+        return new HttpConfigurator( connector -> false );
     }
 
     @Test
@@ -60,9 +59,17 @@ class HttpConfiguratorTest
         assertEquals( true, configuration.getSendDateHeader() );
         assertEquals( false, configuration.getSendXPoweredBy() );
         assertEquals( false, configuration.getSendServerVersion() );
-        assertNotNull( configuration.getCustomizer( ForwardedRequestCustomizer.class ) );
+        assertNotNull( configuration.getCustomizer( ProxyForwardedCustomizer.class ) );
         assertEquals( 32 * 1024, configuration.getRequestHeaderSize() );
         assertEquals( 32 * 1024, configuration.getResponseHeaderSize() );
+
+        assertThat( getHttpConfiguration( DispatchConstants.MANAGEMENT_CONNECTOR ) ).isNotSameAs( configuration );
+        assertThat( getHttpConfiguration( DispatchConstants.STATISTICS_CONNECTOR ) ).isNotSameAs( configuration );
+    }
+
+    private HttpConfiguration getHttpConfiguration( final String name )
+    {
+        return getConnector( name ).getConnectionFactory( HttpConnectionFactory.class ).getHttpConfiguration();
     }
 
     @Test
@@ -122,7 +129,7 @@ class HttpConfiguratorTest
         assertEquals( true, configuration.getSendDateHeader() );
         assertEquals( true, configuration.getSendXPoweredBy() );
         assertEquals( true, configuration.getSendServerVersion() );
-        assertNotNull( configuration.getCustomizer( ForwardedRequestCustomizer.class ) );
+        assertNotNull( configuration.getCustomizer( ProxyForwardedCustomizer.class ) );
         assertEquals( 8000, configuration.getRequestHeaderSize() );
         assertEquals( 9000, configuration.getResponseHeaderSize() );
     }

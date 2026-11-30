@@ -51,6 +51,13 @@ public final class DispatchConstants
      */
     public static final String WEB_PORT_ATTRIBUTE = "com.enonic.xp.web.dispatch.webPort";
 
+    /**
+     * The request attribute set to {@link Boolean#TRUE} on a request whose host, scheme, port or
+     * client address was taken from forwarded headers, as sent by a reverse proxy; absent on a
+     * request that came without them.
+     */
+    public static final String FORWARDED_ATTRIBUTE = "com.enonic.xp.web.dispatch.forwarded";
+
     private DispatchConstants()
     {
     }

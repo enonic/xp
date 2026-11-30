@@ -4,6 +4,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -31,7 +33,7 @@ public final class RequestSerializer
         webRequest.setScheme( request.getScheme() );
         webRequest.setHost( request.getServerName() );
         webRequest.setPort( request.getServerPort() );
-        webRequest.setRemoteAddress( request.getRemoteAddr() );
+        webRequest.setRemoteAddress( remoteAddress( request.getRemoteAddr() ) );
         webRequest.setRawPath( request.getPathInfo() );
         webRequest.setPath( ServletRequestUrlHelper.createUri( request, request.getRequestURI() ) );
         webRequest.setUrl( ServletRequestUrlHelper.getFullUrl( request ) );
@@ -40,6 +42,13 @@ public final class RequestSerializer
         setParameters( request, webRequest );
         setHeaders( request, webRequest );
         setCookies( request, webRequest );
+    }
+
+    private static @Nullable String remoteAddress( final @Nullable String address )
+    {
+        return address != null && address.length() > 2 && address.startsWith( "[" ) && address.endsWith( "]" )
+            ? address.substring( 1, address.length() - 1 )
+            : address;
     }
 
     private static HttpMethod parseMethod( final String method )
