@@ -5,7 +5,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import com.google.common.io.ByteSource;
-import com.google.common.io.MoreFiles;
 
 import com.enonic.xp.blob.BlobKey;
 import com.enonic.xp.blob.BlobRecord;
@@ -42,7 +41,7 @@ record FileBlobRecord(BlobKey key, Path file)
     @Override
     public ByteSource getBytes()
     {
-        return MoreFiles.asByteSource( this.file );
+        return new FileBlobByteSource( key, file );
     }
 
     @Override
