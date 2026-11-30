@@ -28,6 +28,7 @@ import com.google.common.io.ByteStreams;
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationInvalidationLevel;
 import com.enonic.xp.app.ApplicationInvalidator;
+import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationNotFoundException;
 import com.enonic.xp.app.Applications;
@@ -261,7 +262,7 @@ class ApplicationServiceImplTest
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", persistedNodeData() ) );
 
-        this.service.uninstallApplication( applicationKey );
+        this.service.uninstallApplication( applicationKey, true );
 
         verify( this.repoService ).deleteApplicationNode( applicationKey );
         verify( this.eventPublisher, times( 1 ) ).publish(
@@ -275,50 +276,93 @@ class ApplicationServiceImplTest
     }
 
     @Test
-    void uninstall_is_refused_for_a_protected_application()
+    void uninstall_codeless_application_requires_force()
     {
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
-        final PropertyTree data = persistedNodeData();
-        data.setBoolean( ApplicationPropertyNames.LOCKED, true );
-        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", data ) );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", persistedNodeData() ) );
 
-        final ApplicationBundleException e =
-            assertThrows( ApplicationBundleException.class, () -> this.service.uninstallApplication( applicationKey ) );
-        assertEquals( "Cannot uninstall application app1: it is locked", e.getMessage() );
+        assertThatThrownBy( () -> this.service.uninstallApplication( applicationKey ) )
+            .isInstanceOf( ApplicationForceRequiredException.class )
+            .hasMessage( "Cannot uninstall codeless application app1 without force: its descriptor and schema are removed along with it" )
+            .extracting( e -> ( (ApplicationForceRequiredException) e ).getKey() ).isEqualTo( applicationKey );
 
         verify( this.repoService, never() ).deleteApplicationNode( any() );
         verify( this.eventPublisher, never() ).publish( any() );
-        assertTrue( this.service.get( applicationKey ).isLocked() );
+    }
 
-        // the flag reset, the application is uninstalled
-        final PropertyTree reset = persistedNodeData();
-        reset.setBoolean( ApplicationPropertyNames.LOCKED, false );
-        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", reset ) );
-        assertFalse( this.service.get( applicationKey ).isLocked() );
+    @Test
+    void uninstall_bundle_application_takes_no_force()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        applicationRegistry.registerApplication( deployAppBundle( "app1" ) );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", bundleNodeData() ) );
 
         this.service.uninstallApplication( applicationKey );
 
+        assertNull( applicationRegistry.get( applicationKey ) );
         verify( this.repoService ).deleteApplicationNode( applicationKey );
     }
 
     @Test
-    void install_global_is_refused_over_a_protected_application()
+    void install_global_over_a_codeless_application_requires_force()
     {
         final String bundleName = "my.bundle";
         final ApplicationKey applicationKey = ApplicationKey.from( bundleName );
-        final PropertyTree data = persistedNodeData();
-        data.setBoolean( ApplicationPropertyNames.LOCKED, true );
-        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( bundleName, data ) );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( bundleName, persistedNodeData() ) );
 
         final ByteSource byteSource = createBundleSource( bundleName );
-        final ApplicationBundleException e =
-            assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( byteSource ) );
-        assertEquals( "Cannot install application my.bundle: it is locked", e.getMessage() );
+        assertThatThrownBy( () -> this.service.installGlobalApplication( byteSource ) )
+            .isInstanceOf( ApplicationForceRequiredException.class )
+            .hasMessage( "Cannot install over codeless application my.bundle without force: its descriptor and schema are replaced" );
 
         // nothing is written, nobody is told
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
         verify( this.repoService, never() ).persistApplicationSchema( any(), any() );
         verify( this.eventPublisher, never() ).publish( any() );
+
+        // forced, the bundle replaces the codeless application
+        mockRepoCreateNode( applicationNode( bundleName, bundleNodeData() ) );
+        final Application application = this.service.installGlobalApplication( byteSource, true );
+
+        assertNotNull( application.getClassLoader() );
+        assertNotNull( applicationRegistry.get( applicationKey ) );
+        verify( this.repoService ).upsertApplicationNode( any(), any() );
+    }
+
+    @Test
+    void install_global_over_a_bundle_application_with_a_modified_schema_requires_force()
+    {
+        final String bundleName = "my.bundle";
+        final ApplicationKey applicationKey = ApplicationKey.from( bundleName );
+        final PropertyTree data = bundleNodeData();
+        data.setLong( ApplicationPropertyNames.SCHEMA_REVISION, 2L );
+        final Node node = applicationNode( bundleName, data );
+        mockRepoGetNode( node, bundleName );
+        mockRepoCreateNode( node );
+
+        final ByteSource byteSource = createBundleSource( bundleName );
+        assertThatThrownBy( () -> this.service.installGlobalApplication( byteSource ) )
+            .isInstanceOf( ApplicationForceRequiredException.class )
+            .hasMessage( "Cannot install over application my.bundle without force: its schema was modified after it was installed, " +
+                             "the modifications are lost" );
+        verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
+
+        assertNotNull( this.service.installGlobalApplication( byteSource, true ) );
+        assertNotNull( applicationRegistry.get( applicationKey ) );
+    }
+
+    @Test
+    void install_global_over_a_bundle_application_with_the_schema_as_shipped_takes_no_force()
+    {
+        final String bundleName = "my.bundle";
+        final PropertyTree data = bundleNodeData();
+        data.setLong( ApplicationPropertyNames.SCHEMA_REVISION, 0L );
+        final Node node = applicationNode( bundleName, data );
+        mockRepoGetNode( node, bundleName );
+        mockRepoCreateNode( node );
+
+        assertNotNull( this.service.installGlobalApplication( createBundleSource( bundleName ) ) );
+        verify( this.repoService ).upsertApplicationNode( any(), any() );
     }
 
     @Test
@@ -584,7 +628,7 @@ class ApplicationServiceImplTest
     void install_global_codeless_jar_persists_nodes_without_bundle()
     {
         final ApplicationKey applicationKey = ApplicationKey.from( "my.codeless" );
-        mockRepoGetNode( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
+        mockRepoGetNodeAfterInstall( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
 
         final Application application = this.service.installGlobalApplication( codelessJar( CODELESS_DESCRIPTOR, "1.2.3" ) );
 
@@ -615,7 +659,7 @@ class ApplicationServiceImplTest
         final ApplicationKey applicationKey = ApplicationKey.from( "my.codeless" );
         applicationRegistry.registerApplication( deployAppBundle( "my.codeless" ) );
         assertNotNull( applicationRegistry.get( applicationKey ) );
-        mockRepoGetNode( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
+        mockRepoGetNodeAfterInstall( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
 
         final Application application = this.service.installGlobalApplication( codelessJar( CODELESS_DESCRIPTOR, "1.2.3" ) );
 
@@ -654,20 +698,21 @@ class ApplicationServiceImplTest
     }
 
     @Test
-    void install_global_codeless_jar_is_refused_over_a_locked_application()
+    void install_global_codeless_jar_over_a_codeless_application_requires_force()
     {
-        final PropertyTree data = persistedNodeData();
-        data.setBoolean( ApplicationPropertyNames.LOCKED, true );
-        mockRepoGetNode( applicationNode( "my.codeless", data ), "my.codeless" );
+        mockRepoGetNode( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
 
         final ByteSource source = codelessJar( CODELESS_DESCRIPTOR, "1.2.3" );
-        final ApplicationBundleException e =
-            assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( source ) );
-        assertEquals( "Cannot install application my.codeless: it is locked", e.getMessage() );
+        assertThatThrownBy( () -> this.service.installGlobalApplication( source ) )
+            .isInstanceOf( ApplicationForceRequiredException.class )
+            .hasMessage( "Cannot install over codeless application my.codeless without force: its descriptor and schema are replaced" );
 
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
         verify( this.repoService, never() ).persistApplicationSchema( any(), any() );
         verify( this.eventPublisher, never() ).publish( any() );
+
+        assertNull( this.service.installGlobalApplication( source, true ).getClassLoader() );
+        verify( this.repoService ).persistApplicationSchema( eq( ApplicationKey.from( "my.codeless" ) ), any() );
     }
 
     @Test
@@ -1535,6 +1580,12 @@ class ApplicationServiceImplTest
     private void mockRepoGetNode( final Node applicationNode, final String appName )
     {
         when( this.repoService.getApplicationNode( ApplicationKey.from( appName ) ) ).thenReturn( applicationNode );
+    }
+
+    // the node of a bundle application the install replaces, or no node at all, before the install; the node given after it
+    private void mockRepoGetNodeAfterInstall( final Node applicationNode, final String appName )
+    {
+        when( this.repoService.getApplicationNode( ApplicationKey.from( appName ) ) ).thenReturn( null, applicationNode );
     }
 
     private ByteSource createBundleSource( final String bundleName )

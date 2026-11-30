@@ -207,22 +207,3 @@ exports.changeVersion = function () {
     });
 };
 
-exports.lockedAlone = function () {
-    var result = appLib.createOrUpdate({
-        key: 'my_app',
-        locked: true
-    });
-
-    assert.assertEquals('Old title', result.title);
-};
-
-exports.resetLockedWithEdit = function () {
-    appLib.createOrUpdate({
-        key: 'my_app',
-        locked: false,
-        editor: function (descriptor) {
-            descriptor.title = 'New title';
-            return descriptor;
-        }
-    });
-};

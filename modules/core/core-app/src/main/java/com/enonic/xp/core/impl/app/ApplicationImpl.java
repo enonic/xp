@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import org.osgi.framework.Bundle;
@@ -33,8 +32,6 @@ public final class ApplicationImpl
     private final VersionRange systemVersion;
 
     private final boolean persisted;
-
-    private final BooleanSupplier locked;
 
     private final Supplier<Optional<Instant>> persistedModifiedTime;
 
@@ -67,27 +64,24 @@ public final class ApplicationImpl
     public ApplicationImpl( final Bundle bundle, final ApplicationUrlResolver urlResolver, final ClassLoader classLoader,
                             final boolean persisted )
     {
-        this( bundle, urlResolver, classLoader, persisted, () -> false, Optional::empty );
+        this( bundle, urlResolver, classLoader, persisted, Optional::empty );
     }
 
     /**
-     * @param persisted        whether the application has a node in the application repository, holding its descriptor: its
-     *                         versions are then the ones the persisted descriptor declares
-     * @param locked           reads the flag kept on the node of the application, see {@link Application#isLocked()}
+     * @param persisted             whether the application has a node in the application repository, holding its descriptor: its
+     *                              versions are then the ones the persisted descriptor declares
      * @param persistedModifiedTime reads the modification time kept on the node of the application, see
-     *                         {@link Application#getModifiedTime()}; empty when the application has no node, the bundle's own
-     *                         time is reported then
+     *                              {@link Application#getModifiedTime()}; empty when the application has no node, the bundle's own
+     *                              time is reported then
      */
     public ApplicationImpl( final Bundle bundle, final ApplicationUrlResolver urlResolver, final ClassLoader classLoader,
-                            final boolean persisted, final BooleanSupplier locked,
-                            final Supplier<Optional<Instant>> persistedModifiedTime )
+                            final boolean persisted, final Supplier<Optional<Instant>> persistedModifiedTime )
     {
         this.bundle = bundle;
         this.key = ApplicationHelper.getApplicationKey( bundle );
         this.systemVersion = ApplicationHelper.parseVersionRange( getHeader( ApplicationManifestConstants.X_SYSTEM_VERSION, null ) );
         this.urlResolver = urlResolver;
         this.persisted = persisted;
-        this.locked = locked;
         this.persistedModifiedTime = persistedModifiedTime;
         this.classLoader = classLoader != null ? classLoader : new BundleClassLoader( this.bundle );
         this.capabilities = ApplicationHelper.getCapabilities( bundle );
@@ -252,12 +246,6 @@ public final class ApplicationImpl
     public boolean isLocal()
     {
         return ApplicationHelper.isLocalApplication( this.bundle );
-    }
-
-    @Override
-    public boolean isLocked()
-    {
-        return this.locked.getAsBoolean();
     }
 
     @Override

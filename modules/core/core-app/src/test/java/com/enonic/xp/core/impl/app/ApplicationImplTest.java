@@ -69,10 +69,10 @@ class ApplicationImplTest
         final Instant edited = Instant.parse( "2026-10-12T10:00:00Z" );
 
         final ApplicationImpl persisted =
-            new ApplicationImpl( bundle, urlResolver, null, true, () -> false, () -> Optional.of( edited ) );
+            new ApplicationImpl( bundle, urlResolver, null, true, () -> Optional.of( edited ) );
         assertEquals( edited, persisted.getModifiedTime() );
 
-        final ApplicationImpl withoutNode = new ApplicationImpl( bundle, urlResolver, null, false, () -> false, Optional::empty );
+        final ApplicationImpl withoutNode = new ApplicationImpl( bundle, urlResolver, null, false, Optional::empty );
         assertEquals( Instant.ofEpochMilli( bundle.getLastModified() ), withoutNode.getModifiedTime() );
     }
 

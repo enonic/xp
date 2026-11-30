@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import org.assertj.core.api.recursive.comparison.RecursiveComparisonConfiguration;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,7 +59,6 @@ import com.enonic.xp.node.CreateNodeParams;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.RefreshMode;
-import com.enonic.xp.node.UpdateNodeParams;
 import com.enonic.xp.page.PageDescriptor;
 import com.enonic.xp.project.CreateProjectParams;
 import com.enonic.xp.project.ProjectName;
@@ -115,6 +115,8 @@ import com.enonic.xp.schema.mixin.MixinDescriptor;
 import com.enonic.xp.schema.mixin.MixinName;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
+import com.enonic.xp.server.RunMode;
+import com.enonic.xp.server.RunModeSupport;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.site.CmsDescriptor;
 import com.enonic.xp.style.StyleDescriptor;
@@ -124,6 +126,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -213,6 +216,12 @@ class DynamicSchemaServiceImplTest
                                        .parent( parent )
                                        .inheritPermissions( true )
                                        .build() ).path();
+    }
+
+    @AfterEach
+    void resetRunMode()
+    {
+        RunModeSupport.set( RunMode.PROD );
     }
 
     @BeforeEach
@@ -1057,34 +1066,18 @@ class DynamicSchemaServiceImplTest
     }
 
     @Test
-    void protectedSchemaIsNeverWritten()
+    void bundleApplicationIsWrittenInDevModeOnly()
         throws Exception
     {
-        final ApplicationKey key = ApplicationKey.from( "com.enonic.app.protected" );
+        final ApplicationKey key = ApplicationKey.from( "com.enonic.app.bundled" );
         createApplicationNodes( key );
+        final Application bundleApplication = mock( Application.class );
+        when( applicationRegistry.get( key ) ).thenReturn( bundleApplication );
 
         final String contentType = readResource( "_contentType.yaml" );
         final String part = readResource( "_part.yaml" );
         final String styles = readResource( "_styles.yaml" );
         final String macro = readResource( "_macro.yaml" );
-
-        // the flag cannot be set through the schema service: it is declared by the descriptor the application ships
-        final String protectedCms = "kind: \"CMS\"\nprotected: true\n";
-        assertThatThrownBy( () -> createAdminContext().runWith( () -> dynamicSchemaService.createOrUpdateCms(
-            CreateOrUpdateCmsParams.create().key( key ).resource( protectedCms ).build() ) ) )
-            .isInstanceOf( IllegalArgumentException.class )
-            .hasMessageContaining( "cannot be protected through the schema service" );
-
-        // unprotected, the schema is written
-        createAdminContext().runWith( () -> dynamicSchemaService.createOrUpdateContentType(
-            CreateOrUpdateContentSchemaParams.create().name( ContentTypeName.from( key, "mytype" ) ).resource( contentType ).build() ) );
-
-        // the cms descriptor as an installation of the application persists it
-        appRepoAdminContext().runWith( () -> nodeService.update( UpdateNodeParams.create()
-                                                                     .path( new NodePath( "/" + key + "/cms/cms" ) )
-                                                                     .editor( node -> node.data.setString( "resource", protectedCms ) )
-                                                                     .refresh( RefreshMode.ALL )
-                                                                     .build() ) );
         applicationEvents.clear();
 
         final List<Runnable> writes = List.of( () -> dynamicSchemaService.createOrUpdateCms(
@@ -1108,17 +1101,26 @@ class DynamicSchemaServiceImplTest
                                                () -> dynamicSchemaService.deletePhrases(
                                                    DeleteDynamicPhrasesParams.create().key( key ).name( "phrases_en" ).build() ),
                                                () -> dynamicSchemaService.deleteCms( key ) );
+
+        // PROD: the schema is what the bundle shipped, a new installation changes it
+        RunModeSupport.set( RunMode.PROD );
         for ( final Runnable write : writes )
         {
             assertThatThrownBy( () -> createAdminContext().runWith( write ) )
                 .isInstanceOf( IllegalArgumentException.class )
-                .hasMessage( "Cannot modify schema of protected application: " + key );
+                .hasMessage( "Cannot modify schema of application " + key + ": it is installed from a bundle and the server runs in PROD mode" );
         }
-
-        // nothing changed, nobody is told; the schema is still read
         assertTrue( applicationEvents.isEmpty() );
-        assertTrue( createAdminContext().callWith( () -> dynamicSchemaService.getCmsDescriptor( key ) ).getSchema().isProtected() );
-        assertNotNull( createAdminContext().callWith( () -> dynamicSchemaService.getContentType( ContentTypeName.from( key, "mytype" ) ) ) );
+        assertNotNull( createAdminContext().callWith( () -> dynamicSchemaService.getCmsDescriptor( key ) ) );
+
+        // DEV: the schema is written
+        RunModeSupport.set( RunMode.DEV );
+        for ( final Runnable write : writes )
+        {
+            assertDoesNotThrow( () -> createAdminContext().runWith( write ) );
+        }
+        assertFalse( applicationEvents.isEmpty() );
+        assertFalse( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms" ) ) ) );
     }
 
     @Test

@@ -46,11 +46,6 @@ export interface Application {
      * {@link createOrUpdate}.
      */
     codeless: boolean;
-    /**
-     * Whether the application is locked: while it is, it can neither be installed over (uploaded or pulled) nor
-     * uninstalled. Set and reset with {@link createOrUpdate}.
-     */
-    locked: boolean;
 }
 
 export interface GetApplicationParams {
@@ -177,24 +172,13 @@ export type ApplicationDescriptorEditor = (descriptor: EditableApplicationDescri
 
 export interface CreateOrUpdateApplicationDescriptorParams {
     key: string;
-    /**
-     * Edits the descriptor. Optional when `locked` is given: the descriptor is then left as is.
-     */
-    editor?: ApplicationDescriptorEditor;
-    /**
-     * Locks the application (`true`) or unlocks it (`false`): a locked application can neither be installed
-     * over (uploaded or pulled) nor uninstalled. Left out, the flag stays as it is; it is `false` by default.
-     * The flag is kept on the application node, it is not part of the descriptor.
-     */
-    locked?: boolean;
+    editor: ApplicationDescriptorEditor;
 }
 
 interface CreateOrUpdateApplicationDescriptorHandler {
     setKey(value: string): void;
 
-    setEditor(value: ScriptValue | null): void;
-
-    setLocked(value: boolean | null): void;
+    setEditor(value: ScriptValue): void;
 
     execute(): ApplicationDescriptor;
 }
@@ -212,8 +196,8 @@ interface CreateOrUpdateApplicationDescriptorHandler {
  * bundle's descriptor over it.
  *
  * Requires the `system.admin` or `system.schema.admin` role. The system applications shipped with XP are never written, nor is
- * a local application deployed from the deploy directory. The descriptor of an application built with Gradle is never edited
- * either: for such an application `locked` alone, without an `editor`, is accepted.
+ * a local application deployed from the deploy directory, nor is the descriptor of an application installed from a bundle: it
+ * belongs to the build of the bundle. The descriptor of a codeless application, one without a bundle, is.
  *
  * The `version` cannot be set or changed. `minSystemVersion` and `maxSystemVersion` are given as semantic versions
  * (https://semver.org, `8.1.0-SNAPSHOT`) or the way they are reported (`8.1.0.SNAPSHOT`); they are persisted in the
@@ -224,26 +208,17 @@ interface CreateOrUpdateApplicationDescriptorHandler {
  *
  * @param {object} params JSON with the parameters.
  * @param {string} params.key Application key.
- * @param {Function} [params.editor] Function that receives the editable descriptor, mutates fields, and returns it.
- * @param {boolean} [params.locked] Locks the application, so that it is neither installed over nor uninstalled, or
- * unlocks it. Either `editor` or `locked` is required.
+ * @param {Function} params.editor Function that receives the editable descriptor, mutates fields, and returns it.
  *
  * @returns {ApplicationDescriptor} The descriptor as read after the change.
  */
 export function createOrUpdate(params: CreateOrUpdateApplicationDescriptorParams): ApplicationDescriptor {
     const key = checkRequired(params, 'key');
-    if (params.editor == null && params.locked == null) {
-        throw new Error('Either parameter editor or locked is required');
-    }
+    const editor = checkRequired(params, 'editor');
 
     const bean: CreateOrUpdateApplicationDescriptorHandler = __.newBean<CreateOrUpdateApplicationDescriptorHandler>(
         'com.enonic.xp.lib.app.CreateOrUpdateApplicationDescriptorHandler');
     bean.setKey(key);
-    if (params.editor != null) {
-        bean.setEditor(__.toScriptValue(params.editor));
-    }
-    if (params.locked != null) {
-        bean.setLocked(params.locked);
-    }
+    bean.setEditor(__.toScriptValue(editor));
     return __.toNativeObject(bean.execute());
 }

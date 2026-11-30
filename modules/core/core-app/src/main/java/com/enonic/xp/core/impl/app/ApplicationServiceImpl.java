@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationNotFoundException;
 import com.enonic.xp.app.ApplicationService;
@@ -146,11 +147,32 @@ public final class ApplicationServiceImpl
         return node != null && !hasBundle( node ) && hasPersistedDescriptor( node ) ? persistedApplication( node ) : null;
     }
 
-    // the application nodes live in the application repository, whatever the context of the caller
-    private void requireNotLocked( final ApplicationKey key, final String action )
+    /**
+     * Installing over an application replaces its persisted descriptor and schema: what exists as nodes only is lost without
+     * {@code force}. The descriptor and schema of a codeless application are all it has, and the schema of an application
+     * installed from a bundle, once modified through the schema service, no longer matches the bundle. The modifications are
+     * counted on the node, see {@link ApplicationPropertyNames#SCHEMA_REVISION}.
+     * The application nodes live in the application repository, whatever the context of the caller.
+     */
+    private void requireForceToInstallOver( final ApplicationKey key, final boolean force )
     {
         final Node applicationNode = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) );
-        ApplicationHelper.requireNotLocked( key, applicationNode, action );
+        if ( applicationNode == null || force )
+        {
+            return;
+        }
+        if ( !hasBundle( applicationNode ) && hasPersistedDescriptor( applicationNode ) )
+        {
+            throw new ApplicationForceRequiredException( key, String.format(
+                "Cannot install over codeless application %s without force: its descriptor and schema are replaced", key ) );
+        }
+        final Long schemaRevision = applicationNode.data().getLong( ApplicationPropertyNames.SCHEMA_REVISION );
+        if ( hasBundle( applicationNode ) && schemaRevision != null && schemaRevision > 0 )
+        {
+            throw new ApplicationForceRequiredException( key, String.format(
+                "Cannot install over application %s without force: its schema was modified after it was installed, the modifications are lost",
+                key ) );
+        }
     }
 
     private static boolean hasPersistedDescriptor( final Node applicationNode )
@@ -216,8 +238,14 @@ public final class ApplicationServiceImpl
     @Override
     public Application installGlobalApplication( final ByteSource byteSource )
     {
+        return installGlobalApplication( byteSource, false );
+    }
+
+    @Override
+    public Application installGlobalApplication( final ByteSource byteSource, final boolean force )
+    {
         return ApplicationHelper.callWithContext( () -> {
-            final Application application = doInstallGlobalApplication( byteSource );
+            final Application application = doInstallGlobalApplication( byteSource, force );
             applicationAuditLogSupport.installApplication( application.getKey() );
             return application;
         } );
@@ -238,19 +266,28 @@ public final class ApplicationServiceImpl
     @Override
     public void uninstallApplication( final ApplicationKey key )
     {
+        uninstallApplication( key, false );
+    }
+
+    @Override
+    public void uninstallApplication( final ApplicationKey key, final boolean force )
+    {
         if ( localApplicationSet.contains( key ) )
         {
             throw new ApplicationBundleException(
                 String.format( "Cannot uninstall application %s since it is installed as local application on this instance", key ) );
         }
         ApplicationHelper.runWithContext( () -> {
-            requireNotLocked( key, "uninstall" );
-
             // an application existing as nodes only has no bundle to uninstall, its nodes are removed like any other's
             final boolean installed = this.registry.get( key ) != null;
             if ( !installed && findPersistedApplication( key ) == null )
             {
                 throw new ApplicationNotFoundException( key );
+            }
+            if ( !installed && !force )
+            {
+                throw new ApplicationForceRequiredException( key, String.format(
+                    "Cannot uninstall codeless application %s without force: its descriptor and schema are removed along with it", key ) );
             }
 
             this.eventPublisher.publish( ApplicationClusterEvents.uninstall( key ) );
@@ -281,7 +318,7 @@ public final class ApplicationServiceImpl
         ApplicationHelper.runWithContext( () -> doReinstallStoredApplication( key ) );
     }
 
-    private Application doInstallGlobalApplication( final ByteSource byteSource )
+    private Application doInstallGlobalApplication( final ByteSource byteSource, final boolean force )
     {
         final PreparedApplication prepared = PreparedApplication.prepare( byteSource );
         final ApplicationKey applicationKey = prepared.key();
@@ -297,8 +334,8 @@ public final class ApplicationServiceImpl
             throw new ApplicationBundleException( String.format( "Application %s is not permitted on this instance", applicationKey ) );
         }
 
-        // an upload and a pull both end here: neither replaces a locked application
-        requireNotLocked( applicationKey, "install" );
+        // an upload and a pull both end here
+        requireForceToInstallOver( applicationKey, force );
 
         if ( prepared.codeless() )
         {

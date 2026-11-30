@@ -11,9 +11,21 @@ public final class ApplicationParams
     @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
     private Set<String> key;
 
+    private boolean force;
+
     public Set<String> getKey()
     {
         return key;
+    }
+
+    public boolean isForce()
+    {
+        return force;
+    }
+
+    public void setForce( final boolean force )
+    {
+        this.force = force;
     }
 
     public void setKey( Set<String> key )

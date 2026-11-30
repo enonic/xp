@@ -26,6 +26,5 @@ public class ApplicationMapper
         gen.value( "started", application.isStarted() );
         gen.value( "system", application.isSystem() );
         gen.value( "codeless", application.getClassLoader() == null );
-        gen.value( "locked", application.isLocked() );
     }
 }

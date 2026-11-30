@@ -17,6 +17,7 @@ import com.google.common.net.MediaType;
 
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationDescriptor;
+import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
 import com.enonic.xp.icon.Icon;
@@ -142,6 +143,23 @@ class ApplicationApiHandlerTest
         assertEquals( HttpStatus.OK, response.getStatus() );
         final String body = response.getBody().toString();
         assertTrue( body.contains( "\"key\":\"testapplication\"" ) );
+    }
+
+    @Test
+    void handleInstallUrlForceRequired()
+    {
+        when( applicationResourceService.installUrl( any() ) ).thenThrow(
+            new ApplicationForceRequiredException( ApplicationKey.from( "testapplication" ), "needs force" ) );
+
+        final WebRequest request = new WebRequest();
+        request.setMethod( HttpMethod.POST );
+        request.setRawPath( "/_/server:app/installUrl" );
+        request.setBody( "{\"URL\":\"https://enonic.net\",\"force\":false}" );
+
+        final WebResponse response = handler.handle( request );
+
+        assertEquals( HttpStatus.CONFLICT, response.getStatus() );
+        assertTrue( response.getBody().toString().contains( "needs force" ) );
     }
 
     @Test

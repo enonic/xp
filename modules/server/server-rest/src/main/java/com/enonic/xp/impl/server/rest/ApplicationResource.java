@@ -22,6 +22,7 @@ import jakarta.ws.rs.sse.Sse;
 import jakarta.ws.rs.sse.SseBroadcaster;
 import jakarta.ws.rs.sse.SseEventSink;
 
+import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
 import com.enonic.xp.event.EventListener;
@@ -123,6 +124,10 @@ public class ApplicationResource
         {
             return ApplicationInstallResultJson.success( applicationResourceService.install( form ) );
         }
+        catch ( ApplicationForceRequiredException e )
+        {
+            return ApplicationInstallResultJson.forceRequired( e.getMessage() );
+        }
         catch ( Exception e )
         {
             final String failure = "Failed to install application";
@@ -139,6 +144,10 @@ public class ApplicationResource
         try
         {
             return ApplicationInstallResultJson.success( applicationResourceService.installUrl( params ) );
+        }
+        catch ( ApplicationForceRequiredException e )
+        {
+            return ApplicationInstallResultJson.forceRequired( e.getMessage() );
         }
         catch ( Exception e )
         {
