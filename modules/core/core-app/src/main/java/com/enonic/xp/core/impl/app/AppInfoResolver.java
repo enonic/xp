@@ -2,6 +2,7 @@ package com.enonic.xp.core.impl.app;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,7 +16,6 @@ import java.util.jar.Manifest;
 import org.osgi.framework.Constants;
 
 import com.google.common.io.ByteSource;
-import com.google.common.io.MoreFiles;
 
 import com.enonic.xp.app.ApplicationDescriptor;
 import com.enonic.xp.app.ApplicationKey;
@@ -29,7 +29,10 @@ class AppInfoResolver
         final Path tmpFile = Files.createTempFile( "application", ".jar" );
         try
         {
-            byteSource.copyTo( MoreFiles.asByteSink( tmpFile ) );
+            try (InputStream input = byteSource.openStream(); OutputStream output = Files.newOutputStream( tmpFile ))
+            {
+                input.transferTo( output );
+            }
             return findAppInfo( tmpFile );
         }
         finally
