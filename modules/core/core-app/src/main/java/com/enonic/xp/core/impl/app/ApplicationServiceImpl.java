@@ -118,9 +118,8 @@ public final class ApplicationServiceImpl
 
         final Stream<Application> persisted = ApplicationHelper.runAsAdmin( this.repoService::getApplications )
             .stream()
-            .filter( node -> !hasBundle( node ) )
+            .filter( ApplicationServiceImpl::isCodeless )
             .filter( node -> !installedKeys.contains( ApplicationKey.from( node.name().toString() ) ) )
-            .filter( ApplicationServiceImpl::hasPersistedDescriptor )
             .map( this::persistedApplication );
 
         return Applications.from( Stream.concat( installed.stream(), persisted ).toList() );
@@ -144,7 +143,7 @@ public final class ApplicationServiceImpl
     private Application findPersistedApplication( final ApplicationKey key )
     {
         final Node node = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) );
-        return node != null && !hasBundle( node ) && hasPersistedDescriptor( node ) ? persistedApplication( node ) : null;
+        return node != null && isCodeless( node ) ? persistedApplication( node ) : null;
     }
 
     /**
@@ -161,13 +160,13 @@ public final class ApplicationServiceImpl
         {
             return;
         }
-        if ( !hasBundle( applicationNode ) && hasPersistedDescriptor( applicationNode ) )
+        if ( isCodeless( applicationNode ) )
         {
             throw new ApplicationForceRequiredException( key, String.format(
                 "Cannot install over codeless application %s without force: its descriptor and schema are replaced", key ) );
         }
         final Long schemaRevision = applicationNode.data().getLong( ApplicationPropertyNames.SCHEMA_REVISION );
-        if ( hasBundle( applicationNode ) && schemaRevision != null && schemaRevision > 0 )
+        if ( ApplicationHelper.hasBundle( applicationNode ) && schemaRevision != null && schemaRevision > 0 )
         {
             throw new ApplicationForceRequiredException( key, String.format(
                 "Cannot install over application %s without force: its schema was modified after it was installed, the modifications are lost",
@@ -175,9 +174,12 @@ public final class ApplicationServiceImpl
         }
     }
 
-    private static boolean hasPersistedDescriptor( final Node applicationNode )
+    /**
+     * A codeless application exists as nodes only: an application node without a bundle, holding a persisted descriptor.
+     */
+    private static boolean isCodeless( final Node applicationNode )
     {
-        return applicationNode.data().getString( SchemaNodePropertyNames.DESCRIPTOR ) != null;
+        return !ApplicationHelper.hasBundle( applicationNode ) && applicationNode.data().getString( SchemaNodePropertyNames.DESCRIPTOR ) != null;
     }
 
     @Override
@@ -278,13 +280,16 @@ public final class ApplicationServiceImpl
                 String.format( "Cannot uninstall application %s since it is installed as local application on this instance", key ) );
         }
         ApplicationHelper.runWithContext( () -> {
-            // an application existing as nodes only has no bundle to uninstall, its nodes are removed like any other's
+            // the bundle is uninstalled when this cluster node holds it; whether the application is codeless is read from its
+            // node, the registry of this cluster node may still hold the bundle a codeless application replaced on another
             final boolean installed = this.registry.get( key ) != null;
-            if ( !installed && findPersistedApplication( key ) == null )
+            final Node applicationNode = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) );
+            final boolean codeless = applicationNode != null && isCodeless( applicationNode );
+            if ( !installed && !codeless )
             {
                 throw new ApplicationNotFoundException( key );
             }
-            if ( !installed && !force )
+            if ( codeless && !force )
             {
                 throw new ApplicationForceRequiredException( key, String.format(
                     "Cannot uninstall codeless application %s without force: its descriptor and schema are removed along with it", key ) );
@@ -389,7 +394,7 @@ public final class ApplicationServiceImpl
             throw new ApplicationBundleException( "Cannot install application [" + applicationKey + "], node not found" );
         }
 
-        if ( !hasBundle( applicationNode ) )
+        if ( !ApplicationHelper.hasBundle( applicationNode ) )
         {
             replaceBundleByCodelessApplication( applicationKey );
             LOG.info( "Codeless application [{}] installed successfully", applicationKey );
@@ -513,19 +518,10 @@ public final class ApplicationServiceImpl
         }
     }
 
-    /**
-     * An application node without the bundle binary is a codeless application, installed from a jar without a manifest or created
-     * through {@link com.enonic.xp.app.ApplicationDescriptorService#createOrUpdate}: there is no bundle to install.
-     */
-    private static boolean hasBundle( final Node applicationNode )
-    {
-        return applicationNode.data().getBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF ) != null;
-    }
-
     private void doInstallAndStartStoredApplication( final Node applicationNode )
     {
         final ApplicationKey applicationKey = ApplicationKey.from( applicationNode.name().toString() );
-        if ( !hasBundle( applicationNode ) )
+        if ( !ApplicationHelper.hasBundle( applicationNode ) )
         {
             LOG.debug( "Application [{}] has no bundle, nothing to install", applicationKey );
             return;

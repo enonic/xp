@@ -84,6 +84,8 @@ public class DynamicSchemaServiceImpl
 
     private final ApplicationRegistry applicationRegistry;
 
+    private final NodeService nodeService;
+
     @Activate
     public DynamicSchemaServiceImpl( @Reference final NodeService nodeService,
                                      @Reference final DynamicSchemaAuditLogSupport auditLogSupport,
@@ -95,6 +97,7 @@ public class DynamicSchemaServiceImpl
         this.auditLogSupport = auditLogSupport;
         this.eventPublisher = eventPublisher;
         this.applicationRegistry = applicationRegistry;
+        this.nodeService = nodeService;
     }
 
     // the generic methods of the 8.1 API dispatch by the type of the params to the method of the kind
@@ -897,16 +900,19 @@ public class DynamicSchemaServiceImpl
 
     /**
      * The schema of a system application is never written, see {@link ApplicationHelper#requireNonSystemApplication}, nor is the
-     * schema of a local application. The schema of an application installed from a bundle, the applications the registry holds,
-     * is written in DEV mode only, see {@link ApplicationHelper#requireDevModeForBundle}. The schema of a codeless application is
-     * written in every mode.
+     * schema of a local application. The schema of an application installed from a bundle is written in DEV mode only, see
+     * {@link ApplicationHelper#requireDevModeForBundle}. The bundle is read from the application node, see
+     * {@link ApplicationHelper#hasBundle}: a cluster node whose application filter keeps the bundle out of its registry still
+     * writes the schema the other cluster nodes run. The schema of a codeless application is written in every mode.
      */
     private void requireWritableApplication( final ApplicationKey key )
     {
         final Application application = applicationRegistry.get( key );
         ApplicationHelper.requireNonSystemApplication( key, application != null && application.isSystem() );
         ApplicationHelper.requireNonLocalApplication( key, application != null && application.isLocal() );
-        ApplicationHelper.requireDevModeForBundle( key, application != null );
+        final Node applicationNode =
+            ApplicationHelper.runAsAdmin( () -> nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( key ) ) );
+        ApplicationHelper.requireDevModeForBundle( key, application != null || applicationNode != null && ApplicationHelper.hasBundle( applicationNode ) );
     }
 
     /**
