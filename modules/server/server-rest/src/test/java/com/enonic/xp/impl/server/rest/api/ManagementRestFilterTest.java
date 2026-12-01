@@ -157,7 +157,7 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "read", "repo" );
+        withToken( "read:admin", "repo" );
 
         verify( response ).setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"admin\"" );
         verify( response ).sendError( HttpServletResponse.SC_FORBIDDEN );
