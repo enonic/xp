@@ -1,32 +1,24 @@
 package com.enonic.xp.impl.server.rest.api;
 
-import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.enonic.xp.context.ContextAccessor;
-import com.enonic.xp.context.ContextBuilder;
-import com.enonic.xp.repository.Repositories;
 import com.enonic.xp.repository.RepositoryService;
-import com.enonic.xp.security.PrincipalKey;
-import com.enonic.xp.security.RoleKeys;
-import com.enonic.xp.security.User;
-import com.enonic.xp.security.auth.AccessTokenInfo;
-import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.snapshot.SnapshotService;
-import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
-import com.enonic.xp.web.WebResponse;
 
 import static com.enonic.xp.impl.server.rest.api.ManagementApiTestSupport.request;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
+/**
+ * Which scopes the management APIs say their requests take. XP checks them before a handler is called; see
+ * {@code SlashApiHandlerTest}.
+ */
 class ManagementApiScopeTest
 {
     private RepositoryApiHandler repositories;
@@ -36,61 +28,53 @@ class ManagementApiScopeTest
     @BeforeEach
     void setUp()
     {
-        final RepositoryService repositoryService = mock( RepositoryService.class );
-        when( repositoryService.list() ).thenReturn( Repositories.empty() );
-        repositories = new RepositoryApiHandler( repositoryService );
-        final TaskService taskService = mock( TaskService.class );
-        when( taskService.submitTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
-        snapshots = new SnapshotApiHandler( mock( SnapshotService.class ), taskService );
-    }
-
-    private static WebResponse withToken( final ManagementApiHandler handler, final HttpMethod method, final String path,
-                                          final String... scope )
-    {
-        final AuthenticationInfo authInfo = AuthenticationInfo.create()
-            .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
-            .principals( RoleKeys.ADMIN )
-            .accessToken( AccessTokenInfo.create().issuer( "xp" ).scope( List.of( scope ) ).build() )
-            .build();
-        return ContextBuilder.copyOf( ContextAccessor.current() )
-            .authInfo( authInfo )
-            .build()
-            .callWith( () -> handler.handle( request( method, path ) ) );
+        repositories = new RepositoryApiHandler( mock( RepositoryService.class ) );
+        snapshots = new SnapshotApiHandler( mock( SnapshotService.class ), mock( TaskService.class ) );
     }
 
     @Test
-    void reading_takes_the_read_scope_of_the_area_or_one_that_includes_it()
+    void reading_takes_the_read_scope_of_the_area()
     {
-        for ( String scope : new String[]{"read:repo", "repo", "read", "admin"} )
-        {
-            assertEquals( HttpStatus.OK, withToken( repositories, HttpMethod.GET, "/server:repo", scope ).getStatus(), scope );
-        }
-        for ( String[] scope : new String[][]{{}, {"read:content"}, {"content", "system"}, {"com.example.app:read"}} )
-        {
-            final WebResponse refused = withToken( repositories, HttpMethod.GET, "/server:repo", scope );
-            assertEquals( HttpStatus.FORBIDDEN, refused.getStatus(), String.join( " ", scope ) );
-            assertEquals( "Bearer error=\"insufficient_scope\", scope=\"read:repo\"", refused.getHeaders().get( "WWW-Authenticate" ) );
-        }
+        assertEquals( Set.of( "read:repo" ), repositories.getRequiredScopes( request( HttpMethod.GET, "/server:repo" ) ) );
+        assertEquals( Set.of( "read:repo" ), repositories.getRequiredScopes( request( HttpMethod.GET, "/server:repo/a" ) ) );
+        assertEquals( Set.of( "read:repo" ), snapshots.getRequiredScopes( request( HttpMethod.GET, "/server:snapshot" ) ) );
     }
 
     @Test
-    void changing_takes_the_scope_of_the_area_or_one_that_includes_it()
+    void changing_takes_the_scope_of_the_area()
     {
-        for ( String scope : new String[]{"read:repo", "read", "content"} )
-        {
-            final WebResponse refused = withToken( snapshots, HttpMethod.POST, "/server:snapshot", scope );
-            assertEquals( HttpStatus.FORBIDDEN, refused.getStatus(), scope );
-            assertEquals( "Bearer error=\"insufficient_scope\", scope=\"repo\"", refused.getHeaders().get( "WWW-Authenticate" ) );
-        }
-        for ( String scope : new String[]{"repo", "admin"} )
-        {
-            assertEquals( HttpStatus.ACCEPTED, withToken( snapshots, HttpMethod.POST, "/server:snapshot", scope ).getStatus(), scope );
-        }
+        assertEquals( Set.of( "repo" ), snapshots.getRequiredScopes( request( HttpMethod.POST, "/server:snapshot" ) ) );
+        assertEquals( Set.of( "repo" ), snapshots.getRequiredScopes( request( HttpMethod.POST, "/server:snapshot/a/restore" ) ) );
+        assertEquals( Set.of( "repo" ), snapshots.getRequiredScopes( request( HttpMethod.DELETE, "/server:snapshot/a" ) ) );
     }
 
     @Test
-    void a_request_without_a_token_is_not_limited_by_scopes()
+    void a_request_no_route_is_for_takes_no_scope_and_is_answered_as_before()
     {
-        assertEquals( HttpStatus.OK, repositories.handle( request( HttpMethod.GET, "/server:repo" ) ).getStatus() );
+        assertEquals( Set.of(), repositories.getRequiredScopes( request( HttpMethod.POST, "/server:repo" ) ), "the API only reads" );
+        assertEquals( HttpStatus.METHOD_NOT_ALLOWED, repositories.handle( request( HttpMethod.POST, "/server:repo" ) ).getStatus() );
+
+        assertEquals( Set.of(), repositories.getRequiredScopes( request( HttpMethod.GET, "/server:repo/a/b/c" ) ), "an unknown path" );
+        assertEquals( HttpStatus.NOT_FOUND, repositories.handle( request( HttpMethod.GET, "/server:repo/a/b/c" ) ).getStatus() );
+
+        assertEquals( Set.of(), snapshots.getRequiredScopes( request( HttpMethod.PUT, "/server:snapshot/a" ) ) );
+    }
+
+    @Test
+    void an_api_tells_the_scopes_of_the_routes_it_has()
+    {
+        assertEquals( Set.of( "read:repo", "repo" ), snapshots.getOperationScopes() );
+        assertEquals( Set.of( "read:repo" ), repositories.getOperationScopes(), "an API that only reads" );
+        assertEquals( Set.of( "system" ), new AuditLogApiHandler( mock( TaskService.class ) ).getOperationScopes(),
+                      "an API that only changes" );
+    }
+
+    @Test
+    void an_api_in_no_area_takes_no_scope()
+    {
+        final WhoAmIApiHandler whoAmI = new WhoAmIApiHandler();
+
+        assertEquals( Set.of(), whoAmI.getOperationScopes() );
+        assertEquals( Set.of(), whoAmI.getRequiredScopes( request( HttpMethod.GET, "/server:whoami" ) ) );
     }
 }

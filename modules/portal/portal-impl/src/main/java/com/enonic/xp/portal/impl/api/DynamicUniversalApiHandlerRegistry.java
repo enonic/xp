@@ -12,6 +12,7 @@ import org.osgi.service.component.annotations.ReferencePolicy;
 
 import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.descriptor.DescriptorKey;
+import com.enonic.xp.portal.universalapi.OperationScoped;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 
@@ -33,6 +34,11 @@ public class DynamicUniversalApiHandlerRegistry
             .orElse( null );
     }
 
+    public List<DynamicUniversalApiHandler> getAllApiHandlers()
+    {
+        return List.copyOf( dynamicApiHandlers );
+    }
+
     public List<ApiDescriptor> getAllApiDescriptors()
     {
         return dynamicApiHandlers.stream().map( DynamicUniversalApiHandler::getApiDescriptor ).toList();
@@ -42,6 +48,11 @@ public class DynamicUniversalApiHandlerRegistry
     public void addApiHandler( final UniversalApiHandler apiHandler, final Map<String, ?> properties )
     {
         final ApiDescriptor apiDescriptor = createDynamicApiDescriptor( properties );
+        if ( apiHandler instanceof OperationScoped && !apiDescriptor.getScopes().isEmpty() )
+        {
+            throw new IllegalArgumentException(
+                "API [" + apiDescriptor.getKey() + "] says which scopes its operations take; register it without scopes" );
+        }
         this.dynamicApiHandlers.add( new DynamicUniversalApiHandler( apiHandler, apiDescriptor ) );
     }
 

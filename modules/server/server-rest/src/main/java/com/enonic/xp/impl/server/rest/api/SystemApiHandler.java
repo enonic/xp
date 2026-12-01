@@ -31,7 +31,7 @@ import com.enonic.xp.web.WebResponse;
  * {@code /vacuum} is its alias, kept for the name the operation has always had. {@code /reports} lists the diagnostic
  * reports, and {@code /reports/<name>} returns one: a thread dump, a deadlock analysis or a dump of the HTTP server.
  */
-@Component(service = UniversalApiHandler.class, property = {"key=server:system", "scopes=read:system", "scopes=system", "title=System API", "mount=management",
+@Component(service = UniversalApiHandler.class, property = {"key=server:system", "title=System API", "mount=management",
     "allowedPrincipals=role:system.admin"})
 public class SystemApiHandler
     extends ManagementApiHandler

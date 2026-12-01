@@ -3,6 +3,8 @@ package com.enonic.xp.portal.impl.handler;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.MatchResult;
 
@@ -37,7 +39,6 @@ import com.enonic.xp.portal.impl.websocket.WebSocketEndpointImpl;
 import com.enonic.xp.portal.script.PortalScriptService;
 import com.enonic.xp.portal.sse.SseManager;
 import com.enonic.xp.security.PrincipalKeys;
-import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.site.SiteConfig;
 import com.enonic.xp.site.SiteConfigs;
@@ -159,11 +160,14 @@ public class SlashApiHandler
         final boolean accessAllowed = verifyAccessToApi( apiDescriptor, portalRequest, mountContext, preflight );
         verifyRequestMounted( apiDescriptor, portalRequest, mountContext );
 
-        // A handler registered with XP checks the scopes itself, as it may take a different one for each of its operations.
-        final WebResponse insufficientScope = preflight || dynamicApiHandler != null ? null : insufficientScope( apiDescriptor );
-        if ( insufficientScope != null )
+        if ( !preflight )
         {
-            return insufficientScope;
+            final Optional<WebResponse> insufficientScope = insufficientScope(
+                dynamicApiHandler != null ? dynamicApiHandler.getRequiredScopes( portalRequest ) : apiDescriptor.getScopes() );
+            if ( insufficientScope.isPresent() )
+            {
+                return insufficientScope.get();
+            }
         }
 
         final Supplier<WebResponse> handler;
@@ -373,23 +377,21 @@ public class SlashApiHandler
     }
 
     /**
-     * The answer to a token that carries none of the scopes the API accepts, itself or through a
-     * scope that includes it: 403 with the scopes that would do (RFC 6750, section 3.1). Null when
-     * the request may go on.
+     * The answer to a token that carries none of the scopes the request takes, itself or through a scope that includes
+     * it: 403 naming them (RFC 6750, section 3.1). Empty when the request may go on: it takes no scope, its token has
+     * one of them, or it has no access token and so is not limited by scopes.
      */
-    private WebResponse insufficientScope( final ApiDescriptor apiDescriptor )
+    private Optional<WebResponse> insufficientScope( final Set<String> requiredScopes )
     {
-        final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
-        if ( accessToken == null || apiDescriptor.getScopes().isEmpty() ||
-            apiDescriptor.isScopeSufficient( scopeService.getScopes().expand( accessToken.getScope() ) ) )
+        if ( requiredScopes.isEmpty() || scopeService.hasAnyScope( requiredScopes ) )
         {
-            return null;
+            return Optional.empty();
         }
-        final String scope = String.join( " ", apiDescriptor.getScopes() );
-        return WebResponse.create()
-            .status( HttpStatus.FORBIDDEN )
-            .header( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"" + scope + "\"" )
-            .build();
+        return Optional.of( WebResponse.create()
+                                .status( HttpStatus.FORBIDDEN )
+                                .header( "WWW-Authenticate",
+                                         "Bearer error=\"insufficient_scope\", scope=\"" + String.join( " ", requiredScopes ) + "\"" )
+                                .build() );
     }
 
     private static WebException forbidden( final ApiDescriptor apiDescriptor )

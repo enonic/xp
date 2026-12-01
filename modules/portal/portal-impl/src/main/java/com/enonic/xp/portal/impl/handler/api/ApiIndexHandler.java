@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.osgi.service.component.annotations.Activate;
@@ -96,16 +98,21 @@ public class ApiIndexHandler
         final Optional<VirtualHostApiFilter> apiFilter =
             virtualHost != null ? virtualHost.getApiFilter() : Optional.empty();
 
-        return Stream.concat( universalApiHandlerRegistry.getAllApiDescriptors().stream(), applicationService.getInstalledApplications()
-                .stream()
-                .flatMap( application -> apiDescriptorService.getByApplication( application.getKey() ).stream() ) )
-            .filter( apiDescriptor -> apiDescriptor.getMount().contains( mountFilter ) )
-            .filter( apiDescriptor -> apiFilter.map( filter -> filter.accept( apiDescriptor.getKey() ) ).orElse( true ) )
-            .map( this::map )
-            .toList();
+        final Predicate<ApiDescriptor> listed = apiDescriptor -> apiDescriptor.getMount().contains( mountFilter ) &&
+            apiFilter.map( filter -> filter.accept( apiDescriptor.getKey() ) ).orElse( true );
+
+        return Stream.concat( universalApiHandlerRegistry.getAllApiHandlers()
+                                  .stream()
+                                  .filter( handler -> listed.test( handler.getApiDescriptor() ) )
+                                  .map( handler -> map( handler.getApiDescriptor(), handler.getAcceptedScopes() ) ),
+                              applicationService.getInstalledApplications()
+                                  .stream()
+                                  .flatMap( application -> apiDescriptorService.getByApplication( application.getKey() ).stream() )
+                                  .filter( listed )
+                                  .map( apiDescriptor -> map( apiDescriptor, apiDescriptor.getScopes() ) ) ).toList();
     }
 
-    private Map<String, Object> map( final ApiDescriptor apiDescriptor )
+    private Map<String, Object> map( final ApiDescriptor apiDescriptor, final Set<String> scopes )
     {
         final DescriptorKey descriptorKey = apiDescriptor.getKey();
 
@@ -122,7 +129,7 @@ public class ApiIndexHandler
         result.put( "description", apiDescriptor.getDescription() );
         result.put( "documentationUrl", apiDescriptor.getDocumentationUrl() );
         result.put( "mount", apiDescriptor.getMount() );
-        result.put( "scopes", apiDescriptor.getScopes() );
+        result.put( "scopes", scopes.stream().sorted().toList() );
 
         return result;
     }
