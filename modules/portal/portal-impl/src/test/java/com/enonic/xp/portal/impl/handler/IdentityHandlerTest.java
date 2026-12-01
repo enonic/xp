@@ -382,19 +382,26 @@ class IdentityHandlerTest
     }
 
     @Test
-    void testRevoke_onlyAsTheWholePath()
+    void testOAuthEndpoints_onlyAsTheWholePath()
         throws Exception
     {
         final HttpServletRequest rawRequest = this.request.getRawRequest();
         when( rawRequest.getAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE ) ).thenReturn( DispatchConstants.WEB_CONNECTOR );
-        this.request.setMethod( HttpMethod.POST );
 
-        for ( String path : new String[]{"revoke-callback", "revoke/other", "revoke/", "revoked", "revoke\n", "revoke\u2028"} )
+        for ( String endpoint : new String[]{"device/code", "device", "authorize", "token", "revoke", "register",
+            ".well-known/openid-configuration", ".well-known/oauth-authorization-server"} )
         {
-            this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/" + path );
-            this.handler.handle( this.request );
+            for ( String suffix : new String[]{"-callback", "/other", "/", "s", "\n", "\u2028"} )
+            {
+                for ( HttpMethod method : new HttpMethod[]{HttpMethod.GET, HttpMethod.POST} )
+                {
+                    this.request.setMethod( method );
+                    this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/" + endpoint + suffix );
+                    this.handler.handle( this.request );
+                }
+            }
         }
-        Mockito.verifyNoInteractions( oauthHandler );
+        Mockito.verifyNoInteractions( oauthHandler, oauthMetadata );
     }
 
     @Test
