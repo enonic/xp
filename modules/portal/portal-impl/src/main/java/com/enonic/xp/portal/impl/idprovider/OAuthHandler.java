@@ -88,6 +88,7 @@ import static java.util.Objects.requireNonNull;
  * PKCE (RFC 6749, RFC 7636); the browser is then sent to a loopback or registered redirect URI with a
  * code, or with an error.</li>
  * <li>{@code POST token}: tokens for a device code, an authorization code or a refresh token.</li>
+ * <li>{@code POST revoke}: ends the login a refresh token belongs to (RFC 7009).</li>
  * <li>{@code POST register}: a signed client id carrying the client metadata posted (RFC 7591).</li>
  * </ul>
  * What may be asked for and granted is checked here: against the scopes the APIs accept, the
@@ -145,6 +146,11 @@ public class OAuthHandler
      * What only the posted form may say on the verification submit.
      */
     private static final Set<String> FORM_ONLY = Set.of( "approve", "scope", "request" );
+
+    /**
+     * What a revocation request may carry in its body only, so a refresh token stays out of URLs.
+     */
+    private static final Set<String> REVOCATION_FIELDS = Set.of( "token", "token_type_hint", "client_id" );
 
     private final GrantService grantService;
 
@@ -230,6 +236,7 @@ public class OAuthHandler
                 return deviceAuthorization( request, idProvider );
             } );
             case OAuthEndpoints.TOKEN -> requirePost( method, () -> token( request, idProvider, settings ) );
+            case OAuthEndpoints.REVOKE -> requirePost( method, () -> revocation( request, idProvider ) );
             case OAuthEndpoints.REGISTER -> requirePost( method, () -> registration( request, idProvider ) );
             case OAuthEndpoints.AUTHORIZE -> switch ( method )
             {
@@ -468,8 +475,9 @@ public class OAuthHandler
         return render( request, idProvider,
                        OAuthConsentContext.Confirm.forCode( idProvider, user.get(), pending.id(), clientId, client.get(),
                                                            accessTokenService.isSelfRegisteredClientId( clientId ),
-                                                           pending.scope(), pending.audience(), localizedScopes( request ), csrfToken( user.get().getKey() ),
-                                                           pending.redirectUri() ) );
+                                                           pending.scope(), pending.audience(), localizedScopes( request ),
+                                                           heldScopes( user.get().getKey(), clientId, pending.audience() ),
+                                                           csrfToken( user.get().getKey() ), pending.redirectUri() ) );
     }
 
     /**
@@ -509,8 +517,9 @@ public class OAuthHandler
             return render( request, idProvider,
                            OAuthConsentContext.Confirm.forCode( idProvider, user.get(), p.id(), p.clientId(), client,
                                                                accessTokenService.isSelfRegisteredClientId( p.clientId() ), p.scope(),
-                                                               p.audience(), localizedScopes( request ), csrfToken( user.get().getKey() ),
-                                                               p.redirectUri() ) );
+                                                               p.audience(), localizedScopes( request ),
+                                                               heldScopes( user.get().getKey(), p.clientId(), p.audience() ),
+                                                               csrfToken( user.get().getKey() ), p.redirectUri() ) );
         }
         final AuthorizationCodeStore.PendingAuthorization pending = taken.get();
         if ( !"true".equals( param( request, "approve" ) ) )
@@ -828,7 +837,9 @@ public class OAuthHandler
                        OAuthConsentContext.Confirm.forDevice( idProvider, user.get(), DeviceCodeStore.formatUserCode( p.userCode() ),
                                                              p.clientId(), client.get(),
                                                              accessTokenService.isSelfRegisteredClientId( p.clientId() ),
-                                                             p.scope(), p.audience(), localizedScopes( request ), csrfToken( user.get().getKey() ) ) );
+                                                             p.scope(), p.audience(), localizedScopes( request ),
+                                                             heldScopes( user.get().getKey(), p.clientId(), p.audience() ),
+                                                             csrfToken( user.get().getKey() ) ) );
     }
 
     private PortalResponse verificationSubmit( final PortalRequest request, final IdProviderKey idProvider,
@@ -871,6 +882,23 @@ public class OAuthHandler
             case SHOWN_TO_ANOTHER -> verificationPage( request, idProvider, settings );
             case RESOLVED -> render( request, idProvider, new OAuthConsentContext.Done( idProvider, user.get(), granted ) );
         };
+    }
+
+    /**
+     * The scopes the user's logins of the client hold for the audiences asked for, with the scopes those
+     * include. A login holds an audience the way a refresh does: the audience itself or a URL above it.
+     * The consent page marks them, so the user sees what a request adds.
+     */
+    private Set<String> heldScopes( final PrincipalKey user, final String clientId, final Set<String> audience )
+    {
+        final Scopes known = scopeService.getScopes();
+        final Set<String> held = new LinkedHashSet<>();
+        grantService.list( user )
+            .stream()
+            .filter( grant -> grant.getClientId().equals( clientId ) && audience.stream()
+                .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
+            .forEach( grant -> held.addAll( known.expand( grant.getScope() ) ) );
+        return held;
     }
 
     /**
@@ -1071,6 +1099,33 @@ public class OAuthHandler
             return refusedAfter;
         }
         return tokenResponse( redeemed.get(), client.get(), requireNonNull( tokenAudience( request, grant.getAudience() ) ) );
+    }
+
+    /**
+     * {@code POST revoke}: ends the grant the refresh token belongs to, when the token is the client's
+     * and still good. Any other token gets the same empty answer (RFC 7009). The token and the client
+     * id are read from the form; a request naming them in its URL is refused.
+     */
+    private PortalResponse revocation( final PortalRequest request, final IdProviderKey idProvider )
+    {
+        if ( queryNames( request.getRawRequest().getQueryString() ).stream().anyMatch( REVOCATION_FIELDS::contains ) )
+        {
+            return oauthError( HttpStatus.BAD_REQUEST, "invalid_request",
+                               "token, token_type_hint and client_id are form fields, not query parameters" );
+        }
+        final String token = param( request, "token" );
+        if ( token == null || token.isBlank() )
+        {
+            return oauthError( HttpStatus.BAD_REQUEST, "invalid_request", "Missing token" );
+        }
+        final String clientId = clientId( request );
+        if ( clientId == null )
+        {
+            return oauthError( HttpStatus.BAD_REQUEST, "invalid_request", "Missing client_id" );
+        }
+        grantService.lookup( RedeemRefreshTokenParams.create().refreshToken( token.trim() ).idProvider( idProvider ).clientId( clientId ).build() )
+            .ifPresent( grant -> grantService.revoke( grant.getSubject(), grant.getId() ) );
+        return PortalResponse.create().status( HttpStatus.OK ).header( "Cache-Control", "no-store" ).header( "Pragma", "no-cache" ).build();
     }
 
     /**

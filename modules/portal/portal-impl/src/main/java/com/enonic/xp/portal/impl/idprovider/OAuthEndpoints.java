@@ -34,6 +34,11 @@ public final class OAuthEndpoints
     public static final String TOKEN = "token";
 
     /**
+     * Token revocation (RFC 7009): a client ends the login a refresh token belongs to.
+     */
+    public static final String REVOKE = "revoke";
+
+    /**
      * Dynamic client registration (RFC 7591).
      */
     public static final String REGISTER = "register";
@@ -44,7 +49,7 @@ public final class OAuthEndpoints
      */
     public static final Set<String> ISSUING_FLOWS = Set.of( IdProviderFlow.DEVICE, IdProviderFlow.CODE );
 
-    private static final Set<String> ALL = Set.of( DEVICE_CODE, DEVICE, AUTHORIZE, TOKEN, REGISTER );
+    private static final Set<String> ALL = Set.of( DEVICE_CODE, DEVICE, AUTHORIZE, TOKEN, REVOKE, REGISTER );
 
     private OAuthEndpoints()
     {
@@ -59,14 +64,14 @@ public final class OAuthEndpoints
     }
 
     /**
-     * The flow an endpoint needs, or null for the token endpoint, which needs any of
+     * The flow an endpoint needs, or null for the token and revocation endpoints, which need any of
      * {@link #ISSUING_FLOWS}.
      */
     public static @Nullable String requiredFlow( final String endpoint )
     {
         return switch ( endpoint )
         {
-            case TOKEN -> null;
+            case TOKEN, REVOKE -> null;
             case AUTHORIZE -> IdProviderFlow.CODE;
             case REGISTER -> IdProviderFlow.REGISTER;
             default -> IdProviderFlow.DEVICE;

@@ -368,7 +368,7 @@ class IdentityHandlerTest
         when( oauthHandler.handle( Mockito.any(), Mockito.eq( IdProviderKey.from( "myidprovider" ) ), Mockito.anyString(),
                                          Mockito.any() ) ).thenReturn( deviceResponse );
 
-        for ( String endpoint : new String[]{"device/code", "device", "authorize", "token", "register"} )
+        for ( String endpoint : new String[]{"device/code", "device", "authorize", "token", "revoke", "register"} )
         {
             this.request.setMethod( HttpMethod.POST );
             this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/" + endpoint );
@@ -376,9 +376,32 @@ class IdentityHandlerTest
             assertEquals( "/site/project/branch/_/idprovider/myidprovider", this.request.getContextPath() );
         }
         final ArgumentCaptor<String> endpoints = ArgumentCaptor.forClass( String.class );
-        Mockito.verify( oauthHandler, Mockito.times( 5 ) ).handle( Mockito.any(), Mockito.any(), endpoints.capture(), Mockito.any() );
-        assertEquals( List.of( "device/code", "device", "authorize", "token", "register" ), endpoints.getAllValues() );
+        Mockito.verify( oauthHandler, Mockito.times( 6 ) ).handle( Mockito.any(), Mockito.any(), endpoints.capture(), Mockito.any() );
+        assertEquals( List.of( "device/code", "device", "authorize", "token", "revoke", "register" ), endpoints.getAllValues() );
         Mockito.verify( redirectChecksumService, Mockito.never() ).verifyChecksum( Mockito.any(), Mockito.any() );
+    }
+
+    @Test
+    void testOAuthEndpoints_onlyAsTheWholePath()
+        throws Exception
+    {
+        final HttpServletRequest rawRequest = this.request.getRawRequest();
+        when( rawRequest.getAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE ) ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+
+        for ( String endpoint : new String[]{"device/code", "device", "authorize", "token", "revoke", "register",
+            ".well-known/openid-configuration", ".well-known/oauth-authorization-server"} )
+        {
+            for ( String suffix : new String[]{"-callback", "/other", "/", "s", "\n", "\u2028"} )
+            {
+                for ( HttpMethod method : new HttpMethod[]{HttpMethod.GET, HttpMethod.POST} )
+                {
+                    this.request.setMethod( method );
+                    this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/" + endpoint + suffix );
+                    this.handler.handle( this.request );
+                }
+            }
+        }
+        Mockito.verifyNoInteractions( oauthHandler, oauthMetadata );
     }
 
     @Test
@@ -404,6 +427,10 @@ class IdentityHandlerTest
         ex = assertThrows( WebException.class, () -> this.handler.handle( this.request ) );
         assertTrue( ex.getMessage().startsWith( "No token-issuing flow [" ), ex.getMessage() );
         assertTrue( ex.getMessage().endsWith( "] is enabled for 'myidprovider' id provider" ), ex.getMessage() );
+
+        this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/revoke" );
+        assertThatThrownBy( () -> this.handler.handle( this.request ) ).isInstanceOf( WebException.class )
+            .hasMessageStartingWith( "No token-issuing flow [" );
 
         this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/authorize" );
         assertThatThrownBy( () -> this.handler.handle( this.request ) ).isInstanceOf( WebException.class )
@@ -436,7 +463,7 @@ class IdentityHandlerTest
         request.setVirtualHost( virtualHost );
         this.request.setMethod( HttpMethod.POST );
 
-        for ( String endpoint : new String[]{"device/code", "device", "authorize", "token", "register"} )
+        for ( String endpoint : new String[]{"device/code", "device", "authorize", "token", "revoke", "register"} )
         {
             this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/" + endpoint );
             assertThatThrownBy( () -> this.handler.handle( this.request ) ).isInstanceOf( WebException.class )

@@ -37,9 +37,10 @@ import com.enonic.xp.security.token.Scopes;
  *                                          // confirm: the client as XP knows it; registered is true when the
  *                                          //          id provider's administrators registered it, false when
  *                                          //          it registered itself and its name is only its own claim
- *   scope: [ { id, title, description, required } ],
+ *   scope: [ { id, title, description, required, granted } ],
  *                                          // confirm: the scopes asked for, each as XP or its application
- *                                          //          defines it, and whether the user may drop it
+ *                                          //          defines it, whether the user may drop it, and whether
+ *                                          //          a login of this client the user has already holds it
  *   unrestricted: true | false,            // confirm: the request carries no scope, the token gets the user's full rights
  *   audience: [ "api" ],                   // confirm
  *   csrf: "...",                           // confirm: the form must post it back as _csrf
@@ -52,7 +53,8 @@ import com.enonic.xp.security.token.Scopes;
  * The confirm form posts {@code user_code} (device flow) or {@code request} (code flow),
  * {@code approve} ({@code true} or {@code false}), {@code _csrf} and one {@code scope} per scope
  * the user keeps. A scope left out is not granted, except a required one, which is granted
- * whenever the request is approved. The page may word a scope itself or show the title and
+ * whenever the request is approved. A granted scope is asked for again all the same: the new login
+ * holds what the user keeps this time. The page may word a scope itself or show the title and
  * description its definition gave it. In the device flow the page then shows {@code done}; in the
  * code flow the browser is sent back to the client.
  */
@@ -103,26 +105,29 @@ sealed interface OAuthConsentContext
          * @param client         the client's record
          * @param selfRegistered whether the client registered itself, rather than the id provider's administrators
          * @param known          the defined scopes
+         * @param held           the scopes the user's logins of this client hold, with the scopes those include
          */
         static Confirm forDevice( final IdProviderKey idProvider, final User user, final String userCode, final String clientId,
                                   final Client client, final boolean selfRegistered, final Set<String> scope,
-                                  final Set<String> audience, final Scopes known, final String csrf )
+                                  final Set<String> audience, final Scopes known, final Set<String> held, final String csrf )
         {
             return of( idProvider, user, DEVICE_FLOW, userCode, null, clientId, ClientInfo.of( client, selfRegistered ), scope, audience,
-                       known, csrf, null );
+                       known, held, csrf, null );
         }
 
         /**
          * An authorization code flow's confirmation, by request id.
          *
+         * @param held        the scopes the user's logins of this client hold, with the scopes those include
          * @param redirectUri the redirect URI the request was checked against, where approving sends the browser
          */
         static Confirm forCode( final IdProviderKey idProvider, final User user, final String requestId, final String clientId,
                                 final Client client, final boolean selfRegistered, final Set<String> scope,
-                                final Set<String> audience, final Scopes known, final String csrf, final String redirectUri )
+                                final Set<String> audience, final Scopes known, final Set<String> held, final String csrf,
+                                final String redirectUri )
         {
             return of( idProvider, user, CODE_FLOW, null, requestId, clientId, ClientInfo.of( client, selfRegistered ), scope, audience,
-                       known, csrf, redirectOrigin( redirectUri ) );
+                       known, held, csrf, redirectOrigin( redirectUri ) );
         }
 
         /**
@@ -161,14 +166,14 @@ sealed interface OAuthConsentContext
 
         private static Confirm of( final IdProviderKey idProvider, final User user, final String flow, final @Nullable String userCode,
                                    final @Nullable String requestId, final String clientId, final ClientInfo client,
-                                   final Set<String> scope, final Set<String> audience, final Scopes known, final String csrf,
-                                   final @Nullable String redirectOrigin )
+                                   final Set<String> scope, final Set<String> audience, final Scopes known, final Set<String> held,
+                                   final String csrf, final @Nullable String redirectOrigin )
         {
             final List<RequestedScope> scopes = scope.stream().map( id -> {
                 final Scope found = known.get( id ).orElse( null );
                 return found == null
-                    ? new RequestedScope( id, id, null, false )
-                    : new RequestedScope( id, found.getTitle(), found.getDescription(), found.isRequired() );
+                    ? new RequestedScope( id, id, null, false, held.contains( id ) )
+                    : new RequestedScope( id, found.getTitle(), found.getDescription(), found.isRequired(), held.contains( id ) );
             } ).toList();
             return new Confirm( idProvider, user, flow, userCode, requestId, clientId, client, scopes,
                                 List.copyOf( audience ), scope.isEmpty(), csrf, redirectOrigin );
@@ -190,10 +195,10 @@ sealed interface OAuthConsentContext
     }
 
     /**
-     * A requested scope as XP or its application defines it: its title and description, and whether
-     * the user may drop it.
+     * A requested scope as XP or its application defines it: its title and description, whether
+     * the user may drop it, and whether a login of this client the user has already holds it.
      */
-    record RequestedScope(String id, String title, @Nullable String description, boolean required)
+    record RequestedScope(String id, String title, @Nullable String description, boolean required, boolean granted)
     {
     }
 
@@ -264,6 +269,7 @@ sealed interface OAuthConsentContext
                         entry.put( "description", s.description() );
                     }
                     entry.put( "required", s.required() );
+                    entry.put( "granted", s.granted() );
                     return entry;
                 } ).toList() );
                 map.put( "audience", audience );

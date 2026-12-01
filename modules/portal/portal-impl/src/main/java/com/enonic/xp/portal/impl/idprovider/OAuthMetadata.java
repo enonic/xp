@@ -98,7 +98,8 @@ final class OAuthMetadata
 
     /**
      * The authorization server metadata of an id provider on the mapping: the endpoints XP serves
-     * for it there, for the flows the mapping enables.
+     * for it there, for the flows the mapping enables. The revocation endpoint is named at an HTTPS
+     * origin only (RFC 7009); it answers at any origin the token endpoint does.
      */
     static Map<String, Object> authorizationServer( final String origin, final VirtualHost mapping, final IdProviderKey idProvider,
                                                     final Scopes scopes )
@@ -126,6 +127,11 @@ final class OAuthMetadata
         {
             document.put( "token_endpoint", base + "/" + OAuthEndpoints.TOKEN );
             grantTypes.add( GrantTypes.REFRESH_TOKEN );
+        }
+        if ( ( code || device ) && origin.startsWith( "https://" ) )
+        {
+            document.put( "revocation_endpoint", base + "/" + OAuthEndpoints.REVOKE );
+            document.put( "revocation_endpoint_auth_methods_supported", List.of( "none" ) );
         }
         if ( register )
         {

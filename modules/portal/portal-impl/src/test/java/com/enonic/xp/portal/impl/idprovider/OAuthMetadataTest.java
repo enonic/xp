@@ -67,6 +67,18 @@ class OAuthMetadataTest
     }
 
     @Test
+    void revocation_is_named_at_an_https_origin_only()
+    {
+        for ( final String origin : List.of( "http://xp.example.com", "http://localhost:8080", "http://127.0.0.1:8080" ) )
+        {
+            assertThat( OAuthMetadata.authorizationServer( origin, mapping( "/", IDP ), IDP, Scopes.empty() ) ).as( origin )
+                .containsEntry( "token_endpoint", origin + "/_/idprovider/system/token" )
+                .doesNotContainKey( "revocation_endpoint" )
+                .doesNotContainKey( "revocation_endpoint_auth_methods_supported" );
+        }
+    }
+
+    @Test
     void the_authorization_server_lists_the_endpoints_of_the_enabled_flows()
     {
         final Map<String, Object> all = OAuthMetadata.authorizationServer( "https://h", mapping( "/", IDP ), IDP, Scopes.empty() );
@@ -74,6 +86,8 @@ class OAuthMetadataTest
             .containsEntry( "authorization_endpoint", "https://h/_/idprovider/system/authorize" )
             .containsEntry( "device_authorization_endpoint", "https://h/_/idprovider/system/device/code" )
             .containsEntry( "token_endpoint", "https://h/_/idprovider/system/token" )
+            .containsEntry( "revocation_endpoint", "https://h/_/idprovider/system/revoke" )
+            .containsEntry( "revocation_endpoint_auth_methods_supported", List.of( "none" ) )
             .containsEntry( "registration_endpoint", "https://h/_/idprovider/system/register" )
             .containsEntry( "response_types_supported", List.of( "code" ) )
             .containsEntry( "grant_types_supported", List.of( GrantTypes.AUTHORIZATION_CODE, GrantTypes.DEVICE_CODE, GrantTypes.REFRESH_TOKEN ) )
@@ -97,7 +111,7 @@ class OAuthMetadataTest
             .doesNotContainKey( "device_authorization_endpoint" );
 
         final Map<String, Object> none = OAuthMetadata.authorizationServer( "https://h", mapping( "/", IDP, IdProviderFlow.LOGIN ), IDP, Scopes.empty() );
-        assertThat( none ).doesNotContainKey( "token_endpoint" ).containsEntry( "grant_types_supported", List.of() );
+        assertThat( none ).doesNotContainKey( "token_endpoint" ).doesNotContainKey( "revocation_endpoint" ).containsEntry( "grant_types_supported", List.of() );
     }
 
     @Test

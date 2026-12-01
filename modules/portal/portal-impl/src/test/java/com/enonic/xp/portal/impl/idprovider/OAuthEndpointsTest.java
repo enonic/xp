@@ -29,6 +29,8 @@ class OAuthEndpointsTest
         assertThat( OAuthEndpoints.requiredFlow( "authorize" ) ).isEqualTo( IdProviderFlow.CODE );
         assertThat( OAuthEndpoints.requiredFlow( "register" ) ).isEqualTo( IdProviderFlow.REGISTER );
         assertThat( OAuthEndpoints.requiredFlow( "token" ) ).isNull();
+        assertThat( OAuthEndpoints.isEndpoint( "revoke" ) ).isTrue();
+        assertThat( OAuthEndpoints.requiredFlow( "revoke" ) ).as( "a login of either flow can be ended" ).isNull();
         assertThat( OAuthEndpoints.ISSUING_FLOWS ).containsExactlyInAnyOrder( IdProviderFlow.DEVICE, IdProviderFlow.CODE );
     }
 }
