@@ -1294,16 +1294,18 @@ class OAuthHandlerTest
         declared( Scopes.from( Scope.create().id( "content:write" ).includes( Set.of( "content:read" ) ).build(),
                                Scope.create().id( "content:read" ).build(), Scope.create().id( "repo" ).build(),
                                Scope.create().id( "system" ).build(), Scope.create().id( "app" ).build() ) );
+        when( accessTokenService.getIssuer() ).thenReturn( "https://xp.example.com/api" );
         final Map<String, String> ask = Map.of( "client_id", "cli", "scope", "content:write content:read repo system app" );
         final JsonNode first = body( handler.handle( request( HttpMethod.POST, "device/code", ask ), IDP, "device/code", UNRESTRICTED ) );
         approve( first.get( "user_code" ).asText(), "repo" );
         assertThat( shownScopes() ).as( "a first login holds nothing yet" ).containsOnlyKeys( ask.get( "scope" ).split( " " ) )
             .containsValues( false );
         @SuppressWarnings("unchecked") final Set<String> audience = Set.copyOf( (List<String>) lastContextOfConfirm.get( "audience" ) );
+        assertThat( audience ).containsExactly( "https://xp.example.com/api" );
 
         when( grantService.list( ALICE ) ).thenReturn(
             Grants.from( held( "g1", "cli", audience, "content:write" ), held( "g2", "other", audience, "repo" ),
-                         held( "g3", "cli", Set.of( "elsewhere" ), "system" ), held( "g4", "cli", audience, "app" ) ) );
+                         held( "g3", "cli", Set.of( "elsewhere" ), "system" ), held( "g4", "cli", Set.of( "https://xp.example.com" ), "app" ) ) );
         final JsonNode second = body( handler.handle( request( HttpMethod.POST, "device/code", ask ), IDP, "device/code", UNRESTRICTED ) );
         approve( second.get( "user_code" ).asText(), "repo" );
 
@@ -1362,6 +1364,22 @@ class OAuthHandlerTest
         {
             assertThat( handler.handle( request( HttpMethod.POST, "revoke", params ), IDP, "revoke", UNRESTRICTED ).getStatus() ).isEqualTo(
                 HttpStatus.OK );
+        }
+        verify( grantService, never() ).revoke( any(), any() );
+    }
+
+    @Test
+    void revocation_refuses_a_token_or_client_named_in_the_url()
+        throws Exception
+    {
+        when( grantService.lookup( any() ) ).thenReturn( Optional.of( held( "grant-1", "cli", Set.of( "api" ), "repo" ) ) );
+        for ( final String query : List.of( "token=refresh-1", "client_id=cli", "token_type_hint=refresh_token" ) )
+        {
+            final PortalRequest request = request( HttpMethod.POST, "revoke", Map.of( "token", "refresh-1", "client_id", "cli" ) );
+            when( request.getRawRequest().getQueryString() ).thenReturn( query );
+            final PortalResponse refused = handler.handle( request, IDP, "revoke", UNRESTRICTED );
+            assertThat( refused.getStatus() ).as( query ).isEqualTo( HttpStatus.BAD_REQUEST );
+            assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_request" );
         }
         verify( grantService, never() ).revoke( any(), any() );
     }

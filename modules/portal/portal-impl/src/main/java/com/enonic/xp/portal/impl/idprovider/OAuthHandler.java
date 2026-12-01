@@ -123,7 +123,7 @@ public class OAuthHandler
 
     static final String AUTHORIZATION_CODE_GRANT = GrantTypes.AUTHORIZATION_CODE;
 
-    private static final Set<String> LOOPBACK_HOSTS = Set.of( "127.0.0.1", "[::1]", "localhost" );
+    static final Set<String> LOOPBACK_HOSTS = Set.of( "127.0.0.1", "[::1]", "localhost" );
 
     private static final Set<String> SERVED_CONNECTORS = Set.of( DispatchConstants.WEB_CONNECTOR, DispatchConstants.MANAGEMENT_CONNECTOR );
 
@@ -146,6 +146,11 @@ public class OAuthHandler
      * What only the posted form may say on the verification submit.
      */
     private static final Set<String> FORM_ONLY = Set.of( "approve", "scope", "request" );
+
+    /**
+     * What a revocation request may carry in its body only, so a refresh token stays out of URLs.
+     */
+    private static final Set<String> REVOCATION_FIELDS = Set.of( "token", "token_type_hint", "client_id" );
 
     private final GrantService grantService;
 
@@ -881,7 +886,8 @@ public class OAuthHandler
 
     /**
      * The scopes the user's logins of the client hold for the audiences asked for, with the scopes those
-     * include. The consent page marks them, so the user sees what a request adds.
+     * include. A login holds an audience the way a refresh does: the audience itself or a URL above it.
+     * The consent page marks them, so the user sees what a request adds.
      */
     private Set<String> heldScopes( final PrincipalKey user, final String clientId, final Set<String> audience )
     {
@@ -889,7 +895,8 @@ public class OAuthHandler
         final Set<String> held = new LinkedHashSet<>();
         grantService.list( user )
             .stream()
-            .filter( grant -> grant.getClientId().equals( clientId ) && grant.getAudience().containsAll( audience ) )
+            .filter( grant -> grant.getClientId().equals( clientId ) && audience.stream()
+                .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
             .forEach( grant -> held.addAll( known.expand( grant.getScope() ) ) );
         return held;
     }
@@ -1096,10 +1103,16 @@ public class OAuthHandler
 
     /**
      * {@code POST revoke}: ends the grant the refresh token belongs to, when the token is the client's
-     * and still good. Any other token gets the same empty answer (RFC 7009).
+     * and still good. Any other token gets the same empty answer (RFC 7009). The token and the client
+     * id are read from the form; a request naming them in its URL is refused.
      */
     private PortalResponse revocation( final PortalRequest request, final IdProviderKey idProvider )
     {
+        if ( queryNames( request.getRawRequest().getQueryString() ).stream().anyMatch( REVOCATION_FIELDS::contains ) )
+        {
+            return oauthError( HttpStatus.BAD_REQUEST, "invalid_request",
+                               "token, token_type_hint and client_id are form fields, not query parameters" );
+        }
         final String token = param( request, "token" );
         if ( token == null || token.isBlank() )
         {

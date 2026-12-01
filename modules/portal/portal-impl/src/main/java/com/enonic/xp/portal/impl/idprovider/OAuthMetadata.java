@@ -1,9 +1,11 @@
 package com.enonic.xp.portal.impl.idprovider;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -14,6 +16,7 @@ import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.token.GrantTypes;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
+import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
@@ -97,6 +100,21 @@ final class OAuthMetadata
     }
 
     /**
+     * Whether the revocation endpoint is named at this origin: over HTTPS, and over HTTP only where XP
+     * has no HTTPS address to name, which is a loopback host and the management connector (RFC 7009
+     * keeps an HTTP revocation URL out of metadata).
+     */
+    private static boolean advertisesRevocation( final String origin, final VirtualHost mapping )
+    {
+        if ( origin.startsWith( "https://" ) || DispatchConstants.MANAGEMENT_CONNECTOR.equals( mapping.getConnector() ) )
+        {
+            return true;
+        }
+        final String host = URI.create( origin ).getHost();
+        return host != null && OAuthHandler.LOOPBACK_HOSTS.contains( host.toLowerCase( Locale.ROOT ) );
+    }
+
+    /**
      * The authorization server metadata of an id provider on the mapping: the endpoints XP serves
      * for it there, for the flows the mapping enables.
      */
@@ -125,9 +143,12 @@ final class OAuthMetadata
         if ( code || device )
         {
             document.put( "token_endpoint", base + "/" + OAuthEndpoints.TOKEN );
+            grantTypes.add( GrantTypes.REFRESH_TOKEN );
+        }
+        if ( ( code || device ) && advertisesRevocation( origin, mapping ) )
+        {
             document.put( "revocation_endpoint", base + "/" + OAuthEndpoints.REVOKE );
             document.put( "revocation_endpoint_auth_methods_supported", List.of( "none" ) );
-            grantTypes.add( GrantTypes.REFRESH_TOKEN );
         }
         if ( register )
         {
