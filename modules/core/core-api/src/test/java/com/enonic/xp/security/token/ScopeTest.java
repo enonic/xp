@@ -64,12 +64,12 @@ class ScopeTest
     void xp_scopes()
     {
         final Scopes xp = XpScopes.all();
-        assertThat( xp.getIds() ).containsExactly( "admin", "read:admin", "content", "read:content", "repo", "read:repo", "app", "read:app",
+        assertThat( xp.getIds() ).containsExactly( "full", "read:full", "content", "read:content", "repo", "read:repo", "app", "read:app",
                                                    "idprovider", "read:idprovider", "system", "read:system" );
         assertThat( xp.expand( Set.of( "content" ) ) ).containsExactlyInAnyOrder( "content", "read:content" );
-        assertThat( xp.expand( Set.of( "read:admin" ) ) ).containsExactlyInAnyOrder( "read:admin", "read:content", "read:repo", "read:app",
+        assertThat( xp.expand( Set.of( "read:full" ) ) ).containsExactlyInAnyOrder( "read:full", "read:content", "read:repo", "read:app",
                                                                                "read:idprovider", "read:system" );
-        assertThat( xp.expand( Set.of( "admin" ) ) ).containsExactlyInAnyOrder( xp.getIds().toArray( String[]::new ) );
+        assertThat( xp.expand( Set.of( "full" ) ) ).containsExactlyInAnyOrder( xp.getIds().toArray( String[]::new ) );
         assertThat( xp.expand( Set.of( "read:repo" ) ) ).containsExactly( "read:repo" );
     }
 
@@ -85,8 +85,8 @@ class ScopeTest
         final Scope readContent = XpScopes.all().get( "read:content" ).orElseThrow();
         assertThat( readContent.getTitleI18nKey() ).isEqualTo( "system.scope.read.content.title" );
         assertThat( readContent.getDescriptionI18nKey() ).isEqualTo( "system.scope.read.content.description" );
-        assertThat( XpScopes.all().get( "admin" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.admin.title" );
-        assertThat( XpScopes.all().get( "read:admin" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.read.admin.title" );
+        assertThat( XpScopes.all().get( "full" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.full.title" );
+        assertThat( XpScopes.all().get( "read:full" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.read.full.title" );
     }
 
     private static boolean hasScope( final AccessTokenInfo accessToken, final String scope )

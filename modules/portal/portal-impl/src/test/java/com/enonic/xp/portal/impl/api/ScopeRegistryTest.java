@@ -49,7 +49,7 @@ class ScopeRegistryTest
 
     private static final ApplicationKey SHOP = ApplicationKey.from( "com.example.shop" );
 
-    private static final String[] XP = {"admin", "read:admin", "content", "read:content", "repo", "read:repo", "app", "read:app", "idprovider",
+    private static final String[] XP = {"full", "read:full", "content", "read:content", "repo", "read:repo", "app", "read:app", "idprovider",
         "read:idprovider", "system", "read:system"};
 
     private final ApplicationService applicationService = mock( ApplicationService.class );
@@ -195,7 +195,7 @@ class ScopeRegistryTest
             "com.example.orders:run" );
         assertThat( service.getScopes( List.of( mapping( management, "/", "!server:snapshot, *" ) ), false ).getIds() ).containsExactly(
             "com.example.orders:run" );
-        assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "admin", "read:admin",
+        assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "full", "read:full",
                                                                                                                              "repo",
                                                                                                                              "read:repo" );
     }
@@ -208,7 +208,7 @@ class ScopeRegistryTest
         registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
-                                       false ).getIds() ).containsExactly( "admin", "read:admin", "repo", "read:repo", "com.example.orders:run" );
+                                       false ).getIds() ).containsExactly( "full", "read:full", "repo", "read:repo", "com.example.orders:run" );
     }
 
     @Test
@@ -216,7 +216,7 @@ class ScopeRegistryTest
     {
         final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
         assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ), mapping( management, "/server:snapshot" ) ),
-                                       false ).getIds() ).containsExactly( "admin", "read:admin", "repo", "read:repo", "com.example.orders:run" );
+                                       false ).getIds() ).containsExactly( "full", "read:full", "repo", "read:repo", "com.example.orders:run" );
     }
 
     @Test
@@ -249,12 +249,12 @@ class ScopeRegistryTest
     @Test
     void the_management_and_statistics_endpoints()
     {
-        final String[] management = {"admin", "read:admin", "repo", "read:repo", "com.example.orders:run"};
+        final String[] management = {"full", "read:full", "repo", "read:repo", "com.example.orders:run"};
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/" ) ).containsExactly( management );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/api" ) ).containsExactly( management );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot" ) ).as( "a mapping onto one API" )
-            .containsExactly( "admin", "read:admin", "repo", "read:repo" );
-        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "admin", "read:admin", "repo",
+            .containsExactly( "full", "read:full", "repo", "read:repo" );
+        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "full", "read:full", "repo",
                                                                                                                   "read:repo" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/com.example.orders:ops" ) ).containsExactly( "com.example.orders:run" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:other" ) ).isEmpty();

@@ -28,7 +28,7 @@ import com.enonic.xp.web.vhost.WellKnownPaths;
  * then answer 404. Default is enabled.
  * <p>
  * The resources know nothing of scopes, so of the access tokens only one for everything reaches them: a token
- * without XP's {@code admin} scope is answered 403 naming it (RFC 6750, section 3.1).
+ * without XP's {@code full} scope is answered 403 naming it (RFC 6750, section 3.1).
  * <p>
  * The filter runs after authentication. A request without credentials is therefore challenged the same on every
  * path, whether the resources are on or off, and the challenge is where a client learns where to get a token.
@@ -60,9 +60,9 @@ public final class ManagementRestFilter
             return;
         }
         final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
-        if ( accessToken != null && !accessToken.getScope().contains( XpScopes.ADMIN ) )
+        if ( accessToken != null && !accessToken.getScope().contains( XpScopes.FULL ) )
         {
-            res.setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"" + XpScopes.ADMIN + "\"" );
+            res.setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"" + XpScopes.FULL + "\"" );
             res.sendError( HttpServletResponse.SC_FORBIDDEN );
             return;
         }
