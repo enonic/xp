@@ -146,7 +146,7 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "admin" );
+        withToken( "full" );
 
         verify( chain ).doFilter( request, response );
     }
@@ -157,9 +157,9 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "read:admin", "repo" );
+        withToken( "read:full", "repo" );
 
-        verify( response ).setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"admin\"" );
+        verify( response ).setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"full\"" );
         verify( response ).sendError( HttpServletResponse.SC_FORBIDDEN );
         verify( chain, never() ).doFilter( any(), any() );
     }
@@ -193,7 +193,7 @@ class ManagementRestFilterTest
         vhost( Map.of( ManagementRestFilter.REST_ENABLED, "false" ) );
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "admin" );
+        withToken( "full" );
 
         verify( response ).sendError( HttpServletResponse.SC_NOT_FOUND );
     }

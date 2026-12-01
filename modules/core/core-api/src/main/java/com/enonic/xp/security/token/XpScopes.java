@@ -11,8 +11,8 @@ import com.enonic.xp.app.ApplicationKey;
 
 /**
  * The scopes XP defines for its own facilities. Each area has a scope for full access, named after
- * the area, and one for reading, {@code read:<area>}, which the former includes. {@link #READ_ADMIN}
- * includes reading every area, and {@link #ADMIN} everything.
+ * the area, and one for reading, {@code read:<area>}, which the former includes. {@link #READ_FULL}
+ * includes reading every area, and {@link #FULL} everything.
  * <p>
  * XP's management APIs accept them: reading an API takes the read scope of its area, anything else
  * the area's own. An application's API may accept them too.
@@ -50,14 +50,14 @@ public final class XpScopes
     public static final String SYSTEM = "system";
 
     /**
-     * Reading every area: everything {@link #ADMIN} gives access to, read-only.
+     * Reading every area: everything {@link #FULL} gives access to, read-only.
      */
-    public static final String READ_ADMIN = "read:admin";
+    public static final String READ_FULL = "read:full";
 
     /**
      * Everything.
      */
-    public static final String ADMIN = "admin";
+    public static final String FULL = "full";
 
     private static final List<String> AREAS = List.of( CONTENT, REPO, APP, IDPROVIDER, SYSTEM );
 
@@ -87,9 +87,9 @@ public final class XpScopes
     {
         final List<Scope> scopes = new ArrayList<>();
         final List<String> everything = new ArrayList<>( AREAS );
-        everything.add( READ_ADMIN );
-        scopes.add( scope( ADMIN, "Full access", "Do everything you can do", everything ) );
-        scopes.add( scope( READ_ADMIN, "Read-only access to everything",
+        everything.add( READ_FULL );
+        scopes.add( scope( FULL, "Full access", "Do everything you can do", everything ) );
+        scopes.add( scope( READ_FULL, "Read-only access to everything",
                            "Read everything you can read, including users, settings and all data",
                            AREAS.stream().map( XpScopes::read ).toList() ) );
         add( scopes, CONTENT, "content", "content and projects" );
