@@ -389,7 +389,7 @@ class IdentityHandlerTest
         when( rawRequest.getAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE ) ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         this.request.setMethod( HttpMethod.POST );
 
-        for ( String path : new String[]{"revoke-callback", "revoke/other", "revoke/", "revoked"} )
+        for ( String path : new String[]{"revoke-callback", "revoke/other", "revoke/", "revoked", "revoke\n", "revoke\u2028"} )
         {
             this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/" + path );
             this.handler.handle( this.request );
