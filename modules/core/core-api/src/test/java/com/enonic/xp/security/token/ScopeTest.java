@@ -5,6 +5,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.app.ApplicationKey;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -62,5 +64,21 @@ class ScopeTest
                                                                                "read:idprovider", "read:system" );
         assertThat( xp.expand( Set.of( "admin" ) ) ).containsExactlyInAnyOrder( xp.getIds().toArray( String[]::new ) );
         assertThat( xp.expand( Set.of( "read:repo" ) ) ).containsExactly( "read:repo" );
+    }
+
+    @Test
+    void xp_scopes_belong_to_the_system_application_which_words_them()
+    {
+        assertThat( XpScopes.all() ).allSatisfy( scope -> {
+            assertThat( scope.getId() ).as( "no application prefix" ).doesNotContain( "." );
+            assertThat( scope.getApplication() ).isEqualTo( ApplicationKey.SYSTEM );
+            assertThat( scope.getTitle() ).isNotEqualTo( scope.getId() );
+            assertThat( scope.getDescription() ).isNotBlank();
+        } );
+        final Scope readContent = XpScopes.all().get( "read:content" ).orElseThrow();
+        assertThat( readContent.getTitleI18nKey() ).isEqualTo( "system.scope.read.content.title" );
+        assertThat( readContent.getDescriptionI18nKey() ).isEqualTo( "system.scope.read.content.description" );
+        assertThat( XpScopes.all().get( "admin" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.admin.title" );
+        assertThat( XpScopes.all().get( "read" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.read.title" );
     }
 }

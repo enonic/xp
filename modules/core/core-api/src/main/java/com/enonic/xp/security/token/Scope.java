@@ -103,7 +103,9 @@ public final class Scope
     }
 
     /**
-     * The application that defines the scope, whose phrases the i18n keys name; null for a scope of XP's.
+     * The application that defines the scope, whose phrases the i18n keys name: the
+     * {@link ApplicationKey#SYSTEM system} application for a scope of XP's, whose id has no application prefix. Null
+     * when none is named.
      */
     public @Nullable ApplicationKey getApplication()
     {
