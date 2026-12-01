@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.token.GrantTypes;
 import com.enonic.xp.security.token.Scopes;
-import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
@@ -68,23 +67,15 @@ class OAuthMetadataTest
     }
 
     @Test
-    void revocation_is_named_over_http_only_where_xp_has_no_https_address()
+    void revocation_is_named_at_an_https_origin_only()
     {
-        for ( final String origin : List.of( "http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "http://LOCALHOST" ) )
+        for ( final String origin : List.of( "http://xp.example.com", "http://localhost:8080", "http://127.0.0.1:8080" ) )
         {
             assertThat( OAuthMetadata.authorizationServer( origin, mapping( "/", IDP ), IDP, Scopes.empty() ) ).as( origin )
-                .containsEntry( "revocation_endpoint", origin + "/_/idprovider/system/revoke" );
+                .containsEntry( "token_endpoint", origin + "/_/idprovider/system/token" )
+                .doesNotContainKey( "revocation_endpoint" )
+                .doesNotContainKey( "revocation_endpoint_auth_methods_supported" );
         }
-
-        final Map<String, Object> remote = OAuthMetadata.authorizationServer( "http://xp.example.com", mapping( "/", IDP ), IDP, Scopes.empty() );
-        assertThat( remote ).containsEntry( "token_endpoint", "http://xp.example.com/_/idprovider/system/token" )
-            .doesNotContainKey( "revocation_endpoint" )
-            .doesNotContainKey( "revocation_endpoint_auth_methods_supported" );
-
-        final VirtualHost management = mapping( "/", IDP );
-        when( management.getConnector() ).thenReturn( DispatchConstants.MANAGEMENT_CONNECTOR );
-        assertThat( OAuthMetadata.authorizationServer( "http://xp.example.com:4848", management, IDP, Scopes.empty() ) ).containsEntry(
-            "revocation_endpoint", "http://xp.example.com:4848/_/idprovider/system/revoke" );
     }
 
     @Test

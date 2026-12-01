@@ -123,7 +123,7 @@ public class OAuthHandler
 
     static final String AUTHORIZATION_CODE_GRANT = GrantTypes.AUTHORIZATION_CODE;
 
-    static final Set<String> LOOPBACK_HOSTS = Set.of( "127.0.0.1", "[::1]", "localhost" );
+    private static final Set<String> LOOPBACK_HOSTS = Set.of( "127.0.0.1", "[::1]", "localhost" );
 
     private static final Set<String> SERVED_CONNECTORS = Set.of( DispatchConstants.WEB_CONNECTOR, DispatchConstants.MANAGEMENT_CONNECTOR );
 
