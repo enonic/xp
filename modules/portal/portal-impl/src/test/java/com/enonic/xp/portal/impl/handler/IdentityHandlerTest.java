@@ -382,6 +382,22 @@ class IdentityHandlerTest
     }
 
     @Test
+    void testRevoke_onlyAsTheWholePath()
+        throws Exception
+    {
+        final HttpServletRequest rawRequest = this.request.getRawRequest();
+        when( rawRequest.getAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE ) ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+        this.request.setMethod( HttpMethod.POST );
+
+        for ( String path : new String[]{"revoke-callback", "revoke/other", "revoke/", "revoked"} )
+        {
+            this.request.setRawPath( "/site/project/branch/_/idprovider/myidprovider/" + path );
+            this.handler.handle( this.request );
+        }
+        Mockito.verifyNoInteractions( oauthHandler );
+    }
+
+    @Test
     void testDeviceEndpoints_gatedByFlows()
         throws Exception
     {
