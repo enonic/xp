@@ -1346,7 +1346,7 @@ class OAuthHandlerTest
         declared( XpScopes.all() );
         final MessageBundle bundle = mock( MessageBundle.class );
         when( bundle.localize( "system.scope.read.content.title" ) ).thenReturn( "Les innhold" );
-        when( localeService.getBundle( org.mockito.ArgumentMatchers.eq( ApplicationKey.SYSTEM ), any() ) ).thenReturn( bundle );
+        when( localeService.getBundle( eq( ApplicationKey.SYSTEM ), any() ) ).thenReturn( bundle );
 
         final JsonNode issued = body( handler.handle(
             request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "read:content" ) ), IDP, "device/code",
