@@ -22,7 +22,7 @@ import jakarta.ws.rs.sse.Sse;
 import jakarta.ws.rs.sse.SseBroadcaster;
 import jakarta.ws.rs.sse.SseEventSink;
 
-import com.enonic.xp.app.ApplicationForceRequiredException;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
 import com.enonic.xp.event.EventListener;
@@ -124,7 +124,7 @@ public class ApplicationResource
         {
             return ApplicationInstallResultJson.success( applicationResourceService.install( form ) );
         }
-        catch ( ApplicationForceRequiredException e )
+        catch ( ApplicationConflictException e )
         {
             return ApplicationInstallResultJson.forceRequired( e.getMessage() );
         }
@@ -145,7 +145,7 @@ public class ApplicationResource
         {
             return ApplicationInstallResultJson.success( applicationResourceService.installUrl( params ) );
         }
-        catch ( ApplicationForceRequiredException e )
+        catch ( ApplicationConflictException e )
         {
             return ApplicationInstallResultJson.forceRequired( e.getMessage() );
         }

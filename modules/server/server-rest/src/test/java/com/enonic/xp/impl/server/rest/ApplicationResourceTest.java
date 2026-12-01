@@ -18,8 +18,8 @@ import jakarta.ws.rs.sse.SseBroadcaster;
 import jakarta.ws.rs.sse.SseEventSink;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
-import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
 import com.enonic.xp.icon.Icon;
@@ -139,7 +139,7 @@ class ApplicationResourceTest
         throws Exception
     {
         when( this.applicationResourceService.installUrl( any() ) ).thenThrow(
-            new ApplicationForceRequiredException( ApplicationKey.from( "myapp" ), "needs force" ) );
+            new ApplicationConflictException( ApplicationKey.from( "myapp" ), "needs force" ) );
 
         final String jsonString = request().path( "app/installUrl" )
             .entity( "{\"URL\":\"https://enonic.net\"}", MediaType.APPLICATION_JSON_TYPE )

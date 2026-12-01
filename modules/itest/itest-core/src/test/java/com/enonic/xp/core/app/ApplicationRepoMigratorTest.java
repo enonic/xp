@@ -29,6 +29,7 @@ import org.osgi.framework.Constants;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.ApplicationRepoConstants;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
 import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextBuilder;
@@ -149,7 +150,7 @@ class ApplicationRepoMigratorTest
     @Test
     void migratedApplicationIsPersistedLikeAnInstalledOne()
     {
-        adminContext().runWith( () -> applicationService.installGlobalApplication( appSource( "installedapp", SCHEMA_RESOURCES ) ) );
+        adminContext().runWith( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( appSource( "installedapp", SCHEMA_RESOURCES ) ).build() ) );
         createLegacyNode( "legacyapp", appSource( "legacyapp", SCHEMA_RESOURCES ), true );
 
         migrator.migrate();

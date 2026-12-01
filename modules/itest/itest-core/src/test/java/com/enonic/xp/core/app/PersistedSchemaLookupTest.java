@@ -26,9 +26,10 @@ import org.osgi.framework.Constants;
 
 import com.google.common.io.ByteSource;
 
-import com.enonic.xp.app.ApplicationForceRequiredException;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
 import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
@@ -175,11 +176,11 @@ class PersistedSchemaLookupTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/content-types/mytype/mytype.yaml", CONTENT_TYPE, //
-                "cms/content-types/othertype/othertype.yml", CONTENT_TYPE ) ) );
+                "cms/content-types/othertype/othertype.yml", CONTENT_TYPE ) ) ).build() );
 
             final ContentTypes byApplication = contentTypeService.getByApplication( appKey );
 
@@ -198,11 +199,11 @@ class PersistedSchemaLookupTest
         final ContentTypeName typeName = ContentTypeName.from( "staticapp:withfragment" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) ).build() );
             final Instant installed = applicationService.getInstalledApplication( appKey ).getModifiedTime();
 
             final ContentType before = contentTypeService.getByName( GetContentTypeParams.from( typeName ) );
@@ -239,10 +240,10 @@ class PersistedSchemaLookupTest
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
                 "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) );
-            assertThatThrownBy( () -> applicationService.installGlobalApplication( newVersion ) )
-                .isInstanceOf( ApplicationForceRequiredException.class )
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class )
                 .hasMessageContaining( "its schema was modified after it was installed" );
-            applicationService.installGlobalApplication( newVersion, true );
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).force( true ).build() );
             assertEquals( 0, schemaRevision( "staticapp" ) );
             assertEquals( List.of( "street" ), inputNames( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) ) );
         } );
@@ -305,10 +306,10 @@ class PersistedSchemaLookupTest
         final ContentTypeName typeName = ContentTypeName.from( "staticapp:withfragment" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) ).build() );
 
             assertThatThrownBy( () -> contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) )
                 .isInstanceOf( IllegalArgumentException.class )
@@ -332,11 +333,11 @@ class PersistedSchemaLookupTest
         final ContentTypeName typeName = ContentTypeName.from( "staticapp:withfragment" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) ).build() );
 
             final ContentTypeService thisNode = contentTypeService();
             assertEquals( List.of( "street" ), inputNames( thisNode.getByName( GetContentTypeParams.from( typeName ) ) ) );
@@ -377,7 +378,7 @@ class PersistedSchemaLookupTest
                 "cms/content-types/mytype/mytype.yaml", CONTENT_TYPE, //
                 "cms/content-types/broken/broken.yaml", INVALID_CONTENT_TYPE ) );
 
-            assertThatThrownBy( () -> applicationService.installGlobalApplication( source ) )
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) )
                 .isInstanceOf( ApplicationBundleException.class )
                 .hasMessageContaining( "cms/content-types/broken.yaml: " )
                 .hasMessageContaining( "displayName" );

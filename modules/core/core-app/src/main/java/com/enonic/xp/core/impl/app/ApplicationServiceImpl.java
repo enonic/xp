@@ -20,11 +20,13 @@ import org.slf4j.LoggerFactory;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
-import com.enonic.xp.app.ApplicationForceRequiredException;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationNotFoundException;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
+import com.enonic.xp.app.UninstallApplicationParams;
 import com.enonic.xp.core.impl.app.event.ApplicationClusterEvents;
 import com.enonic.xp.core.impl.app.event.ApplicationEvents;
 import com.enonic.xp.event.Event;
@@ -162,13 +164,13 @@ public final class ApplicationServiceImpl
         }
         if ( isCodeless( applicationNode ) )
         {
-            throw new ApplicationForceRequiredException( key, String.format(
+            throw new ApplicationConflictException( key, String.format(
                 "Cannot install over codeless application %s without force: its descriptor and schema are replaced", key ) );
         }
         final Long schemaRevision = applicationNode.data().getLong( ApplicationPropertyNames.SCHEMA_REVISION );
         if ( ApplicationHelper.hasBundle( applicationNode ) && schemaRevision != null && schemaRevision > 0 )
         {
-            throw new ApplicationForceRequiredException( key, String.format(
+            throw new ApplicationConflictException( key, String.format(
                 "Cannot install over application %s without force: its schema was modified after it was installed, the modifications are lost",
                 key ) );
         }
@@ -238,14 +240,17 @@ public final class ApplicationServiceImpl
     }
 
     @Override
+    @Deprecated
     public Application installGlobalApplication( final ByteSource byteSource )
     {
-        return installGlobalApplication( byteSource, false );
+        return installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() );
     }
 
     @Override
-    public Application installGlobalApplication( final ByteSource byteSource, final boolean force )
+    public Application installGlobalApplication( final InstallGlobalApplicationParams params )
     {
+        final ByteSource byteSource = params.getByteSource();
+        final boolean force = params.isForce();
         return ApplicationHelper.callWithContext( () -> {
             final Application application = doInstallGlobalApplication( byteSource, force );
             applicationAuditLogSupport.installApplication( application.getKey() );
@@ -266,14 +271,17 @@ public final class ApplicationServiceImpl
     }
 
     @Override
+    @Deprecated
     public void uninstallApplication( final ApplicationKey key )
     {
-        uninstallApplication( key, false );
+        uninstallApplication( UninstallApplicationParams.create().key( key ).build() );
     }
 
     @Override
-    public void uninstallApplication( final ApplicationKey key, final boolean force )
+    public void uninstallApplication( final UninstallApplicationParams params )
     {
+        final ApplicationKey key = params.getKey();
+        final boolean force = params.isForce();
         if ( localApplicationSet.contains( key ) )
         {
             throw new ApplicationBundleException(
@@ -291,7 +299,7 @@ public final class ApplicationServiceImpl
             }
             if ( codeless && !force )
             {
-                throw new ApplicationForceRequiredException( key, String.format(
+                throw new ApplicationConflictException( key, String.format(
                     "Cannot uninstall codeless application %s without force: its descriptor and schema are removed along with it", key ) );
             }
 
