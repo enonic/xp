@@ -16,8 +16,8 @@ import com.google.common.net.HttpHeaders;
 import com.google.common.net.MediaType;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
-import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
 import com.enonic.xp.icon.Icon;
@@ -149,7 +149,7 @@ class ApplicationApiHandlerTest
     void handleInstallUrlForceRequired()
     {
         when( applicationResourceService.installUrl( any() ) ).thenThrow(
-            new ApplicationForceRequiredException( ApplicationKey.from( "testapplication" ), "needs force" ) );
+            new ApplicationConflictException( ApplicationKey.from( "testapplication" ), "needs force" ) );
 
         final WebRequest request = new WebRequest();
         request.setMethod( HttpMethod.POST );

@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.net.HttpHeaders;
 import com.google.common.net.MediaType;
 
-import com.enonic.xp.app.ApplicationForceRequiredException;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.internal.UuidHelper;
 import com.enonic.xp.event.Event;
@@ -275,7 +275,7 @@ public class ApplicationApiHandler
         {
             result = install.get();
         }
-        catch ( ApplicationForceRequiredException e )
+        catch ( ApplicationConflictException e )
         {
             return error( HttpStatus.CONFLICT, e.getMessage() );
         }

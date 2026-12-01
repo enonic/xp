@@ -26,12 +26,14 @@ import com.google.common.io.ByteSource;
 import com.google.common.io.ByteStreams;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationInvalidationLevel;
 import com.enonic.xp.app.ApplicationInvalidator;
-import com.enonic.xp.app.ApplicationForceRequiredException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationNotFoundException;
 import com.enonic.xp.app.Applications;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
+import com.enonic.xp.app.UninstallApplicationParams;
 import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.config.ConfigBuilder;
 import com.enonic.xp.config.Configuration;
@@ -262,7 +264,7 @@ class ApplicationServiceImplTest
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", persistedNodeData() ) );
 
-        this.service.uninstallApplication( applicationKey, true );
+        this.service.uninstallApplication( UninstallApplicationParams.create().key( applicationKey ).force( true ).build() );
 
         verify( this.repoService ).deleteApplicationNode( applicationKey );
         verify( this.eventPublisher, times( 1 ) ).publish(
@@ -281,10 +283,10 @@ class ApplicationServiceImplTest
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", persistedNodeData() ) );
 
-        assertThatThrownBy( () -> this.service.uninstallApplication( applicationKey ) )
-            .isInstanceOf( ApplicationForceRequiredException.class )
+        assertThatThrownBy( () -> this.service.uninstallApplication( UninstallApplicationParams.create().key( applicationKey ).build() ) )
+            .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot uninstall codeless application app1 without force: its descriptor and schema are removed along with it" )
-            .extracting( e -> ( (ApplicationForceRequiredException) e ).getKey() ).isEqualTo( applicationKey );
+            .extracting( e -> ( (ApplicationConflictException) e ).getKey() ).isEqualTo( applicationKey );
 
         verify( this.repoService, never() ).deleteApplicationNode( any() );
         verify( this.eventPublisher, never() ).publish( any() );
@@ -297,7 +299,7 @@ class ApplicationServiceImplTest
         applicationRegistry.registerApplication( deployAppBundle( "app1" ) );
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", bundleNodeData() ) );
 
-        this.service.uninstallApplication( applicationKey );
+        this.service.uninstallApplication( UninstallApplicationParams.create().key( applicationKey ).build() );
 
         assertNull( applicationRegistry.get( applicationKey ) );
         verify( this.repoService ).deleteApplicationNode( applicationKey );
@@ -310,15 +312,15 @@ class ApplicationServiceImplTest
         applicationRegistry.registerApplication( deployAppBundle( "app1" ) );
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", persistedNodeData() ) );
 
-        assertThatThrownBy( () -> this.service.uninstallApplication( applicationKey ) )
-            .isInstanceOf( ApplicationForceRequiredException.class )
+        assertThatThrownBy( () -> this.service.uninstallApplication( UninstallApplicationParams.create().key( applicationKey ).build() ) )
+            .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot uninstall codeless application app1 without force: its descriptor and schema are removed along with it" );
 
         assertNotNull( applicationRegistry.get( applicationKey ) );
         verify( this.repoService, never() ).deleteApplicationNode( any() );
         verify( this.eventPublisher, never() ).publish( any() );
 
-        this.service.uninstallApplication( applicationKey, true );
+        this.service.uninstallApplication( UninstallApplicationParams.create().key( applicationKey ).force( true ).build() );
 
         assertNull( applicationRegistry.get( applicationKey ) );
         verify( this.repoService ).deleteApplicationNode( applicationKey );
@@ -332,8 +334,8 @@ class ApplicationServiceImplTest
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( bundleName, persistedNodeData() ) );
 
         final ByteSource byteSource = createBundleSource( bundleName );
-        assertThatThrownBy( () -> this.service.installGlobalApplication( byteSource ) )
-            .isInstanceOf( ApplicationForceRequiredException.class )
+        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot install over codeless application my.bundle without force: its descriptor and schema are replaced" );
 
         // nothing is written, nobody is told
@@ -343,7 +345,7 @@ class ApplicationServiceImplTest
 
         // forced, the bundle replaces the codeless application
         mockRepoCreateNode( applicationNode( bundleName, bundleNodeData() ) );
-        final Application application = this.service.installGlobalApplication( byteSource, true );
+        final Application application = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).force( true ).build() );
 
         assertNotNull( application.getClassLoader() );
         assertNotNull( applicationRegistry.get( applicationKey ) );
@@ -362,13 +364,13 @@ class ApplicationServiceImplTest
         mockRepoCreateNode( node );
 
         final ByteSource byteSource = createBundleSource( bundleName );
-        assertThatThrownBy( () -> this.service.installGlobalApplication( byteSource ) )
-            .isInstanceOf( ApplicationForceRequiredException.class )
+        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot install over application my.bundle without force: its schema was modified after it was installed, " +
                              "the modifications are lost" );
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
 
-        assertNotNull( this.service.installGlobalApplication( byteSource, true ) );
+        assertNotNull( this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).force( true ).build() ) );
         assertNotNull( applicationRegistry.get( applicationKey ) );
     }
 
@@ -382,7 +384,7 @@ class ApplicationServiceImplTest
         mockRepoGetNode( node, bundleName );
         mockRepoCreateNode( node );
 
-        assertNotNull( this.service.installGlobalApplication( createBundleSource( bundleName ) ) );
+        assertNotNull( this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createBundleSource( bundleName ) ).build() ) );
         verify( this.repoService ).upsertApplicationNode( any(), any() );
     }
 
@@ -651,7 +653,7 @@ class ApplicationServiceImplTest
         final ApplicationKey applicationKey = ApplicationKey.from( "my.codeless" );
         mockRepoGetNodeAfterInstall( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
 
-        final Application application = this.service.installGlobalApplication( codelessJar( CODELESS_DESCRIPTOR, "1.2.3" ) );
+        final Application application = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( codelessJar( CODELESS_DESCRIPTOR, "1.2.3" ) ).build() );
 
         assertInstanceOf( PersistedApplication.class, application );
         assertEquals( applicationKey, application.getKey() );
@@ -682,7 +684,7 @@ class ApplicationServiceImplTest
         assertNotNull( applicationRegistry.get( applicationKey ) );
         mockRepoGetNodeAfterInstall( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
 
-        final Application application = this.service.installGlobalApplication( codelessJar( CODELESS_DESCRIPTOR, "1.2.3" ) );
+        final Application application = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( codelessJar( CODELESS_DESCRIPTOR, "1.2.3" ) ).build() );
 
         assertNull( application.getClassLoader() );
         assertNull( applicationRegistry.get( applicationKey ) );
@@ -711,7 +713,7 @@ class ApplicationServiceImplTest
     {
         final ByteSource source = codelessJar( "kind: \"Application\"\nname: \"my.codeless\"\nversion: \"1.2.3\"\nminSystemVersion: \"99.0.0\"\n", "1.2.3" );
 
-        assertThrows( ApplicationInvalidVersionException.class, () -> this.service.installGlobalApplication( source ) );
+        assertThrows( ApplicationInvalidVersionException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) );
 
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
         verify( this.repoService, never() ).persistApplicationSchema( any(), any() );
@@ -724,15 +726,15 @@ class ApplicationServiceImplTest
         mockRepoGetNode( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
 
         final ByteSource source = codelessJar( CODELESS_DESCRIPTOR, "1.2.3" );
-        assertThatThrownBy( () -> this.service.installGlobalApplication( source ) )
-            .isInstanceOf( ApplicationForceRequiredException.class )
+        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) )
+            .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot install over codeless application my.codeless without force: its descriptor and schema are replaced" );
 
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
         verify( this.repoService, never() ).persistApplicationSchema( any(), any() );
         verify( this.eventPublisher, never() ).publish( any() );
 
-        assertNull( this.service.installGlobalApplication( source, true ).getClassLoader() );
+        assertNull( this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).force( true ).build() ).getClassLoader() );
         verify( this.repoService ).persistApplicationSchema( eq( ApplicationKey.from( "my.codeless" ) ), any() );
     }
 
@@ -760,7 +762,7 @@ class ApplicationServiceImplTest
 
         final ByteSource byteSource = createBundleSource( bundleName );
 
-        final Application application = this.service.installGlobalApplication( byteSource );
+        final Application application = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() );
 
         assertNotNull( application );
         assertEquals( bundleName, application.getKey().getName() );
@@ -784,7 +786,7 @@ class ApplicationServiceImplTest
 
         final ByteSource byteSource = createSchemaBundleSource( bundleName );
 
-        final Application application = this.service.installGlobalApplication( byteSource );
+        final Application application = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() );
 
         assertNotNull( application );
         assertFalse( this.service.isLocalApplication( applicationKey ) );
@@ -815,14 +817,14 @@ class ApplicationServiceImplTest
         mockRepoCreateNode( node );
         mockRepoGetNode( node, bundleName );
 
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true )
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true )
                                                          .addResource( "cms/cms.yaml", stream( CMS_DESCRIPTOR ) )
                                                          .addResource( "cms/parts/mypart/mypart.js", stream( "controller" ) )
                                                          .addResource( "cms/pages/mypage/mypage.js", stream( "controller" ) )
                                                          .addResource( "cms/macros/mymacro/mymacro.js", stream( "controller" ) )
                                                          .addResource( "cms/macros/mymacro/mymacro.yaml", stream( MACRO ) )
                                                          .addResource( "cms/layouts/mylayout/mylayout.js", stream( "controller" ) )
-                                                         .build() ) );
+                                                         .build() ) ).build() );
 
         // a controller declares nothing: only the components with a descriptor are persisted
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat(
@@ -843,13 +845,13 @@ class ApplicationServiceImplTest
 
         // no cms/cms.yaml: the bundle does not own a schema, its descriptor and icon are persisted all the same (and whatever
         // an earlier version persisted is replaced by them) while anything below cms/ stays in the bundle
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true )
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true )
                                                          .addResource( "enonic.yaml", stream( "kind: \"Application\"\n" ) )
                                                          .addResource( "enonic.svg", stream( "<svg>app</svg>" ) )
                                                          .addResource( "cms/content-types/mytype/mytype.yaml", stream( CONTENT_TYPE ) )
                                                          .addResource( "lib/util.js", stream( "library" ) )
                                                          .addResource( "assets/app.js", stream( "asset" ) )
-                                                         .build() ) );
+                                                         .build() ) ).build() );
 
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat(
             resources -> resources.size() == 2 && APP_DESCRIPTOR_WITH_VERSION.equals( readResource( resources, "enonic.yaml" ) ) &&
@@ -867,10 +869,10 @@ class ApplicationServiceImplTest
         mockRepoGetNode( node, bundleName );
 
         // the descriptor declares neither a version nor a system version range: both are taken from the manifest
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true, "2.3.4" )
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true, "2.3.4" )
                                                          .setHeader( ApplicationManifestConstants.X_SYSTEM_VERSION, "[5.0,99)" )
                                                          .addResource( "enonic.yaml", stream( "kind: \"Application\"\ntitle: \"My app\"\n" ) )
-                                                         .build() ) );
+                                                         .build() ) ).build() );
 
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat( resources -> (
             "kind: \"Application\"\nname: \"my.bundle\"\nversion: \"2.3.4\"\nminSystemVersion: \"5.0.0\"\n" +
@@ -888,9 +890,9 @@ class ApplicationServiceImplTest
         mockRepoGetNode( node, bundleName );
 
         // the maximum of the manifest is inclusive, the one of the descriptor is not: the descriptor declares the minimum alone
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true, "2.3.4" )
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true, "2.3.4" )
                                                          .setHeader( ApplicationManifestConstants.X_SYSTEM_VERSION, "[5.0,8.1]" )
-                                                         .build() ) );
+                                                         .build() ) ).build() );
 
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat(
             resources -> "kind: \"Application\"\nname: \"my.bundle\"\nversion: \"2.3.4\"\nminSystemVersion: \"5.0.0\"\n".equals(
@@ -908,7 +910,7 @@ class ApplicationServiceImplTest
         mockRepoGetNode( node, bundleName );
 
         // the qualifier of the bundle version is the pre-release of the semantic version
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true, "2.3.4.SNAPSHOT" ).build() ) );
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true, "2.3.4.SNAPSHOT" ).build() ) ).build() );
 
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat(
             resources -> "kind: \"Application\"\nname: \"my.bundle\"\nversion: \"2.3.4-SNAPSHOT\"\n".equals(
@@ -926,8 +928,7 @@ class ApplicationServiceImplTest
         mockRepoGetNode( node, bundleName );
 
         final String descriptor = "kind: \"Application\"\nname: \"my.bundle\"\nversion: \"2.3.4-SNAPSHOT\"\n";
-        this.service.installGlobalApplication(
-            wrap( newBundle( bundleName, true, "2.3.4.SNAPSHOT" ).addResource( "enonic.yaml", stream( descriptor ) ).build() ) );
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true, "2.3.4.SNAPSHOT" ).addResource( "enonic.yaml", stream( descriptor ) ).build() ) ).build() );
 
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat(
             resources -> descriptor.equals( readResource( resources, "enonic.yaml" ) ) ) );
@@ -945,10 +946,10 @@ class ApplicationServiceImplTest
 
         // the same version as the manifest, and a range of its own declared by one end: nothing to complete
         final String descriptor = "kind: \"Application\"\nname: \"my.bundle\"\nversion: \"2.3.4\"\nminSystemVersion: \"5.0.0\"\n";
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true, "2.3.4" )
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true, "2.3.4" )
                                                          .setHeader( ApplicationManifestConstants.X_SYSTEM_VERSION, "[5.0,99)" )
                                                          .addResource( "enonic.yaml", stream( descriptor ) )
-                                                         .build() ) );
+                                                         .build() ) ).build() );
 
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat(
             resources -> descriptor.equals( readResource( resources, "enonic.yaml" ) ) ) );
@@ -968,7 +969,7 @@ class ApplicationServiceImplTest
                                                 .build() );
 
             final ApplicationBundleException e =
-                assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( source ) );
+                assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) );
             assertTrue( e.getMessage().startsWith( "Application [my.bundle] declares " ), e.getMessage() );
             assertTrue( e.getMessage().contains( "in its manifest" ), e.getMessage() );
         }
@@ -987,7 +988,7 @@ class ApplicationServiceImplTest
         mockRepoCreateNode( node );
         mockRepoGetNode( node, bundleName );
 
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true ).addResource( "lib/util.js", stream( "library" ) ).build() ) );
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true ).addResource( "lib/util.js", stream( "library" ) ).build() ) ).build() );
 
         // nothing but the descriptor declaring the version of the manifest: the repo service removes what an earlier version persisted
         verify( this.repoService ).persistApplicationSchema( eq( ApplicationKey.from( bundleName ) ), argThat(
@@ -1041,11 +1042,11 @@ class ApplicationServiceImplTest
         mockRepoGetNode( node, bundleName );
 
         // no application descriptor at all, cms/cms.yml variant: still owns the schema
-        this.service.installGlobalApplication( wrap( newBundle( bundleName, true )
+        this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( wrap( newBundle( bundleName, true )
                                                          .addResource( "cms/cms.yml", stream( CMS_DESCRIPTOR ) )
                                                          .addResource( "cms/parts/mypart/mypart.yaml", stream( PART ) )
                                                          .addResource( "cms/parts/mypart/mypart.js", stream( "controller" ) )
-                                                         .build() ) );
+                                                         .build() ) ).build() );
 
         verify( this.repoService ).persistApplicationSchema( eq( applicationKey ), argThat(
             resources -> resources.size() == 3 && APP_DESCRIPTOR_WITH_VERSION.equals( readResource( resources, "enonic.yaml" ) ) &&
@@ -1063,7 +1064,7 @@ class ApplicationServiceImplTest
                                                 .addResource( "cms/parts/mypart.yaml", stream( PART ) )
                                                 .build() );
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( byteSource ) ).isInstanceOf( ApplicationBundleException.class )
+        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) ).isInstanceOf( ApplicationBundleException.class )
             .hasMessageContaining( "cms/style/style.yaml: invalid kind \"CMS\", expected \"Style\"" )
             .hasMessageContaining( "cms/content-types/mytype.yaml: invalid kind \"Part\", expected \"ContentType\"" )
             .hasMessageNotContaining( "cms/parts/mypart.yaml" );
@@ -1081,7 +1082,7 @@ class ApplicationServiceImplTest
         final ByteSource byteSource = wrap( newBundle( "my.bundle", true ).addResource( "cms/cms.yaml", stream( "title: \"no kind\"" ) )
                                                 .build() );
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( byteSource ) ).isInstanceOf( ApplicationBundleException.class )
+        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) ).isInstanceOf( ApplicationBundleException.class )
             .hasMessageContaining( "cms/cms.yaml: missing kind" );
 
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
@@ -1113,7 +1114,7 @@ class ApplicationServiceImplTest
             }
         };
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( failingSource ) ).isInstanceOf( ApplicationBundleException.class );
+        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( failingSource ).build() ) ).isInstanceOf( ApplicationBundleException.class );
 
         // schema extraction fails before anything is changed: no node writes, no events, no bundle
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
@@ -1148,7 +1149,7 @@ class ApplicationServiceImplTest
 
         final ByteSource byteSource = createBundleSource( bundleName, false );
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( byteSource ) );
+        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
     }
 
     @Test
@@ -1159,7 +1160,7 @@ class ApplicationServiceImplTest
                                                 .addResource( "enonic.yaml", stream( "kind: \"Application\"\nname: \"other.bundle\"\n" ) )
                                                 .build() );
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( byteSource ) ).isInstanceOf( ApplicationBundleException.class );
+        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) ).isInstanceOf( ApplicationBundleException.class );
 
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
         assertNull( this.service.getInstalledApplication( ApplicationKey.from( "my.bundle" ) ) );
@@ -1179,7 +1180,7 @@ class ApplicationServiceImplTest
 
         final ByteSource byteSource = createBundleSource( bundleName );
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( byteSource ) );
+        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
     }
 
     @Test
@@ -1233,13 +1234,11 @@ class ApplicationServiceImplTest
 
         mockRepoGetNode( node, bundleName );
 
-        final Application originalApplication = this.service.installGlobalApplication(
-            ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.0" ).build() ) ) );
+        final Application originalApplication = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.0" ).build() ) ) ).build() );
 
         mockRepoGetNode( node, bundleName );
 
-        final Application updatedApplication = this.service.installGlobalApplication(
-            ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.1" ).build() ) ) );
+        final Application updatedApplication = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.1" ).build() ) ) ).build() );
 
         assertEquals( "1.0.0", bundleVersion( originalApplication ) );
         assertEquals( "1.0.1", bundleVersion( updatedApplication ) );
@@ -1326,7 +1325,7 @@ class ApplicationServiceImplTest
 
         final ApplicationKey application = ApplicationKey.from( "myBundle" );
 
-        this.service.uninstallApplication( application );
+        this.service.uninstallApplication( UninstallApplicationParams.create().key( application ).build() );
 
         assertNull( this.service.getInstalledApplication( application ) );
 
@@ -1343,7 +1342,7 @@ class ApplicationServiceImplTest
     {
         final ApplicationKey application = ApplicationKey.from( "myBundle" );
 
-        assertThrows( ApplicationNotFoundException.class, () -> this.service.uninstallApplication( application ) );
+        assertThrows( ApplicationNotFoundException.class, () -> this.service.uninstallApplication( UninstallApplicationParams.create().key( application ).build() ) );
     }
 
     @Test
@@ -1360,8 +1359,7 @@ class ApplicationServiceImplTest
 
         mockRepoGetNode( node, bundleName );
 
-        final Application originalApplication = this.service.installGlobalApplication(
-            ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.0" ).build() ) ) );
+        final Application originalApplication = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.0" ).build() ) ) ).build() );
 
         assertFalse( this.service.isLocalApplication( originalApplication.getKey() ) );
 
@@ -1391,7 +1389,7 @@ class ApplicationServiceImplTest
             throw new UncheckedIOException( e );
         }
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( byteSource ) );
+        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
     }
 
     @Test
@@ -1433,8 +1431,7 @@ class ApplicationServiceImplTest
 
         mockRepoGetNode( node, bundleName );
 
-        final Application originalApplication = this.service.installGlobalApplication(
-            ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.0" ).build() ) ) );
+        final Application originalApplication = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( ByteSource.wrap( ByteStreams.toByteArray( newBundle( bundleName, true, "1.0.0" ).build() ) ) ).build() );
 
         final ApplicationKey applicationKey = originalApplication.getKey();
 
@@ -1450,7 +1447,7 @@ class ApplicationServiceImplTest
         assertEquals( updatedApplication, this.service.getInstalledApplication( applicationKey ) );
         assertTrue( this.service.isLocalApplication( applicationKey ) );
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.uninstallApplication( updatedApplication.getKey() ) );
+        assertThrows( ApplicationBundleException.class, () -> this.service.uninstallApplication( UninstallApplicationParams.create().key( updatedApplication.getKey() ).build() ) );
         assertTrue( this.service.isLocalApplication( applicationKey ) );
     }
 
@@ -1470,7 +1467,7 @@ class ApplicationServiceImplTest
 
         when( this.repoService.getApplicationNode( application.getKey() ) ).thenReturn( node );
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( byteSource ) );
+        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
 
         assertTrue( this.service.isLocalApplication( application.getKey() ) );
 
