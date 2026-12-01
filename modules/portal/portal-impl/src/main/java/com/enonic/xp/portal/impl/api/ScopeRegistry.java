@@ -35,9 +35,10 @@ import com.enonic.xp.webapp.WebappService;
 /**
  * The scopes defined here, XP's own and those the installed applications define in their
  * application descriptors, as a whole or for what a vhost mapping serves: the scopes that let a
- * token into an API the mapping serves, which are those the API accepts and those that include them.
+ * token into an API the mapping serves, which are those the API accepts, or its operations take, and
+ * those that include them.
  * <p>
- * A mapping serves the APIs its target reaches. On the management endpoint those are the APIs
+ * A mapping serves the APIs its target reaches, less those its API filter rejects. On the management endpoint those are the APIs
  * mounted on {@code management}, or the one the target names, {@code /<application>:<api>}. On the web endpoint: under {@code /api}, the APIs mounted on
  * {@code web}, or the one the target names; under {@code /webapp/<app>}, the APIs that web
  * application mounts; under {@code /site}, the APIs any installed application mounts on sites, as
@@ -108,20 +109,25 @@ public class ScopeRegistry
         Predicate<ApiDescriptor> served = managementByDefault ? api -> api.getMount().contains( "management" ) : api -> false;
         for ( final VirtualHost mapping : mappings )
         {
-            served = served.or( servedBy( mapping ) );
+            final Predicate<ApiDescriptor> exposed =
+                mapping.getApiFilter().<Predicate<ApiDescriptor>>map( filter -> api -> filter.accept( api.getKey() ) ).orElse( api -> true );
+            served = served.or( servedBy( mapping ).and( exposed ) );
         }
-        final Set<String> accepted =
-            descriptors().filter( served ).map( ApiDescriptor::getScopes ).flatMap( Set::stream ).collect( Collectors.toSet() );
+        final Predicate<ApiDescriptor> anyServed = served;
+        final Set<String> accepted = Stream.concat( universalApiHandlerRegistry.getAllApiHandlers()
+                                                        .stream()
+                                                        .filter( handler -> anyServed.test( handler.getApiDescriptor() ) )
+                                                        .map( DynamicUniversalApiHandler::getAcceptedScopes ),
+                                                    applications().flatMap(
+                                                            application -> apiDescriptorService.getByApplication( application ).stream() )
+                                                        .filter( anyServed )
+                                                        .map( ApiDescriptor::getScopes ) )
+            .flatMap( Set::stream )
+            .collect( Collectors.toSet() );
         final Scopes defined = getScopes();
         return defined.stream()
             .filter( scope -> defined.expand( Set.of( scope.getId() ) ).stream().anyMatch( accepted::contains ) )
             .collect( Scopes.collector() );
-    }
-
-    private Stream<ApiDescriptor> descriptors()
-    {
-        return Stream.concat( universalApiHandlerRegistry.getAllApiDescriptors().stream(), applications().flatMap(
-            application -> apiDescriptorService.getByApplication( application ).stream() ) );
     }
 
     private Stream<ApplicationKey> applications()

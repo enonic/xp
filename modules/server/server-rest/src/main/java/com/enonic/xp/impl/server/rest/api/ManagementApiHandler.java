@@ -4,19 +4,21 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.net.MediaType;
 
-import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.internal.json.ObjectMapperHelper;
 import com.enonic.xp.impl.server.rest.model.TaskResultJson;
 import com.enonic.xp.portal.handler.WebHandlerHelper;
+import com.enonic.xp.portal.universalapi.OperationScoped;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
-import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.web.HttpMethod;
@@ -31,7 +33,7 @@ import com.enonic.xp.web.WebResponse;
  * verb before the {@link ManagementApiPolicy} check, so an alias can never reach an operation its verb would not.
  */
 public abstract class ManagementApiHandler
-    implements UniversalApiHandler
+    implements UniversalApiHandler, OperationScoped
 {
     protected static final ObjectMapper MAPPER = ObjectMapperHelper.create();
 
@@ -39,7 +41,8 @@ public abstract class ManagementApiHandler
 
     /**
      * The area of XP each management API belongs to, which names the scopes it accepts: {@code read:<area>} for
-     * reading, {@code <area>} for anything else.
+     * reading, {@code <area>} for anything else. As the scope depends on the request, the APIs are registered without
+     * scopes and say which one a request takes; XP checks it before calling them. An API in no area takes no scope.
      */
     private static final Map<String, String> AREAS =
         Map.ofEntries( Map.entry( "server:content", XpScopes.CONTENT ), Map.entry( "server:project", XpScopes.CONTENT ),
@@ -85,6 +88,37 @@ public abstract class ManagementApiHandler
     @Override
     public WebResponse handle( final WebRequest request )
     {
+        final Match match = match( request );
+        if ( match.route.isEmpty() )
+        {
+            return match.pathMatched
+                ? error( HttpStatus.METHOD_NOT_ALLOWED, String.format( "Method %s not allowed", request.getMethod() ) )
+                : error( HttpStatus.NOT_FOUND, String.format( "Path [%s] not found in API [%s]", match.apiPath, descriptorKey ) );
+        }
+        final Route route = match.route.get();
+
+        if ( route.verb != null && !ManagementApiPolicy.of( descriptorKey ).allows( route.verb ) )
+        {
+            return error( HttpStatus.FORBIDDEN,
+                          String.format( "Verb [%s] of API [%s] is not exposed on this virtual host", route.verb, descriptorKey ) );
+        }
+
+        try
+        {
+            return route.handler.handle( request, match.pathParams );
+        }
+        catch ( JsonProcessingException | IllegalArgumentException e )
+        {
+            return error( HttpStatus.BAD_REQUEST, e.getMessage() );
+        }
+    }
+
+    /**
+     * The route a request is for: the first whose path and method fit. Without one, whether a path fitted says if the
+     * method or the path is what the API does not have.
+     */
+    private Match match( final WebRequest request )
+    {
         final String apiPath = normalize( WebHandlerHelper.findApiPath( request, descriptorKey ) );
 
         boolean pathMatched = false;
@@ -96,60 +130,50 @@ public abstract class ManagementApiHandler
                 continue;
             }
             pathMatched = true;
-            if ( route.method != request.getMethod() )
+            if ( route.method == request.getMethod() )
             {
-                continue;
-            }
-
-            final WebResponse insufficientScope = insufficientScope( route.method );
-            if ( insufficientScope != null )
-            {
-                return insufficientScope;
-            }
-
-            if ( route.verb != null && !ManagementApiPolicy.of( descriptorKey ).allows( route.verb ) )
-            {
-                return error( HttpStatus.FORBIDDEN,
-                              String.format( "Verb [%s] of API [%s] is not exposed on this virtual host", route.verb, descriptorKey ) );
-            }
-
-            try
-            {
-                return route.handler.handle( request, pathParams );
-            }
-            catch ( JsonProcessingException | IllegalArgumentException e )
-            {
-                return error( HttpStatus.BAD_REQUEST, e.getMessage() );
+                return new Match( apiPath, Optional.of( route ), pathParams, true );
             }
         }
+        return new Match( apiPath, Optional.empty(), Map.of(), pathMatched );
+    }
 
-        return pathMatched
-            ? error( HttpStatus.METHOD_NOT_ALLOWED, String.format( "Method %s not allowed", request.getMethod() ) )
-            : error( HttpStatus.NOT_FOUND, String.format( "Path [%s] not found in API [%s]", apiPath, descriptorKey ) );
+    private record Match(String apiPath, Optional<Route> route, Map<String, String> pathParams, boolean pathMatched)
+    {
     }
 
     /**
-     * The answer to a token that lacks the scope the route takes: 403 naming that scope (RFC 6750, section 3.1). Reading
-     * takes the read scope of the API's area, anything else the area's own, and a wider scope of XP's includes them. Null
-     * when the request carries no token, or its token has the scope.
+     * The scopes of the routes the API has, so an API that only reads takes no scope for changing, and one that only
+     * changes none for reading.
      */
-    private WebResponse insufficientScope( final HttpMethod method )
+    @Override
+    public final Set<String> getOperationScopes()
     {
-        final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
+        return routes.stream().map( this::scopeOf ).flatMap( Set::stream ).collect( Collectors.toUnmodifiableSet() );
+    }
+
+    /**
+     * The scope of the route the request is for. A request no route is for takes none: it is answered as not found or
+     * not allowed whatever the token.
+     */
+    @Override
+    public final Set<String> getRequiredScopes( final WebRequest request )
+    {
+        return match( request ).route.map( this::scopeOf ).orElse( Set.of() );
+    }
+
+    /**
+     * A route that reads takes the read scope of the API's area, any other the area's own; a wider scope of XP's
+     * includes them. A route of an API in no area takes none.
+     */
+    private Set<String> scopeOf( final Route route )
+    {
         final String area = AREAS.get( descriptorKey );
-        if ( accessToken == null || area == null )
+        if ( area == null )
         {
-            return null;
+            return Set.of();
         }
-        final String required = method == HttpMethod.GET || method == HttpMethod.HEAD ? XpScopes.read( area ) : area;
-        if ( XpScopes.all().expand( accessToken.getScope() ).contains( required ) )
-        {
-            return null;
-        }
-        return WebResponse.create()
-            .status( HttpStatus.FORBIDDEN )
-            .header( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"" + required + "\"" )
-            .build();
+        return Set.of( route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? XpScopes.read( area ) : area );
     }
 
     protected final WebResponse json( final Object body )

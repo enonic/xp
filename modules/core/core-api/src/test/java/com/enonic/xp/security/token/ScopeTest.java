@@ -2,10 +2,17 @@ package com.enonic.xp.security.token;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
 import com.enonic.xp.app.ApplicationKey;
+import com.enonic.xp.context.ContextAccessor;
+import com.enonic.xp.context.ContextBuilder;
+import com.enonic.xp.security.PrincipalKey;
+import com.enonic.xp.security.User;
+import com.enonic.xp.security.auth.AccessTokenInfo;
+import com.enonic.xp.security.auth.AuthenticationInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -80,5 +87,71 @@ class ScopeTest
         assertThat( readContent.getDescriptionI18nKey() ).isEqualTo( "system.scope.read.content.description" );
         assertThat( XpScopes.all().get( "admin" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.admin.title" );
         assertThat( XpScopes.all().get( "read" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.read.title" );
+    }
+
+    private static boolean hasScope( final AccessTokenInfo accessToken, final String scope )
+    {
+        final ScopeService service = () -> SCOPES;
+        final AuthenticationInfo authInfo = AuthenticationInfo.create()
+            .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
+            .accessToken( accessToken )
+            .build();
+        return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( () -> service.hasScope( scope ) );
+    }
+
+    @Test
+    void a_request_may_use_the_scopes_its_token_carries_and_those_they_include()
+    {
+        final AccessTokenInfo write = AccessTokenInfo.create().issuer( "xp" ).scope( List.of( "app:write" ) ).build();
+        assertThat( hasScope( write, "app:write" ) ).isTrue();
+        assertThat( hasScope( write, "app:read" ) ).isTrue();
+        assertThat( hasScope( write, "app:all" ) ).isFalse();
+        assertThat( hasScope( AccessTokenInfo.create().issuer( "xp" ).build(), "app:read" ) ).as( "a token without scopes" ).isFalse();
+    }
+
+    @Test
+    void a_request_without_a_token_is_not_limited_by_scopes()
+    {
+        assertThat( hasScope( null, "app:all" ) ).isTrue();
+    }
+
+    private static boolean hasAnyScope( final AccessTokenInfo accessToken, final AtomicInteger lookups, final String... scopes )
+    {
+        final ScopeService service = () -> {
+            lookups.incrementAndGet();
+            return SCOPES;
+        };
+        final AuthenticationInfo authInfo = AuthenticationInfo.create()
+            .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
+            .accessToken( accessToken )
+            .build();
+        return ContextBuilder.copyOf( ContextAccessor.current() )
+            .authInfo( authInfo )
+            .build()
+            .callWith( () -> service.hasAnyScope( List.of( scopes ) ) );
+    }
+
+    @Test
+    void a_request_may_use_any_of_several_scopes_when_its_token_carries_one()
+    {
+        final AccessTokenInfo write = AccessTokenInfo.create().issuer( "xp" ).scope( List.of( "app:write" ) ).build();
+        final AtomicInteger lookups = new AtomicInteger();
+
+        assertThat( hasAnyScope( write, lookups, "other:x", "other:y", "app:read" ) ).isTrue();
+        assertThat( lookups ).as( "the defined scopes are looked up once for the whole check" ).hasValue( 1 );
+
+        assertThat( hasAnyScope( write, lookups, "other:x", "other:y", "app:all" ) ).isFalse();
+        assertThat( lookups ).hasValue( 2 );
+
+        assertThat( hasAnyScope( write, lookups ) ).as( "none of no scopes" ).isFalse();
+    }
+
+    @Test
+    void a_request_without_a_token_may_use_any_of_several_scopes_without_a_lookup()
+    {
+        final AtomicInteger lookups = new AtomicInteger();
+
+        assertThat( hasAnyScope( null, lookups, "app:all", "other:x" ) ).isTrue();
+        assertThat( lookups ).hasValue( 0 );
     }
 }

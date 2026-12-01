@@ -2,6 +2,8 @@ package com.enonic.xp.portal.impl.api;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,19 +24,24 @@ import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.descriptor.DescriptorKeys;
+import com.enonic.xp.portal.universalapi.OperationScoped;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.site.SiteDescriptor;
 import com.enonic.xp.site.SiteService;
 import com.enonic.xp.web.dispatch.DispatchConstants;
+import com.enonic.xp.web.WebRequest;
+import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.vhost.VirtualHost;
+import com.enonic.xp.web.vhost.VirtualHostApiFilter;
 import com.enonic.xp.webapp.WebappDescriptor;
 import com.enonic.xp.webapp.WebappService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class ScopeRegistryTest
 {
@@ -133,8 +140,83 @@ class ScopeRegistryTest
         when( tool.getApiMounts() ).thenReturn( DescriptorKeys.from( DescriptorKey.from( SHOP, "tool" ) ) );
         when( adminToolDescriptorService.getAll() ).thenReturn( AdminToolDescriptors.from( List.of( tool ) ) );
 
-        registry.addApiHandler( mock( UniversalApiHandler.class ), Map.of( "key", "server:snapshot", "allowedPrincipals", "role:system.admin", "mount", "management", "scopes",
-                                        new String[]{"read:repo", "repo"} ) );
+        registry.addApiHandler( new SnapshotLikeHandler(),
+                                Map.of( "key", "server:snapshot", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
+    }
+
+    /**
+     * A handler as the management APIs are: registered without scopes, its operations taking the repository scopes.
+     */
+    private static final class SnapshotLikeHandler
+        implements UniversalApiHandler, OperationScoped
+    {
+        @Override
+        public Set<String> getOperationScopes()
+        {
+            return Set.of( "read:repo", "repo" );
+        }
+
+        @Override
+        public Set<String> getRequiredScopes( final WebRequest request )
+        {
+            return Set.of( "repo" );
+        }
+
+        @Override
+        public WebResponse handle( final WebRequest request )
+        {
+            return WebResponse.create().build();
+        }
+    }
+
+    @Test
+    void a_handler_no_mapping_serves_is_not_asked_for_its_scopes()
+    {
+        final UniversalApiHandler other = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
+        when( ( (OperationScoped) other ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        registry.addApiHandler( other, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
+
+        assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read",
+                                                                                         "com.example.orders:write" );
+    }
+
+    private static VirtualHost mapping( final String connector, final String target, final String apiFilter )
+    {
+        final VirtualHost mapping = mapping( connector, target );
+        when( mapping.getApiFilter() ).thenReturn( Optional.of( VirtualHostApiFilter.parse( apiFilter ) ) );
+        return mapping;
+    }
+
+    @Test
+    void a_mapping_offers_no_scopes_of_an_api_its_filter_rejects()
+    {
+        final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
+        assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ) ), false ).getIds() ).containsExactly(
+            "com.example.orders:run" );
+        assertThat( service.getScopes( List.of( mapping( management, "/", "!server:snapshot, *" ) ), false ).getIds() ).containsExactly(
+            "com.example.orders:run" );
+        assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "admin", "read",
+                                                                                                                             "repo",
+                                                                                                                             "read:repo" );
+    }
+
+    @Test
+    void a_handler_a_mappings_filter_rejects_is_not_asked_for_its_scopes()
+    {
+        final UniversalApiHandler rejected = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
+        when( ( (OperationScoped) rejected ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
+
+        assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
+                                       false ).getIds() ).containsExactly( "admin", "read", "repo", "read:repo", "com.example.orders:run" );
+    }
+
+    @Test
+    void an_api_one_mapping_rejects_still_counts_where_another_serves_it()
+    {
+        final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
+        assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ), mapping( management, "/server:snapshot" ) ),
+                                       false ).getIds() ).containsExactly( "admin", "read", "repo", "read:repo", "com.example.orders:run" );
     }
 
     @Test
