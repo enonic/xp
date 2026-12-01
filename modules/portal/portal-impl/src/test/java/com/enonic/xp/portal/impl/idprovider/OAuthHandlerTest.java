@@ -64,6 +64,7 @@ import com.enonic.xp.i18n.LocaleService;
 import com.enonic.xp.i18n.MessageBundle;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.session.SessionMock;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
@@ -1336,6 +1337,27 @@ class OAuthHandlerTest
         assertThat( shown.getFirst() ).containsEntry( "title", "Les ordrer" )
             .as( "a phrase the application lacks leaves the descriptor's text" )
             .containsEntry( "description", "See orders" );
+    }
+
+    @Test
+    void a_scope_of_xp_is_worded_by_the_system_application()
+        throws Exception
+    {
+        declared( XpScopes.all() );
+        final MessageBundle bundle = mock( MessageBundle.class );
+        when( bundle.localize( "system.scope.read.content.title" ) ).thenReturn( "Les innhold" );
+        when( localeService.getBundle( org.mockito.ArgumentMatchers.eq( ApplicationKey.SYSTEM ), any() ) ).thenReturn( bundle );
+
+        final JsonNode issued = body( handler.handle(
+            request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "read:content" ) ), IDP, "device/code",
+            UNRESTRICTED ) );
+        approve( UNRESTRICTED, issued.get( "user_code" ).asText(), "read:content" );
+
+        @SuppressWarnings("unchecked") final List<Map<String, Object>> shown = (List<Map<String, Object>>) lastContextOfConfirm.get( "scope" );
+        assertThat( shown.getFirst() ).containsEntry( "id", "read:content" )
+            .containsEntry( "title", "Les innhold" )
+            .as( "a phrase the language lacks leaves the English text" )
+            .containsEntry( "description", "Read content and projects" );
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.Set;
 import org.jspecify.annotations.NullMarked;
 
 import com.enonic.xp.annotation.PublicApi;
+import com.enonic.xp.app.ApplicationKey;
 
 /**
  * The scopes XP defines for its own facilities. Each area has a scope for full access, named after
@@ -15,6 +16,9 @@ import com.enonic.xp.annotation.PublicApi;
  * <p>
  * XP's management APIs accept them: reading an API takes the read scope of its area, anything else
  * the area's own. An application's API may accept them too.
+ * <p>
+ * Their ids have no application prefix, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
+ * phrases word them, and the titles and descriptions here are what is shown in a language it has no phrase for.
  */
 @PublicApi
 @NullMarked
@@ -102,6 +106,23 @@ public final class XpScopes
 
     private static Scope scope( final String id, final String title, final String description, final List<String> includes )
     {
-        return Scope.create().id( id ).title( title ).description( description ).includes( Set.copyOf( includes ) ).build();
+        return Scope.create()
+            .id( id )
+            .application( ApplicationKey.SYSTEM )
+            .title( title )
+            .titleI18nKey( i18nKey( id, "title" ) )
+            .description( description )
+            .descriptionI18nKey( i18nKey( id, "description" ) )
+            .includes( Set.copyOf( includes ) )
+            .build();
+    }
+
+    /**
+     * The key of a scope's phrase among the system application's: {@code system.scope.<id>.<what>}, with the colon of
+     * a read scope's id as a dot, so {@code system.scope.read.content.title} for {@code read:content}.
+     */
+    private static String i18nKey( final String id, final String what )
+    {
+        return "system.scope." + id.replace( ':', '.' ) + "." + what;
     }
 }
