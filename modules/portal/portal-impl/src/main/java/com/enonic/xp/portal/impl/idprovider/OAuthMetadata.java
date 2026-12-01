@@ -125,6 +125,8 @@ final class OAuthMetadata
         if ( code || device )
         {
             document.put( "token_endpoint", base + "/" + OAuthEndpoints.TOKEN );
+            document.put( "revocation_endpoint", base + "/" + OAuthEndpoints.REVOKE );
+            document.put( "revocation_endpoint_auth_methods_supported", List.of( "none" ) );
             grantTypes.add( GrantTypes.REFRESH_TOKEN );
         }
         if ( register )
