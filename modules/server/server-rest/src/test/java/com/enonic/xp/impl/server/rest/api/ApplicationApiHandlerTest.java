@@ -23,6 +23,7 @@ import com.enonic.xp.event.Event;
 import com.enonic.xp.icon.Icon;
 import com.enonic.xp.impl.server.rest.ApplicationResourceService;
 import com.enonic.xp.impl.server.rest.IconHash;
+import com.enonic.xp.impl.server.rest.model.ApplicationActionResultJson;
 import com.enonic.xp.impl.server.rest.model.ApplicationInfoJson;
 import com.enonic.xp.impl.server.rest.model.ApplicationParams;
 import com.enonic.xp.portal.sse.SseManager;
@@ -217,6 +218,26 @@ class ApplicationApiHandlerTest
         final ArgumentCaptor<ApplicationParams> captor = ArgumentCaptor.forClass( ApplicationParams.class );
         verify( applicationResourceService ).uninstall( captor.capture() );
         assertEquals( Set.of( "testapplication" ), captor.getValue().getKey() );
+    }
+
+    @Test
+    void handleUninstallForceRequired()
+    {
+        when( applicationResourceService.uninstall( any() ) ).thenReturn( new ApplicationActionResultJson(
+            List.of( ApplicationActionResultJson.ActionResult.forceRequired( "testapplication", "needs force" ) ) ) );
+
+        final WebRequest request = new WebRequest();
+        request.setMethod( HttpMethod.POST );
+        request.setRawPath( "/_/server:app/uninstall" );
+        request.setBody( "{\"key\":\"testapplication\"}" );
+
+        final WebResponse response = handler.handle( request );
+
+        assertEquals( HttpStatus.OK, response.getStatus() );
+        final String body = response.getBody().toString();
+        assertTrue( body.contains( "\"success\":false" ) );
+        assertTrue( body.contains( "\"message\":\"needs force\"" ) );
+        assertTrue( body.contains( "\"forceRequired\":true" ) );
     }
 
     @Test

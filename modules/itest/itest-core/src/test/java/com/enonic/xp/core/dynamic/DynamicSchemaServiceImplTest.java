@@ -1156,6 +1156,32 @@ class DynamicSchemaServiceImplTest
     }
 
     @Test
+    void codelessApplicationIsWrittenInEveryMode()
+        throws Exception
+    {
+        final ApplicationKey key = ApplicationKey.from( "com.enonic.app.codeless" );
+        createApplicationNode( key );
+        assertNull( applicationRegistry.get( key ) );
+        final ContentTypeName typeName = ContentTypeName.from( key, "mytype" );
+        final String contentType = readResource( "_contentType.yaml" );
+
+        // PROD: the schema of a codeless application is data, created and changed through the schema service
+        RunModeSupport.set( RunMode.PROD );
+        assertDoesNotThrow( () -> createAdminContext().runWith( () -> dynamicSchemaService.createOrUpdateCms(
+            CreateOrUpdateCmsParams.create().key( key ).resource( CMS_DESCRIPTOR_DEFAULT_VALUE ).build() ) ) );
+        assertDoesNotThrow( () -> createAdminContext().runWith( () -> dynamicSchemaService.createOrUpdateContentType(
+            CreateOrUpdateContentSchemaParams.create().name( typeName ).resource( contentType ).build() ) ) );
+        assertTrue( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms/contenttype:mytype" ) ) ) );
+
+        // DEV: the same
+        RunModeSupport.set( RunMode.DEV );
+        assertDoesNotThrow( () -> createAdminContext().runWith( () -> dynamicSchemaService.createOrUpdateContentType(
+            CreateOrUpdateContentSchemaParams.create().name( typeName ).resource( contentType ).build() ) ) );
+        assertTrue( createAdminContext().callWith( () -> dynamicSchemaService.deleteContentType( typeName ) ) );
+        assertFalse( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms/contenttype:mytype" ) ) ) );
+    }
+
+    @Test
     void localApplicationIsNeverWritten()
         throws Exception
     {

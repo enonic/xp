@@ -49,8 +49,8 @@ import com.enonic.xp.web.sse.SseMessage;
  * <p>
  * Installing over a codeless application, or over an application whose schema was modified through the schema service after it
  * was installed, replaces what exists as nodes only: it is refused with {@code 409 Conflict} unless {@code force} is given, as a
- * form field of {@code install} or a field of the {@code pull} body. {@code uninstall} of a codeless application takes
- * {@code force} the same way and reports the refusal in its result.
+ * form field of {@code install} or a field of the {@code pull} body. {@code uninstall} of such an application takes
+ * {@code force} the same way and reports the refusal in its result, marked by {@code forceRequired}.
  * <p>
  * An application that has an icon reports its {@code iconHash}; {@code /icon?key=<key>&v=<iconHash>} serves the icon under the
  * {@code list} verb. With the current hash in {@code v} the response can be cached without revalidation; any other request gets

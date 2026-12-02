@@ -306,6 +306,30 @@ class ApplicationServiceImplTest
     }
 
     @Test
+    void uninstall_bundle_application_with_a_modified_schema_requires_force()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        applicationRegistry.registerApplication( deployAppBundle( "app1" ) );
+        final PropertyTree data = bundleNodeData();
+        data.setLong( ApplicationPropertyNames.SCHEMA_REVISION, 1L );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", data ) );
+
+        assertThatThrownBy( () -> this.service.uninstallApplication( UninstallApplicationParams.create().key( applicationKey ).build() ) )
+            .isInstanceOf( ApplicationConflictException.class )
+            .hasMessage( "Cannot uninstall application app1 without force: its schema was modified after it was installed, " +
+                             "the modifications are lost" );
+
+        assertNotNull( applicationRegistry.get( applicationKey ) );
+        verify( this.repoService, never() ).deleteApplicationNode( any() );
+        verify( this.eventPublisher, never() ).publish( any() );
+
+        this.service.uninstallApplication( UninstallApplicationParams.create().key( applicationKey ).force( true ).build() );
+
+        assertNull( applicationRegistry.get( applicationKey ) );
+        verify( this.repoService ).deleteApplicationNode( applicationKey );
+    }
+
+    @Test
     void uninstall_codeless_application_requires_force_while_this_node_still_holds_the_bundle_it_replaced()
     {
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );

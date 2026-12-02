@@ -30,6 +30,7 @@ import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.InstallGlobalApplicationParams;
+import com.enonic.xp.app.UninstallApplicationParams;
 import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
@@ -246,6 +247,77 @@ class PersistedSchemaLookupTest
             applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).force( true ).build() );
             assertEquals( 0, schemaRevision( "staticapp" ) );
             assertEquals( List.of( "street" ), inputNames( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) ) );
+        } );
+    }
+
+    // the same jar installed again restores the schema the bundle ships: a content type written through the schema service is
+    // gone, one deleted through it is back. The modifications are lost, which takes force; the restored schema is as shipped
+    @Test
+    void reinstall_of_the_same_jar_restores_the_shipped_schema()
+    {
+        final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
+        final ContentTypeName shipped = ContentTypeName.from( "staticapp:mytype" );
+        final ContentTypeName experiment = ContentTypeName.from( "staticapp:experiment" );
+        final ByteSource jar = createAppSource( "staticapp", "1.0.0", Map.of( //
+            "enonic.yaml", APP_DESCRIPTOR, //
+            "cms/cms.yaml", "kind: \"CMS\"", //
+            "cms/content-types/mytype.yaml", CONTENT_TYPE ) );
+
+        adminContext().runWith( () -> {
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).build() );
+            assertEquals( "My type", contentTypeService.getByName( GetContentTypeParams.from( shipped ) ).getTitle() );
+
+            dynamicSchemaService.createOrUpdateContentType( CreateOrUpdateContentSchemaParams.create()
+                                                                .name( experiment )
+                                                                .resource( CONTENT_TYPE.replace( "My type", "Experiment" ) )
+                                                                .build() );
+            dynamicSchemaService.deleteContentType( shipped );
+            assertEquals( "Experiment", contentTypeService.getByName( GetContentTypeParams.from( experiment ) ).getTitle() );
+            assertNull( contentTypeService.getByName( GetContentTypeParams.from( shipped ) ) );
+            assertEquals( 2, schemaRevision( "staticapp" ) );
+
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class );
+            assertEquals( "Experiment", contentTypeService.getByName( GetContentTypeParams.from( experiment ) ).getTitle() );
+            assertEquals( 2, schemaRevision( "staticapp" ) );
+
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).force( true ).build() );
+            assertNull( contentTypeService.getByName( GetContentTypeParams.from( experiment ) ) );
+            assertEquals( "My type", contentTypeService.getByName( GetContentTypeParams.from( shipped ) ).getTitle() );
+            assertEquals( 0, schemaRevision( "staticapp" ) );
+
+            // as shipped, the next installation takes no force
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).build() );
+            assertEquals( "My type", contentTypeService.getByName( GetContentTypeParams.from( shipped ) ).getTitle() );
+        } );
+    }
+
+    // the schema modified through the schema service goes with the application on uninstall, as it does on install-over: both take force
+    @Test
+    void uninstall_after_a_schema_change_through_the_schema_service_takes_force()
+    {
+        final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
+        final ContentTypeName typeName = ContentTypeName.from( "staticapp:mytype" );
+
+        adminContext().runWith( () -> {
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
+                "enonic.yaml", APP_DESCRIPTOR, //
+                "cms/cms.yaml", "kind: \"CMS\"", //
+                "cms/content-types/mytype.yaml", CONTENT_TYPE ) ) ).build() );
+            dynamicSchemaService.createOrUpdateContentType( CreateOrUpdateContentSchemaParams.create()
+                                                                .name( typeName )
+                                                                .resource( CONTENT_TYPE.replace( "My type", "Rewritten" ) )
+                                                                .build() );
+            assertEquals( 1, schemaRevision( "staticapp" ) );
+
+            assertThatThrownBy( () -> applicationService.uninstallApplication( UninstallApplicationParams.create().key( appKey ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class )
+                .hasMessageContaining( "its schema was modified after it was installed" );
+            assertEquals( "Rewritten", contentTypeService.getByName( GetContentTypeParams.from( typeName ) ).getTitle() );
+
+            applicationService.uninstallApplication( UninstallApplicationParams.create().key( appKey ).force( true ).build() );
+            assertNull( applicationService.get( appKey ) );
+            assertNull( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) );
         } );
     }
 
