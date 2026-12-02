@@ -50,8 +50,9 @@ public interface ApplicationService
 
     /**
      * Uninstalls the application cluster-wide, removing its bundle and its nodes: the persisted descriptor, icon and schema.
-     * Uninstalling a codeless application, which exists as nodes only, is refused with {@link ApplicationConflictException};
-     * with {@link UninstallApplicationParams#isForce()} it is uninstalled.
+     * The uninstallation is refused with {@link ApplicationConflictException} when the application is codeless, existing as
+     * nodes only, or when its schema was modified through the schema service after it was installed: the modifications are
+     * lost. With {@link UninstallApplicationParams#isForce()} such an application is uninstalled all the same.
      */
     void uninstallApplication( UninstallApplicationParams params );
 

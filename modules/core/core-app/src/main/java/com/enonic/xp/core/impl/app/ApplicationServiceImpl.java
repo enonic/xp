@@ -167,13 +167,22 @@ public final class ApplicationServiceImpl
             throw new ApplicationConflictException( key, String.format(
                 "Cannot install over codeless application %s without force: its descriptor and schema are replaced", key ) );
         }
-        final Long schemaRevision = applicationNode.data().getLong( ApplicationPropertyNames.SCHEMA_REVISION );
-        if ( ApplicationHelper.hasBundle( applicationNode ) && schemaRevision != null && schemaRevision > 0 )
+        if ( isSchemaModified( applicationNode ) )
         {
             throw new ApplicationConflictException( key, String.format(
                 "Cannot install over application %s without force: its schema was modified after it was installed, the modifications are lost",
                 key ) );
         }
+    }
+
+    /**
+     * The schema of an application installed from a bundle was modified through the schema service after the install: it no
+     * longer matches the bundle, and what differs exists as nodes only.
+     */
+    private static boolean isSchemaModified( final Node applicationNode )
+    {
+        final Long schemaRevision = applicationNode.data().getLong( ApplicationPropertyNames.SCHEMA_REVISION );
+        return ApplicationHelper.hasBundle( applicationNode ) && schemaRevision != null && schemaRevision > 0;
     }
 
     /**
@@ -301,6 +310,12 @@ public final class ApplicationServiceImpl
             {
                 throw new ApplicationConflictException( key, String.format(
                     "Cannot uninstall codeless application %s without force: its descriptor and schema are removed along with it", key ) );
+            }
+            if ( applicationNode != null && isSchemaModified( applicationNode ) && !force )
+            {
+                throw new ApplicationConflictException( key, String.format(
+                    "Cannot uninstall application %s without force: its schema was modified after it was installed, the modifications are lost",
+                    key ) );
             }
 
             this.eventPublisher.publish( ApplicationClusterEvents.uninstall( key ) );

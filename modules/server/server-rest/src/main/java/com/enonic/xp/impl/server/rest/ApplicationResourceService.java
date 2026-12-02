@@ -231,7 +231,7 @@ public class ApplicationResourceService
             }
             catch ( ApplicationConflictException e )
             {
-                results.add( new ApplicationActionResultJson.ActionResult( key, false, e.getMessage() ) );
+                results.add( ApplicationActionResultJson.ActionResult.forceRequired( key, e.getMessage() ) );
             }
             catch ( Exception e )
             {

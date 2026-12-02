@@ -227,7 +227,8 @@ class ApplicationResourceServiceTest
 
         final ApplicationActionResultJson result = service.uninstall( createApplicationParams( "com.enonic.app1" ) );
 
-        assertThat( result.getResults() ).containsExactly( new ApplicationActionResultJson.ActionResult( "com.enonic.app1", false, "needs force" ) );
+        assertThat( result.getResults() ).containsExactly(
+            ApplicationActionResultJson.ActionResult.forceRequired( "com.enonic.app1", "needs force" ) );
     }
 
     @Test

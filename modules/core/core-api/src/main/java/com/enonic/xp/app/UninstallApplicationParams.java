@@ -34,7 +34,8 @@ public final class UninstallApplicationParams
     }
 
     /**
-     * @return {@code true} to uninstall a codeless application, refused otherwise, see {@link ApplicationConflictException}
+     * @return {@code true} to uninstall an application the uninstallation is refused for otherwise, see
+     * {@link ApplicationConflictException}
      */
     public boolean isForce()
     {
@@ -65,8 +66,8 @@ public final class UninstallApplicationParams
         }
 
         /**
-         * @param force {@code true} to uninstall a codeless application, refused otherwise, see {@link ApplicationConflictException};
-         *              {@code false} by default
+         * @param force {@code true} to uninstall an application the uninstallation is refused for otherwise, see
+         *              {@link ApplicationConflictException}; {@code false} by default
          * @return this builder
          */
         public Builder force( final boolean force )
