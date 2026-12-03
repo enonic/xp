@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKeys;
+import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostApiFilter;
@@ -609,5 +610,39 @@ class VirtualHostConfigMapTest
 
         assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).isInstanceOf( IllegalArgumentException.class )
             .hasMessageContaining( "mapping.site.context.api.filter" );
+    }
+
+    @Test
+    void testDeniedStatus()
+    {
+        map.put( "mapping.myapp1.host", "example.com" );
+        map.put( "mapping.myapp1.deniedStatus.anonymous", "404" );
+        map.put( "mapping.myapp1.deniedStatus.authenticated", "402" );
+
+        final VirtualHost virtualHost = new VirtualHostConfigMap( map ).buildMappings().get( 0 );
+
+        assertEquals( HttpStatus.NOT_FOUND, virtualHost.getAnonymousDeniedStatus() );
+        assertEquals( HttpStatus.PAYMENT_REQUIRED, virtualHost.getAuthenticatedDeniedStatus() );
+    }
+
+    @Test
+    void testDeniedStatus_defaults()
+    {
+        map.put( "mapping.myapp1.host", "example.com" );
+
+        final VirtualHost virtualHost = new VirtualHostConfigMap( map ).buildMappings().get( 0 );
+
+        assertEquals( HttpStatus.UNAUTHORIZED, virtualHost.getAnonymousDeniedStatus() );
+        assertEquals( HttpStatus.FORBIDDEN, virtualHost.getAuthenticatedDeniedStatus() );
+    }
+
+    @Test
+    void testDeniedStatus_invalid()
+    {
+        map.put( "mapping.myapp1.host", "example.com" );
+        map.put( "mapping.myapp1.deniedStatus.anonymous", "500" );
+
+        assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).isInstanceOf( IllegalArgumentException.class )
+            .hasMessageContaining( "mapping.myapp1.deniedStatus.anonymous" );
     }
 }

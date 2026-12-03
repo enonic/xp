@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.IdProviderKeys;
 import com.enonic.xp.security.PrincipalKeys;
+import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostApiFilter;
@@ -45,6 +46,10 @@ public final class VirtualHostMapping
     private final @Nullable VirtualHostApiFilter apiFilter;
 
     private final @Nullable Boolean forwarded;
+
+    private final HttpStatus anonymousDeniedStatus;
+
+    private final HttpStatus authenticatedDeniedStatus;
 
     public VirtualHostMapping( final String name, final String host, final String source, final String target,
                                final VirtualHostIdProvidersMapping idProvidersMapping, final int order )
@@ -87,6 +92,17 @@ public final class VirtualHostMapping
                                @Nullable final PrincipalKeys allowedPrincipals, @Nullable final Set<String> audience,
                                @Nullable final Boolean forwarded )
     {
+        this( name, host, source, target, idProvidersMapping, order, context, connector, allowedPrincipals, audience, forwarded,
+              HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN );
+    }
+
+    public VirtualHostMapping( final String name, final String host, final String source, final String target,
+                               final VirtualHostIdProvidersMapping idProvidersMapping, final int order,
+                               @Nullable final Map<String, String> context, @Nullable final String connector,
+                               @Nullable final PrincipalKeys allowedPrincipals, @Nullable final Set<String> audience,
+                               @Nullable final Boolean forwarded, final HttpStatus anonymousDeniedStatus,
+                               final HttpStatus authenticatedDeniedStatus )
+    {
         requireNonNull( name, "name must be set" );
         requireNonNull( host, "host must be set" );
         requireNonNull( source, "source must be set" );
@@ -106,6 +122,8 @@ public final class VirtualHostMapping
         final String apiAllow = this.context.get( VirtualHostApiFilter.CONTEXT_KEY );
         this.apiFilter = apiAllow != null ? VirtualHostApiFilter.parse( apiAllow ) : null;
         this.forwarded = forwarded;
+        this.anonymousDeniedStatus = requireNonNull( anonymousDeniedStatus );
+        this.authenticatedDeniedStatus = requireNonNull( authenticatedDeniedStatus );
     }
 
     @Override
@@ -235,5 +253,17 @@ public final class VirtualHostMapping
     public Optional<VirtualHostApiFilter> getApiFilter()
     {
         return Optional.ofNullable( apiFilter );
+    }
+
+    @Override
+    public HttpStatus getAnonymousDeniedStatus()
+    {
+        return anonymousDeniedStatus;
+    }
+
+    @Override
+    public HttpStatus getAuthenticatedDeniedStatus()
+    {
+        return authenticatedDeniedStatus;
     }
 }

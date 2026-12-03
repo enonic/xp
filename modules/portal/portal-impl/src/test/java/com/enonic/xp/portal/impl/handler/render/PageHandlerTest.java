@@ -38,6 +38,7 @@ import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebResponse;
+import com.enonic.xp.web.vhost.VirtualHost;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -48,6 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.Mockito.mock;
 
 class PageHandlerTest
     extends RenderBaseHandlerTest
@@ -404,5 +408,54 @@ class PageHandlerTest
         assertEquals( MediaType.PLAIN_TEXT_UTF_8, res.getContentType() );
         assertEquals( "some-value", res.getHeaders().get( "some-header" ) );
         assertEquals( "content rendered", res.getBody() );
+    }
+
+    @Test
+    void getContentDeniedToAnonymousWithConfiguredStatus()
+    {
+        denyContent( HttpStatus.NOT_FOUND, HttpStatus.PAYMENT_REQUIRED );
+
+        assertThatThrownBy( () -> this.handler.handle( this.request, PortalResponse.create().build(), null ) ).isInstanceOfSatisfying(
+            WebException.class, e -> {
+                assertEquals( HttpStatus.NOT_FOUND, e.getStatus() );
+                assertEquals( "Page [/site/somepath/content] not found", e.getMessage() );
+            } );
+    }
+
+    @Test
+    void getContentDeniedToAuthenticatedWithConfiguredStatus()
+    {
+        denyContent( HttpStatus.NOT_FOUND, HttpStatus.PAYMENT_REQUIRED );
+        final Context authenticatedContext = ContextBuilder.from( ContextAccessor.current() )
+            .authInfo( AuthenticationInfo.create().user( User.anonymous() ).build() )
+            .build();
+
+        final WebException e = catchThrowableOfType( WebException.class, () -> authenticatedContext.callWith(
+            () -> this.handler.handle( this.request, PortalResponse.create().build(), null ) ) );
+        assertEquals( HttpStatus.PAYMENT_REQUIRED, e.getStatus() );
+        assertEquals( "You don't have permission to access [/site/somepath/content]", e.getMessage() );
+    }
+
+    private void denyContent( final HttpStatus anonymousStatus, final HttpStatus authenticatedStatus )
+    {
+        final ContentPath path = ContentPath.from( "/site/somepath/content" );
+        final Content content = Content.create()
+            .id( ContentId.from( "id" ) )
+            .path( path )
+            .displayName( "My Content" )
+            .type( ContentTypeName.shortcut() )
+            .data( new PropertyTree() )
+            .permissions( AccessControlList.create()
+                              .add( AccessControlEntry.create().allow( Permission.READ ).principal( RoleKeys.ADMIN ).build() )
+                              .build() )
+            .build();
+
+        final VirtualHost virtualHost = mock( VirtualHost.class );
+        when( virtualHost.getAnonymousDeniedStatus() ).thenReturn( anonymousStatus );
+        when( virtualHost.getAuthenticatedDeniedStatus() ).thenReturn( authenticatedStatus );
+
+        this.request.setVirtualHost( virtualHost );
+        this.request.setContent( content );
+        this.request.setContentPath( path );
     }
 }

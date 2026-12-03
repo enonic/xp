@@ -39,6 +39,7 @@ import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
+import com.enonic.xp.web.vhost.VirtualHost;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -521,5 +522,42 @@ class AttachmentMediaHandlerTest
         assertThatThrownBy( () -> this.handler.handle( request ) ).isInstanceOf( WebException.class )
             .extracting( e -> ( (WebException) e ).getStatus() )
             .isEqualTo( HttpStatus.NOT_FOUND );
+    }
+
+    @Test
+    void testAttachmentDenied()
+    {
+        final ContentId id = ContentId.from( "123456" );
+        when( this.contentService.getById( id ) ).thenThrow( ContentNotFoundException.class );
+        when( this.contentService.contentExists( id ) ).thenReturn( true );
+
+        final WebRequest request = new WebRequest();
+        request.setMethod( HttpMethod.GET );
+        request.setRawPath( "/api/media:attachment/myproject/123456/logo.png" );
+
+        assertThatThrownBy( () -> this.handler.handle( request ) ).isInstanceOfSatisfying( WebException.class,
+                                                                                         e -> assertEquals( HttpStatus.UNAUTHORIZED,
+                                                                                                            e.getStatus() ) );
+    }
+
+    @Test
+    void testAttachmentDeniedWithConfiguredStatus()
+    {
+        final ContentId id = ContentId.from( "123456" );
+        when( this.contentService.getById( id ) ).thenThrow( ContentNotFoundException.class );
+        when( this.contentService.contentExists( id ) ).thenReturn( true );
+
+        final VirtualHost virtualHost = mock( VirtualHost.class );
+        when( virtualHost.getAnonymousDeniedStatus() ).thenReturn( HttpStatus.NOT_FOUND );
+
+        final WebRequest request = new WebRequest();
+        request.setMethod( HttpMethod.GET );
+        request.setRawPath( "/api/media:attachment/myproject/123456/logo.png" );
+        request.setVirtualHost( virtualHost );
+
+        assertThatThrownBy( () -> this.handler.handle( request ) ).isInstanceOfSatisfying( WebException.class, e -> {
+            assertEquals( HttpStatus.NOT_FOUND, e.getStatus() );
+            assertEquals( "Content with id [123456] not found", e.getMessage() );
+        } );
     }
 }
