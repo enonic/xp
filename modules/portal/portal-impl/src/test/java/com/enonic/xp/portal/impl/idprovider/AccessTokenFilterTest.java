@@ -1,7 +1,11 @@
 package com.enonic.xp.portal.impl.idprovider;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -88,7 +92,8 @@ class AccessTokenFilterTest
     @BeforeEach
     void setUp()
     {
-        filter = new AccessTokenFilter( accessTokenService, grantService, securityService );
+        filter = new AccessTokenFilter( accessTokenService, grantService, securityService, new InMemorySharedMapService(),
+                                        Clock.fixed( now, ZoneOffset.UTC ) );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer xp-token" );
         when( accessTokenService.verify( token( "xp-token" ) ) ).thenReturn( new AccessTokenVerification.Verified( claims ) );
         when( grantService.get( ALICE, "grant-1" ) ).thenReturn( Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ) ) ) );
@@ -417,6 +422,171 @@ class AccessTokenFilterTest
         run();
         verify( response ).sendError( HttpServletResponse.SC_UNAUTHORIZED );
         verify( chain, never() ).doFilter( any(), any() );
+    }
+
+    @Test
+    void a_token_bound_to_a_key_is_accepted_with_a_proof_for_the_request()
+        throws Exception
+    {
+        final DpopTestKey key = bound();
+        dpop( key.proof( "GET", "https://admin.example.com/admin/tool", now.getEpochSecond(), "xp-token" ) );
+
+        run();
+
+        verify( chain ).doFilter( request, response );
+        verify( securityService ).authenticate( any() );
+        verify( response, never() ).sendError( anyInt() );
+    }
+
+    @Test
+    void a_proof_is_good_for_one_request()
+        throws Exception
+    {
+        final DpopTestKey key = bound();
+        dpop( key.proof( "GET", "https://admin.example.com/admin/tool", now.getEpochSecond(), "xp-token" ) );
+
+        run();
+        run();
+
+        verify( chain ).doFilter( request, response );
+        assertThat( challenge() ).startsWith( "DPoP error=\"invalid_dpop_proof\"" );
+    }
+
+    @Test
+    void a_token_bound_to_a_key_is_refused_as_a_bearer_token()
+        throws Exception
+    {
+        bound();
+
+        run();
+
+        assertThat( challenge() ).startsWith( "DPoP error=\"invalid_token\"" )
+            .contains( "algs=\"ES256\"" )
+            .contains( "resource_metadata=\"https://admin.example.com/.well-known/oauth-protected-resource/admin/tool\"" );
+        verify( response ).sendError( HttpServletResponse.SC_UNAUTHORIZED );
+        verify( chain, never() ).doFilter( any(), any() );
+        verify( securityService, never() ).authenticate( any() );
+    }
+
+    @Test
+    void a_token_bound_to_a_key_is_refused_without_a_proof_that_holds()
+        throws Exception
+    {
+        final DpopTestKey key = bound();
+        final long issuedAt = now.getEpochSecond();
+        final String url = "https://admin.example.com/admin/tool";
+        final List<String> refused = List.of( "not-a-proof", new DpopTestKey().proof( "GET", url, issuedAt, "xp-token" ),
+                                              key.proof( "POST", url, issuedAt, "xp-token" ),
+                                              key.proof( "GET", "https://admin.example.com/admin/other", issuedAt, "xp-token" ),
+                                              key.proof( "GET", url, issuedAt, "another-token" ), key.proof( "GET", url, issuedAt ),
+                                              key.proof( "GET", url, issuedAt - 3600, "xp-token" ) );
+
+        when( request.getHeader( "Authorization" ) ).thenReturn( "DPoP xp-token" );
+        when( request.getMethod() ).thenReturn( "GET" );
+        run();
+        for ( String proof : refused )
+        {
+            dpop( proof );
+            run();
+        }
+
+        final ArgumentCaptor<String> challenge = ArgumentCaptor.forClass( String.class );
+        verify( response, times( refused.size() + 1 ) ).setHeader( eq( "WWW-Authenticate" ), challenge.capture() );
+        assertThat( challenge.getAllValues() ).allSatisfy(
+            value -> assertThat( value ).startsWith( "DPoP error=\"invalid_dpop_proof\"" ).contains( "algs=\"ES256\"" ) );
+        verify( response, times( refused.size() + 1 ) ).sendError( HttpServletResponse.SC_UNAUTHORIZED );
+        verify( chain, never() ).doFilter( any(), any() );
+        verify( securityService, never() ).authenticate( any() );
+    }
+
+    @Test
+    void a_token_must_be_bound_to_the_key_its_grant_is()
+        throws Exception
+    {
+        final DpopTestKey key = bound();
+        when( grantService.get( ALICE, "grant-1" ) ).thenReturn( Optional.of( grant( RoleRestriction.none() ) ) );
+        dpop( key.proof( "GET", "https://admin.example.com/admin/tool", now.getEpochSecond(), "xp-token" ) );
+
+        run();
+
+        assertThat( challenge() ).startsWith( "DPoP error=\"invalid_token\"" );
+        verify( chain, never() ).doFilter( any(), any() );
+    }
+
+    @Test
+    void a_bearer_token_is_refused_under_the_dpop_scheme()
+        throws Exception
+    {
+        dpop( new DpopTestKey().proof( "GET", "https://admin.example.com/admin/tool", now.getEpochSecond(), "xp-token" ) );
+
+        run();
+
+        assertThat( challenge() ).startsWith( "DPoP error=\"invalid_token\"" );
+        verify( response ).sendError( HttpServletResponse.SC_UNAUTHORIZED );
+        verify( chain, never() ).doFilter( any(), any() );
+    }
+
+    @Test
+    void an_invalid_or_foreign_token_under_the_dpop_scheme()
+        throws Exception
+    {
+        when( request.getHeader( "Authorization" ) ).thenReturn( "dpop upstream-jwt" );
+        when( accessTokenService.verify( token( "upstream-jwt" ) ) ).thenReturn( new AccessTokenVerification.InvalidIssuer() );
+        run();
+        verify( chain ).doFilter( request, response );
+        verify( response, never() ).sendError( anyInt() );
+
+        when( request.getHeader( "Authorization" ) ).thenReturn( "DPoP xp-token" );
+        when( accessTokenService.verify( token( "xp-token" ) ) ).thenReturn( new AccessTokenVerification.Invalid() );
+        run();
+        assertThat( challenge() ).startsWith( "DPoP error=\"invalid_token\"" );
+    }
+
+    /**
+     * Binds the token and its grant to a new key, which is returned.
+     */
+    private DpopTestKey bound()
+    {
+        final DpopTestKey key = new DpopTestKey();
+        when( accessTokenService.verify( token( "xp-token" ) ) ).thenReturn( new AccessTokenVerification.Verified( AccessTokenClaims.create()
+                                                                                       .issuer( "xp" )
+                                                                                       .subject( ALICE )
+                                                                                       .audience( Set.of( "api" ) )
+                                                                                       .scope( Set.of( "content:read" ) )
+                                                                                       .clientId( "my-cli" )
+                                                                                       .grantId( "grant-1" )
+                                                                                       .issuedAt( now )
+                                                                                       .expiresAt( now.plusSeconds( 3600 ) )
+                                                                                       .tokenId( "jti" )
+                                                                                       .keyThumbprint( key.thumbprint() )
+                                                                                       .build() ) );
+        when( grantService.get( ALICE, "grant-1" ) ).thenReturn( Optional.of( Grant.create()
+                                                                                  .id( "grant-1" )
+                                                                                  .subject( ALICE )
+                                                                                  .clientId( "my-cli" )
+                                                                                  .scope( Set.of( "content:read" ) )
+                                                                                  .audience( Set.of( "api" ) )
+                                                                                  .createdAt( now )
+                                                                                  .rotatedAt( now )
+                                                                                  .expiresAt( now.plusSeconds( 3600 ) )
+                                                                                  .keyThumbprint( key.thumbprint() )
+                                                                                  .build() ) );
+        return key;
+    }
+
+    private void dpop( final String proof )
+    {
+        when( request.getHeader( "Authorization" ) ).thenReturn( "DPoP xp-token" );
+        when( request.getMethod() ).thenReturn( "GET" );
+        when( request.getHeaders( "DPoP" ) ).thenAnswer( i -> Collections.enumeration( List.of( proof ) ) );
+    }
+
+    private String challenge()
+        throws Exception
+    {
+        final ArgumentCaptor<String> challenge = ArgumentCaptor.forClass( String.class );
+        verify( response ).setHeader( eq( "WWW-Authenticate" ), challenge.capture() );
+        return challenge.getValue();
     }
 
     private static VerifyAccessTokenParams token( final String token )

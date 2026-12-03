@@ -39,6 +39,8 @@ public final class IssueAccessTokenParams
 
     private final @Nullable Instant notAfter;
 
+    private final @Nullable String keyThumbprint;
+
     private IssueAccessTokenParams( final Builder builder )
     {
         this.subject = requireNonNull( builder.subject, "subject is required" );
@@ -54,6 +56,8 @@ public final class IssueAccessTokenParams
         this.notAfter = builder.notAfter;
         checkArgument( ttl == null || ( ttl.getNano() == 0 && ttl.getSeconds() >= 1 ), "ttl must be a whole number of seconds, at least one: %s",
                        ttl );
+        this.keyThumbprint = builder.keyThumbprint;
+        checkArgument( this.keyThumbprint == null || !this.keyThumbprint.isBlank(), "keyThumbprint must not be blank" );
     }
 
     /**
@@ -122,6 +126,15 @@ public final class IssueAccessTokenParams
     }
 
     /**
+     * The JWK SHA-256 thumbprint of the key the token is bound to (RFC 9449), or null for a bearer
+     * token.
+     */
+    public @Nullable String getKeyThumbprint()
+    {
+        return keyThumbprint;
+    }
+
+    /**
      * A builder; the subject is required.
      */
     public static Builder create()
@@ -146,6 +159,8 @@ public final class IssueAccessTokenParams
         private @Nullable Duration ttl;
 
         private @Nullable Instant notAfter;
+
+        private @Nullable String keyThumbprint;
 
         private Builder()
         {
@@ -246,6 +261,16 @@ public final class IssueAccessTokenParams
         public Builder notAfter( final @Nullable Instant notAfter )
         {
             this.notAfter = notAfter;
+            return this;
+        }
+
+        /**
+         * The JWK SHA-256 thumbprint of the key to bind the token to; null (the default) for a
+         * bearer token.
+         */
+        public Builder keyThumbprint( final @Nullable String keyThumbprint )
+        {
+            this.keyThumbprint = keyThumbprint;
             return this;
         }
 

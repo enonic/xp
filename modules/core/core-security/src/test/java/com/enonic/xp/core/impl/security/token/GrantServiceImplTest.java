@@ -69,7 +69,7 @@ class GrantServiceImplTest
         final Instant now = Instant.now();
         final GrantNode stored =
             new GrantNode( "g1", USER, "cli", Set.of( "api" ), Set.of( "read" ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
-                           "hash", new byte[32], 0, null );
+                           "hash", new byte[32], 0, null, null );
         when( nodeService.getById( NodeId.from( "g1" ) ) ).thenReturn( node( stored ) );
         when( nodeService.update( any( UpdateNodeParams.class ) ) ).thenAnswer( invocation -> {
             final EditableNode editable = new EditableNode( node( stored.changed( stored.scope(), Set.of( "api", "admin" ), stored.restriction() ) ) );
@@ -83,6 +83,27 @@ class GrantServiceImplTest
         assertThat( updated ).isPresent();
         assertThat( updated.get().getScope() ).containsExactlyInAnyOrder( "read", "write" );
         assertThat( updated.get().getAudience() ).as( "the audience the other writer set is kept" ).containsExactlyInAnyOrder( "api", "admin" );
+    }
+
+    @Test
+    void a_grant_keeps_the_key_it_is_bound_to_in_its_node()
+    {
+        final Instant now = Instant.parse( "2026-01-01T00:00:00Z" );
+        final GrantNode bound =
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Set.of( "read" ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
+                           "hash", new byte[32], 0, null, "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" );
+
+        final GrantNode read = GrantNode.from( node( bound ) );
+        assertThat( read.keyThumbprint() ).isEqualTo( "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" );
+        assertThat( read.toGrant().getKeyThumbprint() ).isEqualTo( "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" );
+        assertThat( read.rotated( "next", now, null ).keyThumbprint() ).as( "rotation keeps the key" ).isEqualTo( read.keyThumbprint() );
+        assertThat( read.changed( Set.of(), Set.of(), RoleRestriction.none() ).keyThumbprint() ).isEqualTo( read.keyThumbprint() );
+
+        final GrantNode unbound =
+            new GrantNode( "g2", USER, "cli", Set.of( "api" ), Set.of( "read" ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
+                           "hash", new byte[32], 0, null, null );
+        assertThat( unbound.toData().getRoot().hasProperty( "jkt" ) ).isFalse();
+        assertThat( GrantNode.from( node( unbound ) ).toGrant().getKeyThumbprint() ).isNull();
     }
 
     private static Node node( final GrantNode grant )

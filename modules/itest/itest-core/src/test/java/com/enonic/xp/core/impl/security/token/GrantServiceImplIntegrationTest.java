@@ -355,6 +355,43 @@ class GrantServiceImplIntegrationTest
     }
 
     @Test
+    void a_grant_bound_to_a_key_is_redeemed_only_with_that_key()
+    {
+        final String key = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
+        final GrantWithRefreshToken issued =
+            service.create( CreateGrantParams.create().subject( ALICE ).clientId( "cli" ).audience( "api" ).keyThumbprint( key ).build() );
+        assertThat( issued.grant().getKeyThumbprint() ).isEqualTo( key );
+        now = now.plus( GrantServiceImpl.DEFAULT_ROTATE_AFTER ).plusSeconds( 1 );
+        final Node before = grantNode( issued );
+
+        final RedeemRefreshTokenParams.Builder redeem = RedeemRefreshTokenParams.create().refreshToken( issued.refreshToken() ).clientId( "cli" );
+        assertThat( service.redeem( redeem.build() ) ).as( "without a key" ).isEmpty();
+        assertThat( service.redeem( redeem.keyThumbprint( "another-key" ).build() ) ).as( "with another key" ).isEmpty();
+        assertThat( grantNode( issued ).getNodeVersionId() ).as( "not rotated, not revoked" ).isEqualTo( before.getNodeVersionId() );
+        assertThat( service.lookup( redeem.keyThumbprint( null ).build() ) ).as( "the refresh token alone finds the grant, to revoke it" )
+            .isPresent();
+
+        final GrantWithRefreshToken rotated = service.redeem( redeem.keyThumbprint( key ).build() ).orElseThrow();
+        assertThat( rotated.refreshToken() ).isNotEqualTo( issued.refreshToken() );
+        assertThat( rotated.grant().getKeyThumbprint() ).as( "the rotated grant keeps its key" ).isEqualTo( key );
+        assertThat( service.redeem( redeem.keyThumbprint( null ).build() ) ).as( "the retired token within grace, without the key" ).isEmpty();
+        assertThat( service.redeem( redeem.keyThumbprint( key ).build() ).orElseThrow().refreshToken() ).as( "and with it" )
+            .isEqualTo( rotated.refreshToken() );
+    }
+
+    @Test
+    void a_grant_bound_to_no_key_is_redeemed_with_or_without_one()
+    {
+        final GrantWithRefreshToken issued = grantForAlice();
+        assertThat( issued.grant().getKeyThumbprint() ).isNull();
+        assertThat( service.redeem( RedeemRefreshTokenParams.create()
+                                        .refreshToken( issued.refreshToken() )
+                                        .clientId( "cli" )
+                                        .keyThumbprint( "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" )
+                                        .build() ).orElseThrow().grant().getKeyThumbprint() ).isNull();
+    }
+
+    @Test
     void a_client_is_any_string_and_the_grant_keeps_to_it()
     {
         final String odd = "any string the client calls itself, even with spaces";

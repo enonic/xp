@@ -44,6 +44,8 @@ public final class Grant
 
     private final Instant expiresAt;
 
+    private final @Nullable String keyThumbprint;
+
     private Grant( final Builder builder )
     {
         this.id = requireNonNull( builder.id, "id is required" );
@@ -56,6 +58,7 @@ public final class Grant
         this.createdAt = requireNonNull( builder.createdAt, "createdAt is required" );
         this.rotatedAt = requireNonNull( builder.rotatedAt, "rotatedAt is required" );
         this.expiresAt = requireNonNull( builder.expiresAt, "expiresAt is required" );
+        this.keyThumbprint = builder.keyThumbprint;
     }
 
     /**
@@ -132,6 +135,16 @@ public final class Grant
     }
 
     /**
+     * The JWK SHA-256 thumbprint of the key the grant is bound to (RFC 9449), or null. A bound
+     * grant is redeemed, and its access tokens are accepted, only with a DPoP proof signed by that
+     * key.
+     */
+    public @Nullable String getKeyThumbprint()
+    {
+        return keyThumbprint;
+    }
+
+    /**
      * A builder; the id, subject and timestamps are required.
      */
     public static Builder create()
@@ -145,20 +158,21 @@ public final class Grant
         return this == o || o instanceof Grant that && id.equals( that.id ) && subject.equals( that.subject ) &&
             clientId.equals( that.clientId ) && audience.equals( that.audience ) && scope.equals( that.scope ) &&
             restriction.equals( that.restriction ) && createdAt.equals( that.createdAt ) && rotatedAt.equals( that.rotatedAt ) &&
-            expiresAt.equals( that.expiresAt );
+            expiresAt.equals( that.expiresAt ) && Objects.equals( keyThumbprint, that.keyThumbprint );
     }
 
     @Override
     public int hashCode()
     {
-        return Objects.hash( id, subject, clientId, audience, scope, restriction, createdAt, rotatedAt, expiresAt );
+        return Objects.hash( id, subject, clientId, audience, scope, restriction, createdAt, rotatedAt, expiresAt, keyThumbprint );
     }
 
     @Override
     public String toString()
     {
         return "Grant{" + "id=" + id + ", subject=" + subject + ", clientId=" + clientId + ", audience=" + audience + ", scope=" + scope +
-            ", restriction=" + restriction + ", createdAt=" + createdAt + ", rotatedAt=" + rotatedAt + ", expiresAt=" + expiresAt + '}';
+            ", restriction=" + restriction + ", createdAt=" + createdAt + ", rotatedAt=" + rotatedAt + ", expiresAt=" + expiresAt +
+            ", keyThumbprint=" + keyThumbprint + '}';
     }
 
     /**
@@ -183,6 +197,8 @@ public final class Grant
         private @Nullable Instant rotatedAt;
 
         private @Nullable Instant expiresAt;
+
+        private @Nullable String keyThumbprint;
 
         private Builder()
         {
@@ -268,6 +284,15 @@ public final class Grant
         public Builder expiresAt( final Instant expiresAt )
         {
             this.expiresAt = expiresAt;
+            return this;
+        }
+
+        /**
+         * The JWK SHA-256 thumbprint of the key the grant is bound to; null (the default) for none.
+         */
+        public Builder keyThumbprint( final @Nullable String keyThumbprint )
+        {
+            this.keyThumbprint = keyThumbprint;
             return this;
         }
 

@@ -150,7 +150,7 @@ public class GrantServiceImpl
             final GrantNode grant =
                 new GrantNode( id, user, params.getClientId(), params.getAudience(), params.getScope(), params.getRestriction(),
                                now, now, now.plus( params.getTtl() != null ? params.getTtl() : settings.ttl() ),
-                               RefreshTokens.hash( refreshToken ), key, 0, null );
+                               RefreshTokens.hash( refreshToken ), key, 0, null, params.getKeyThumbprint() );
             delete( existing, g -> !g.isLive( now ) );
             evictOldest( existing, g -> g.clientId().equals( grant.clientId() ), settings.maxPerClient() - 1 );
             evictOldest( existing, g -> true, settings.maxPerUser() - 1 );
@@ -189,7 +189,7 @@ public class GrantServiceImpl
                 return Optional.<GrantWithRefreshToken>empty();
             }
             final GrantNode grant = found.get();
-            if ( !meets( grant, params ) )
+            if ( !meets( grant, params ) || !holdsKey( grant, params ) )
             {
                 return Optional.<GrantWithRefreshToken>empty();
             }
@@ -258,6 +258,14 @@ public class GrantServiceImpl
         final boolean idProviderMatches =
             params.getIdProvider() == null || params.getIdProvider().equals( grant.subject().getIdProviderKey() );
         return idProviderMatches && params.getClientId().equals( grant.clientId() );
+    }
+
+    /**
+     * Whether the redeem comes with the key the grant is bound to; a grant bound to none takes any.
+     */
+    private static boolean holdsKey( final GrantNode grant, final RedeemRefreshTokenParams params )
+    {
+        return grant.keyThumbprint() == null || grant.keyThumbprint().equals( params.getKeyThumbprint() );
     }
 
     private byte[] graceSecret()

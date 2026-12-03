@@ -79,11 +79,12 @@ final class GrantNodes
 
     /**
      * One grant as stored: what was approved, the hash of the current refresh token, the grant's
-     * tag key, the generation of the current token, and the grace successor while there is one.
+     * tag key, the generation of the current token, the grace successor while there is one, and
+     * the thumbprint of the key the grant is bound to, if any.
      */
     record GrantNode(String id, PrincipalKey subject, String clientId, Set<String> audience, Set<String> scope,
                      RoleRestriction restriction, Instant createdAt, Instant rotatedAt, Instant expiresAt, String hash, byte[] key,
-                     long generation, @Nullable Grace grace)
+                     long generation, @Nullable Grace grace, @Nullable String keyThumbprint)
     {
         GrantNode
         {
@@ -106,7 +107,8 @@ final class GrantNodes
                                   ImmutableSet.copyOf( strings( data, "audience" ) ), ImmutableSet.copyOf( strings( data, "scope" ) ),
                                   restriction, data.getInstant( "createdAt" ),
                                   data.getInstant( "rotatedAt" ), data.getInstant( "expiresAt" ), data.getString( "hash" ),
-                                  Base64.getDecoder().decode( data.getString( "key" ) ), data.getLong( "generation" ), grace );
+                                  Base64.getDecoder().decode( data.getString( "key" ) ), data.getLong( "generation" ), grace,
+                                  data.getString( "jkt" ) );
         }
 
         PropertyTree toData()
@@ -136,6 +138,10 @@ final class GrantNodes
                 graceSet.setInstant( "until", grace.until() );
                 graceSet.setString( "next", grace.next() );
             }
+            if ( keyThumbprint != null )
+            {
+                data.setString( "jkt", keyThumbprint );
+            }
             return tree;
         }
 
@@ -145,7 +151,7 @@ final class GrantNodes
         GrantNode rotated( final String newHash, final Instant now, final Grace grace )
         {
             return new GrantNode( id, subject, clientId, audience, scope, restriction, createdAt, now, expiresAt, newHash, key,
-                                  generation + 1, grace );
+                                  generation + 1, grace, keyThumbprint );
         }
 
         /**
@@ -154,7 +160,7 @@ final class GrantNodes
         GrantNode withoutGrace()
         {
             return new GrantNode( id, subject, clientId, audience, scope, restriction, createdAt, rotatedAt, expiresAt, hash, key,
-                                  generation, null );
+                                  generation, null, keyThumbprint );
         }
 
         /**
@@ -163,7 +169,7 @@ final class GrantNodes
         GrantNode changed( final Set<String> scope, final Set<String> audience, final RoleRestriction restriction )
         {
             return new GrantNode( id, subject, clientId, audience, scope, restriction, createdAt, rotatedAt, expiresAt, hash, key,
-                                  generation, grace );
+                                  generation, grace, keyThumbprint );
         }
 
         boolean isLive( final Instant now )
@@ -183,6 +189,7 @@ final class GrantNodes
                 .createdAt( createdAt )
                 .rotatedAt( rotatedAt )
                 .expiresAt( expiresAt )
+                .keyThumbprint( keyThumbprint )
                 .build();
         }
 

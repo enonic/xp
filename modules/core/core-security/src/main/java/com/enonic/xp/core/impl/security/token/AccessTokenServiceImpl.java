@@ -44,8 +44,9 @@ import com.enonic.xp.shared.SharedMapService;
  * no critical extensions. The signing keys sign nothing else. Required claims: {@code iss},
  * {@code sub} (the user key), {@code aud} (array or single string, at least one), {@code client_id},
  * {@code iat}, {@code exp} (whole seconds), {@code jti}. Optional: {@code scope} (space-separated),
- * {@code act} (RFC 8693 actor), {@code grant}. A missing required claim, or a claim in another
- * form, makes the token invalid.
+ * {@code act} (RFC 8693 actor), {@code grant}, {@code cnf} with {@code jkt} (RFC 9449, the key a
+ * DPoP-bound token is bound to). A missing required claim, or a claim in another form, makes the
+ * token invalid.
  * <p>
  * Settings are read into one immutable snapshot, so a rejected configuration update leaves the
  * running settings as they are.
@@ -144,7 +145,8 @@ public class AccessTokenServiceImpl
             .grantId( params.getGrantId() )
             .issuedAt( now )
             .expiresAt( notAfter.isBefore( byLifetime ) ? notAfter : byLifetime )
-            .tokenId( UuidHelper.newUUIDv7( now.toEpochMilli() ).toString() );
+            .tokenId( UuidHelper.newUUIDv7( now.toEpochMilli() ).toString() )
+            .keyThumbprint( params.getKeyThumbprint() );
         final AccessTokenClaims built = claims.build();
         return new AccessToken( JwsHs512.sign( settings.keys().signingKey(), toPayload( built ) ), built );
     }
@@ -275,6 +277,10 @@ public class AccessTokenServiceImpl
         payload.put( "iat", claims.getIssuedAt().getEpochSecond() );
         payload.put( "exp", claims.getExpiresAt().getEpochSecond() );
         payload.put( "jti", claims.getTokenId() );
+        if ( claims.getKeyThumbprint() != null )
+        {
+            payload.putObject( "cnf" ).put( "jkt", claims.getKeyThumbprint() );
+        }
         return payload;
     }
 
@@ -308,6 +314,12 @@ public class AccessTokenServiceImpl
         }
         claims.clientId( requiredText( payload, "client_id" ) );
         claims.grantId( optionalText( payload, "grant" ) );
+        switch ( payload.get( "cnf" ) )
+        {
+            case null -> { }
+            case ObjectNode confirmation -> claims.keyThumbprint( requiredText( confirmation, "jkt" ) );
+            default -> throw new IllegalArgumentException( "Claim [cnf] is not an object" );
+        }
         return claims.build();
     }
 

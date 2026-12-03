@@ -9,6 +9,7 @@ import java.time.ZoneOffset;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -71,6 +72,7 @@ import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.vhost.VirtualHost;
+import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 import com.enonic.xp.web.vhost.VirtualHostService;
@@ -108,6 +110,8 @@ class OAuthHandlerTest
     private static final VirtualHostIdProvider ASSETS_ONLY = VirtualHostIdProvider.create().flows( Set.of( "consent" ) ).build();
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    private static final String TOKEN_URL = "https://admin.example.com/_/idprovider/system/token";
 
     private final GrantService grantService = mock( GrantService.class );
 
@@ -208,6 +212,7 @@ class OAuthHandlerTest
                 .createdAt( now )
                 .rotatedAt( now )
                 .expiresAt( now.plus( params.getTtl() != null ? params.getTtl() : Duration.ofDays( 90 ) ) )
+                .keyThumbprint( params.getKeyThumbprint() )
                 .build();
             return new GrantWithRefreshToken( grant, "refresh-1" );
         } );
@@ -226,6 +231,7 @@ class OAuthHandlerTest
                                 ? params.getNotAfter()
                                 : now.plus( Duration.ofHours( 1 ) ) )
                 .tokenId( "jti-1" )
+                .keyThumbprint( params.getKeyThumbprint() )
                 .build();
             return new AccessToken( "access-1", claims );
         } );
@@ -253,6 +259,22 @@ class OAuthHandlerTest
         when( raw.getAttribute( any() ) ).thenAnswer( i -> attributes.get( i.<String>getArgument( 0 ) ) );
         request.setRawRequest( raw );
         return request;
+    }
+
+    /**
+     * The request as sent with these DPoP proofs to the URL it names.
+     */
+    private static PortalRequest withProofs( final PortalRequest request, final String... proofs )
+    {
+        final HttpServletRequest raw = request.getRawRequest();
+        when( raw.getHeaders( "DPoP" ) ).thenAnswer( i -> Collections.enumeration( List.of( proofs ) ) );
+        VirtualHostHelper.setRequestedPath( raw, request.getRawPath() );
+        return request;
+    }
+
+    private String tokenProof( final DpopTestKey key )
+    {
+        return key.proof( "POST", TOKEN_URL, now.getEpochSecond() );
     }
 
     private static JsonNode body( final PortalResponse response )
@@ -888,6 +910,159 @@ class OAuthHandlerTest
             request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) ),
             IdProviderKey.from( "other" ), "token", UNRESTRICTED );
         assertThat( body( otherIdp ).get( "error" ).asText() ).as( "a grant of another id provider's user" ).isEqualTo( "invalid_grant" );
+    }
+
+    @Test
+    void device_login_with_a_proof_binds_the_grant_and_its_tokens_to_the_key()
+        throws Exception
+    {
+        final DpopTestKey key = new DpopTestKey();
+        final JsonNode issued = body(
+            handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "my-cli" ) ), IDP, "device/code", UNRESTRICTED ) );
+        final Map<String, String> poll = Map.of( "grant_type", OAuthHandler.DEVICE_CODE_GRANT, "device_code", issued.get( "device_code" ).asText(),
+                                                 "client_id", "my-cli" );
+
+        final PortalResponse pending =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", poll ), tokenProof( key ) ), IDP, "token", UNRESTRICTED );
+        assertThat( body( pending ).get( "error" ).asText() ).isEqualTo( "authorization_pending" );
+
+        approve( issued.get( "user_code" ).asText() );
+        now = now.plusSeconds( 10 );
+
+        final String forAnotherUrl = key.proof( "POST", "https://admin.example.com/_/idprovider/other/token", now.getEpochSecond() );
+        final PortalResponse refused =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", poll ), forAnotherUrl ), IDP, "token", UNRESTRICTED );
+        assertThat( refused.getStatus() ).isEqualTo( HttpStatus.BAD_REQUEST );
+        assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_dpop_proof" );
+        assertThat( body( refused ).get( "error_description" ).asText() ).isEqualTo( "The DPoP proof is for another URL" );
+        final PortalResponse two =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", poll ), tokenProof( key ), tokenProof( key ) ), IDP, "token", UNRESTRICTED );
+        assertThat( body( two ).get( "error" ).asText() ).isEqualTo( "invalid_dpop_proof" );
+        verify( grantService, never() ).create( any() );
+
+        final PortalResponse tokens =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", poll ), tokenProof( key ) ), IDP, "token", UNRESTRICTED );
+        assertThat( tokens.getStatus() ).as( "a refused proof left the device code to be redeemed" ).isEqualTo( HttpStatus.OK );
+        assertThat( body( tokens ).get( "token_type" ).asText() ).isEqualTo( "DPoP" );
+        assertThat( body( tokens ).get( "access_token" ).asText() ).isEqualTo( "access-1" );
+        assertThat( body( tokens ).get( "refresh_token" ).asText() ).isEqualTo( "refresh-1" );
+
+        final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
+        verify( grantService ).create( grant.capture() );
+        assertThat( grant.getValue().getKeyThumbprint() ).isEqualTo( key.thumbprint() );
+        final ArgumentCaptor<IssueAccessTokenParams> token = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
+        verify( accessTokenService ).issue( token.capture() );
+        assertThat( token.getValue().getKeyThumbprint() ).isEqualTo( key.thumbprint() );
+    }
+
+    @Test
+    void the_code_exchange_with_a_proof_binds_the_grant_to_the_key()
+        throws Exception
+    {
+        final DpopTestKey key = new DpopTestKey();
+        final String redirectUri = "http://127.0.0.1:51234/callback";
+        final Map<String, String> query = query( decide( authorizeParams( redirectUri ), true ) );
+
+        final PortalResponse tokens = handler.handle( withProofs( request( HttpMethod.POST, "token",
+                                                                           Map.of( "grant_type", OAuthHandler.AUTHORIZATION_CODE_GRANT, "code",
+                                                                                   query.get( "code" ), "client_id", "cli", "redirect_uri",
+                                                                                   redirectUri, "code_verifier", VERIFIER ) ), tokenProof( key ) ),
+                                                      IDP, "token", UNRESTRICTED );
+
+        assertThat( tokens.getStatus() ).isEqualTo( HttpStatus.OK );
+        assertThat( body( tokens ).get( "token_type" ).asText() ).isEqualTo( "DPoP" );
+        final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
+        verify( grantService ).create( grant.capture() );
+        assertThat( grant.getValue().getKeyThumbprint() ).isEqualTo( key.thumbprint() );
+    }
+
+    @Test
+    void a_refresh_of_a_grant_bound_to_a_key_takes_a_proof_by_that_key()
+        throws Exception
+    {
+        final DpopTestKey key = new DpopTestKey();
+        final Grant grant = Grant.create()
+            .id( "grant-1" )
+            .subject( ALICE )
+            .clientId( "cli" )
+            .audience( Set.of( "api" ) )
+            .createdAt( now )
+            .rotatedAt( now )
+            .expiresAt( now.plusSeconds( 3600 ) )
+            .keyThumbprint( key.thumbprint() )
+            .build();
+        when( grantService.lookup( argThat( p -> p != null && "refresh-1".equals( p.getRefreshToken() ) ) ) ).thenReturn( Optional.of( grant ) );
+        when( grantService.redeem( argThat( p -> p != null && "refresh-1".equals( p.getRefreshToken() ) &&
+            key.thumbprint().equals( p.getKeyThumbprint() ) ) ) ).thenReturn( Optional.of( new GrantWithRefreshToken( grant, "refresh-2" ) ) );
+        final Map<String, String> refresh = Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" );
+
+        final PortalResponse withoutProof = handler.handle( request( HttpMethod.POST, "token", refresh ), IDP, "token", UNRESTRICTED );
+        assertThat( withoutProof.getStatus() ).isEqualTo( HttpStatus.BAD_REQUEST );
+        assertThat( body( withoutProof ).get( "error" ).asText() ).isEqualTo( "invalid_dpop_proof" );
+
+        final PortalResponse byAnotherKey =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", refresh ), tokenProof( new DpopTestKey() ) ), IDP, "token", UNRESTRICTED );
+        assertThat( body( byAnotherKey ).get( "error" ).asText() ).isEqualTo( "invalid_grant" );
+        verify( grantService, never() ).redeem( any() );
+        verify( grantService, never() ).revoke( any(), any() );
+
+        final PortalResponse ok =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", refresh ), tokenProof( key ) ), IDP, "token", UNRESTRICTED );
+        assertThat( ok.getStatus() ).isEqualTo( HttpStatus.OK );
+        assertThat( body( ok ).get( "token_type" ).asText() ).isEqualTo( "DPoP" );
+        assertThat( body( ok ).get( "refresh_token" ).asText() ).isEqualTo( "refresh-2" );
+        final ArgumentCaptor<IssueAccessTokenParams> token = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
+        verify( accessTokenService ).issue( token.capture() );
+        assertThat( token.getValue().getKeyThumbprint() ).isEqualTo( key.thumbprint() );
+    }
+
+    @Test
+    void a_grant_bound_to_no_key_gets_bearer_tokens_whatever_the_refresh_proves()
+        throws Exception
+    {
+        final Grant grant = Grant.create()
+            .id( "grant-1" )
+            .subject( ALICE )
+            .clientId( "cli" )
+            .audience( Set.of( "api" ) )
+            .createdAt( now )
+            .rotatedAt( now )
+            .expiresAt( now.plusSeconds( 3600 ) )
+            .build();
+        when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant ) );
+        when( grantService.redeem( any() ) ).thenReturn( Optional.of( new GrantWithRefreshToken( grant, "refresh-2" ) ) );
+
+        final PortalResponse ok = handler.handle( withProofs( request( HttpMethod.POST, "token",
+                                                                       Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1",
+                                                                               "client_id", "cli" ) ), tokenProof( new DpopTestKey() ) ), IDP,
+                                                  "token", UNRESTRICTED );
+
+        assertThat( ok.getStatus() ).isEqualTo( HttpStatus.OK );
+        assertThat( body( ok ).get( "token_type" ).asText() ).isEqualTo( "Bearer" );
+        final ArgumentCaptor<IssueAccessTokenParams> token = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
+        verify( accessTokenService ).issue( token.capture() );
+        assertThat( token.getValue().getKeyThumbprint() ).isNull();
+    }
+
+    @Test
+    void revoking_needs_no_proof_for_a_grant_bound_to_a_key()
+    {
+        final Grant grant = Grant.create()
+            .id( "grant-1" )
+            .subject( ALICE )
+            .clientId( "cli" )
+            .createdAt( now )
+            .rotatedAt( now )
+            .expiresAt( now.plusSeconds( 3600 ) )
+            .keyThumbprint( new DpopTestKey().thumbprint() )
+            .build();
+        when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant ) );
+
+        final PortalResponse revoked =
+            handler.handle( request( HttpMethod.POST, "revoke", Map.of( "token", "refresh-1", "client_id", "cli" ) ), IDP, "revoke", UNRESTRICTED );
+
+        assertThat( revoked.getStatus() ).isEqualTo( HttpStatus.OK );
+        verify( grantService ).revoke( ALICE, "grant-1" );
     }
 
     @Test

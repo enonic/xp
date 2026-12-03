@@ -35,6 +35,8 @@ public final class CreateGrantParams
 
     private final @Nullable Duration ttl;
 
+    private final @Nullable String keyThumbprint;
+
     private CreateGrantParams( final Builder builder )
     {
         this.subject = requireNonNull( builder.subject, "subject is required" );
@@ -46,6 +48,8 @@ public final class CreateGrantParams
         this.restriction = builder.restriction;
         this.ttl = builder.ttl;
         checkArgument( ttl == null || ( !ttl.isNegative() && !ttl.isZero() ), "ttl must be positive: %s", ttl );
+        this.keyThumbprint = builder.keyThumbprint;
+        checkArgument( this.keyThumbprint == null || !this.keyThumbprint.isBlank(), "keyThumbprint must not be blank" );
     }
 
     /**
@@ -98,6 +102,15 @@ public final class CreateGrantParams
     }
 
     /**
+     * The JWK SHA-256 thumbprint of the key to bind the grant to (RFC 9449), or null for a grant
+     * any holder of its tokens can use.
+     */
+    public @Nullable String getKeyThumbprint()
+    {
+        return keyThumbprint;
+    }
+
+    /**
      * A builder; the subject is required.
      */
     public static Builder create()
@@ -121,6 +134,8 @@ public final class CreateGrantParams
         private RoleRestriction restriction = RoleRestriction.none();
 
         private @Nullable Duration ttl;
+
+        private @Nullable String keyThumbprint;
 
         private Builder()
         {
@@ -202,6 +217,15 @@ public final class CreateGrantParams
         public Builder ttl( final @Nullable Duration ttl )
         {
             this.ttl = ttl;
+            return this;
+        }
+
+        /**
+         * The JWK SHA-256 thumbprint of the key to bind the grant to; null (the default) for none.
+         */
+        public Builder keyThumbprint( final @Nullable String keyThumbprint )
+        {
+            this.keyThumbprint = keyThumbprint;
             return this;
         }
 

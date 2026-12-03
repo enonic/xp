@@ -24,12 +24,15 @@ public final class RedeemRefreshTokenParams
 
     private final String clientId;
 
+    private final @Nullable String keyThumbprint;
+
     private RedeemRefreshTokenParams( final Builder builder )
     {
         this.refreshToken = requireNonNull( builder.refreshToken, "refreshToken is required" );
         this.idProvider = builder.idProvider;
         this.clientId = requireNonNull( builder.clientId, "clientId is required" );
         checkArgument( !this.clientId.isBlank(), "clientId must not be blank" );
+        this.keyThumbprint = builder.keyThumbprint;
     }
 
     /**
@@ -57,6 +60,15 @@ public final class RedeemRefreshTokenParams
     }
 
     /**
+     * The JWK SHA-256 thumbprint of the key the client proved possession of (RFC 9449), or null if
+     * it proved none. A grant bound to a key is redeemed only with that key.
+     */
+    public @Nullable String getKeyThumbprint()
+    {
+        return keyThumbprint;
+    }
+
+    /**
      * A builder; the refresh token is required.
      */
     public static Builder create()
@@ -74,6 +86,8 @@ public final class RedeemRefreshTokenParams
         private @Nullable IdProviderKey idProvider;
 
         private @Nullable String clientId;
+
+        private @Nullable String keyThumbprint;
 
         private Builder()
         {
@@ -103,6 +117,16 @@ public final class RedeemRefreshTokenParams
         public Builder clientId( final String clientId )
         {
             this.clientId = clientId;
+            return this;
+        }
+
+        /**
+         * The JWK SHA-256 thumbprint of the key the client proved possession of; null (the default)
+         * if it proved none.
+         */
+        public Builder keyThumbprint( final @Nullable String keyThumbprint )
+        {
+            this.keyThumbprint = keyThumbprint;
             return this;
         }
 
