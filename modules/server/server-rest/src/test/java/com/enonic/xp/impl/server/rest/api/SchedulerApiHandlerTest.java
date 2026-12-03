@@ -12,6 +12,7 @@ import com.enonic.xp.scheduler.ScheduleCalendar;
 import com.enonic.xp.scheduler.ScheduledJob;
 import com.enonic.xp.scheduler.ScheduledJobName;
 import com.enonic.xp.scheduler.SchedulerService;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebResponse;
@@ -33,7 +34,7 @@ class SchedulerApiHandlerTest
     void setUp()
     {
         schedulerService = mock( SchedulerService.class );
-        handler = new SchedulerApiHandler( schedulerService );
+        handler = new SchedulerApiHandler( schedulerService, XpScopes::all );
     }
 
     @Test

@@ -7,6 +7,4 @@ allow:
 mount:
   - "web"
   - "management"
-scopes:
-  - "read:content"
-  - "com.example.myapp:write"
+scope: "com.example.myapp:write"

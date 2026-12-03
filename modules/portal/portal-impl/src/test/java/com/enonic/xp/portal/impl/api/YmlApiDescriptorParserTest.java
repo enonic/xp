@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,6 @@ import com.enonic.xp.util.GenericValue;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class YmlApiDescriptorParserTest
@@ -52,24 +52,50 @@ public class YmlApiDescriptorParserTest
         assertEquals( "value_1", schemaConfig.property( "property_1" ).asString() );
         assertEquals( "value_2", schemaConfig.property( "property_2" ).asString() );
 
-        assertEquals( Set.of( "read:content", "myapp:query" ), apiDescriptor.getScopes() );
-        assertTrue( apiDescriptor.isScopeSufficient( Set.of( "myapp:query", "openid" ) ) );
-        assertFalse( apiDescriptor.isScopeSufficient( Set.of( "myapp:other" ) ) );
-        assertFalse( apiDescriptor.isScopeSufficient( Set.of() ), "a token without scopes carries none of them" );
+        assertEquals( Optional.of( "myapp:query" ), apiDescriptor.getScope() );
+        assertEquals( Set.of( "myapp:query" ), apiDescriptor.getSupportedScopes(), "the scope it requires is the one it supports" );
     }
 
     @Test
-    void testScopesAreOptionalAndAreScopeNames()
+    void testScopeIsOptionalAndIsAScopeName()
     {
         final ApplicationKey app = ApplicationKey.from( "myapp" );
         final ApiDescriptor none = YmlApiDescriptorParser.parse( "kind: \"API\"\nallow: [\"role:system.admin\"]\n", app )
             .key( DescriptorKey.from( app, "myapi" ) )
             .build();
-        assertTrue( none.getScopes().isEmpty() );
-        assertTrue( none.isScopeSufficient( Set.of() ) );
+        assertTrue( none.getScope().isEmpty() );
+        assertTrue( none.getSupportedScopes().isEmpty() );
 
         final ApiDescriptor.Builder spaced = YmlApiDescriptorParser.parse(
-            "kind: \"API\"\nallow: [\"role:system.admin\"]\nscopes: [\"read all\"]\n", app ).key( DescriptorKey.from( app, "myapi" ) );
+            "kind: \"API\"\nallow: [\"role:system.admin\"]\nscope: \"read all\"\n", app ).key( DescriptorKey.from( app, "myapi" ) );
+        assertThatThrownBy( spaced::build ).isInstanceOf( IllegalArgumentException.class );
+
+        assertThatThrownBy( () -> YmlApiDescriptorParser.parse( "kind: \"API\"\nallow: [\"role:system.admin\"]\nscope:\n", app ) ).as(
+            "a scope without a value" ).hasRootCauseInstanceOf( NullPointerException.class );
+        assertThatThrownBy(
+            () -> YmlApiDescriptorParser.parse( "kind: \"API\"\nallow: [\"role:system.admin\"]\nscopes: [\"myapp:query\"]\n", app ) ).as(
+            "the list an API took before" ).isInstanceOf( RuntimeException.class );
+    }
+
+    @Test
+    void testSupportedScopesAreListedAndExcludeScope()
+    {
+        final ApplicationKey app = ApplicationKey.from( "myapp" );
+        final ApiDescriptor checksItself = YmlApiDescriptorParser.parse(
+                "kind: \"API\"\nallow: [\"role:system.admin\"]\nsupportedScopes: [\"myapp:orders\", \"myapp:invoices\"]\n", app )
+            .key( DescriptorKey.from( app, "myapi" ) )
+            .build();
+        assertTrue( checksItself.getScope().isEmpty(), "XP requires none at entry" );
+        assertEquals( Set.of( "myapp:orders", "myapp:invoices" ), checksItself.getSupportedScopes() );
+
+        final ApiDescriptor.Builder both = YmlApiDescriptorParser.parse(
+                "kind: \"API\"\nallow: [\"role:system.admin\"]\nscope: \"myapp:orders\"\nsupportedScopes: [\"myapp:invoices\"]\n", app )
+            .key( DescriptorKey.from( app, "myapi" ) );
+        assertThatThrownBy( both::build ).isInstanceOf( IllegalArgumentException.class )
+            .hasMessageContaining( "scope and supportedScopes cannot both be set" );
+
+        final ApiDescriptor.Builder spaced = YmlApiDescriptorParser.parse(
+            "kind: \"API\"\nallow: [\"role:system.admin\"]\nsupportedScopes: [\"read all\"]\n", app ).key( DescriptorKey.from( app, "myapi" ) );
         assertThatThrownBy( spaced::build ).isInstanceOf( IllegalArgumentException.class );
     }
 

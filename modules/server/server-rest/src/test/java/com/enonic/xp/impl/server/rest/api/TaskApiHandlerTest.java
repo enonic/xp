@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
 import com.enonic.xp.portal.sse.SseManager;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskInfo;
 import com.enonic.xp.task.TaskService;
@@ -51,7 +52,7 @@ class TaskApiHandlerTest
     {
         taskService = mock( TaskService.class );
         sseManager = mock( SseManager.class );
-        handler = new TaskApiHandler( taskService, sseManager );
+        handler = new TaskApiHandler( taskService, sseManager, XpScopes::all );
     }
 
     @Test

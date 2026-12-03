@@ -29,6 +29,7 @@ import com.enonic.xp.impl.server.rest.model.ApplicationParams;
 import com.enonic.xp.impl.server.rest.model.ApplicationUninstalledJson;
 import com.enonic.xp.portal.sse.SseManager;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
@@ -98,9 +99,9 @@ public class ApplicationApiHandler
 
     @Activate
     public ApplicationApiHandler( @Reference final ApplicationResourceService applicationResourceService,
-                                  @Reference final MultipartService multipartService, @Reference final SseManager sseManager )
+                                  @Reference final MultipartService multipartService, @Reference final SseManager sseManager, @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.applicationResourceService = applicationResourceService;
         this.multipartService = multipartService;
         this.sseManager = sseManager;

@@ -24,7 +24,6 @@ import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.descriptor.DescriptorKeys;
-import com.enonic.xp.portal.universalapi.OperationScoped;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
@@ -41,7 +40,6 @@ import com.enonic.xp.webapp.WebappService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 class ScopeRegistryTest
 {
@@ -70,12 +68,12 @@ class ScopeRegistryTest
         new ScopeRegistry( applicationService, applicationDescriptorService, apiDescriptorService, registry, siteService, webappService,
                            adminToolDescriptorService );
 
-    private static ApiDescriptor api( final ApplicationKey app, final String name, final String mount, final String... scopes )
+    private static ApiDescriptor api( final ApplicationKey app, final String name, final String mount, final String... scope )
     {
         final ApiDescriptor.Builder builder = ApiDescriptor.create()
             .key( DescriptorKey.from( app, name ) )
-            .allowedPrincipals( PrincipalKeys.from( RoleKeys.ADMIN ) )
-            .scopes( Stream.of( scopes ).map( scope -> scope.contains( ":" ) ? scope : app + ":" + scope ).toArray( String[]::new ) );
+            .allowedPrincipals( PrincipalKeys.from( RoleKeys.ADMIN ) );
+        Stream.of( scope ).map( id -> id.contains( ":" ) ? id : app + ":" + id ).forEach( builder::scope );
         if ( mount != null )
         {
             builder.mount( mount );
@@ -98,7 +96,7 @@ class ScopeRegistryTest
 
     /**
      * Orders has a web API, a management API, an API its web application mounts and one nothing mounts; shop has an API
-     * its site mounts and one an admin tool mounts. Each API accepts scopes of its application; orders' all includes its
+     * its site mounts and one an admin tool mounts. Each API takes a scope of its application; orders' all includes its
      * read and write, and a handler registered with XP accepts XP's repository scopes on the management endpoint.
      */
     @BeforeEach
@@ -110,7 +108,7 @@ class ScopeRegistryTest
         when( shop.getKey() ).thenReturn( SHOP );
         when( applicationService.getInstalledApplications() ).thenReturn( Applications.from( orders, shop ) );
         when( apiDescriptorService.getByApplication( ORDERS ) ).thenReturn(
-            ApiDescriptors.from( api( ORDERS, "web", "web", "read", "write" ), api( ORDERS, "ops", "management", "run" ),
+            ApiDescriptors.from( api( ORDERS, "web", "web", "read" ), api( ORDERS, "webwrite", "web", "write" ), api( ORDERS, "ops", "management", "run" ),
                                  api( ORDERS, "app", null, "use" ), api( ORDERS, "loose", null, "x" ), api( ORDERS, "plain", "web" ) ) );
         when( apiDescriptorService.getByApplication( SHOP ) ).thenReturn(
             ApiDescriptors.from( api( SHOP, "cart", null, "edit" ), api( SHOP, "tool", null, "admin" ) ) );
@@ -145,21 +143,15 @@ class ScopeRegistryTest
     }
 
     /**
-     * A handler as the management APIs are: registered without scopes, its operations taking the repository scopes.
+     * A handler as the management APIs are: registered without a scope, supporting the repository scopes.
      */
     private static final class SnapshotLikeHandler
-        implements UniversalApiHandler, OperationScoped
+        implements UniversalApiHandler
     {
         @Override
-        public Set<String> getOperationScopes()
+        public Set<String> getSupportedScopes()
         {
             return Set.of( "read:repo", "repo" );
-        }
-
-        @Override
-        public Set<String> getRequiredScopes( final WebRequest request )
-        {
-            return Set.of( "repo" );
         }
 
         @Override
@@ -172,8 +164,8 @@ class ScopeRegistryTest
     @Test
     void a_handler_no_mapping_serves_is_not_asked_for_its_scopes()
     {
-        final UniversalApiHandler other = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
-        when( ( (OperationScoped) other ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        final UniversalApiHandler other = mock( UniversalApiHandler.class );
+        when( other.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( other, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read",
@@ -188,7 +180,7 @@ class ScopeRegistryTest
     }
 
     @Test
-    void a_mapping_offers_no_scopes_of_an_api_its_filter_rejects()
+    void a_mapping_supports_no_scopes_of_an_api_its_filter_rejects()
     {
         final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
         assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ) ), false ).getIds() ).containsExactly(
@@ -203,8 +195,8 @@ class ScopeRegistryTest
     @Test
     void a_handler_a_mappings_filter_rejects_is_not_asked_for_its_scopes()
     {
-        final UniversalApiHandler rejected = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
-        when( ( (OperationScoped) rejected ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        final UniversalApiHandler rejected = mock( UniversalApiHandler.class );
+        when( rejected.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
@@ -229,12 +221,13 @@ class ScopeRegistryTest
     }
 
     @Test
-    void a_mapping_offers_the_scopes_its_apis_accept_and_those_that_include_them()
+    void a_mapping_supports_the_scopes_its_apis_support_and_those_that_include_them()
     {
         final String web = DispatchConstants.WEB_CONNECTOR;
         final String[] ordersWeb = {"com.example.orders:all", "com.example.orders:read", "com.example.orders:write"};
         assertThat( servedBy( web, "/api" ) ).containsExactly( ordersWeb );
-        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( ordersWeb );
+        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read" );
+        assertThat( servedBy( web, "/api/com.example.orders:webwrite" ) ).containsExactly( "com.example.orders:all", "com.example.orders:write" );
         assertThat( servedBy( web, "/api/com.example.orders:plain" ) ).isEmpty();
         assertThat( servedBy( web, "/webapp/com.example.orders" ) ).containsExactly( "com.example.orders:use" );
         assertThat( servedBy( web, "/webapp/com.example.shop" ) ).isEmpty();
@@ -264,7 +257,7 @@ class ScopeRegistryTest
     }
 
     @Test
-    void several_mappings_offer_what_any_of_them_does()
+    void several_mappings_support_what_any_of_them_does()
     {
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.WEB_CONNECTOR, "/webapp/com.example.orders" ),
                                                 mapping( DispatchConstants.WEB_CONNECTOR, "/site/shop/master" ) ), false ).getIds() ).containsExactly(

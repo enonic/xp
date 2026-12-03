@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import com.enonic.xp.security.token.XpScopes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +36,7 @@ class SystemApiHandlerTest
     void setUp()
     {
         taskService = mock( TaskService.class );
-        handler = new SystemApiHandler( taskService );
+        handler = new SystemApiHandler( taskService, XpScopes::all );
         when( taskService.submitTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
         when( taskService.submitLocalTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
         handler.addReporter( new TextReporter( "dump.threads" ) );

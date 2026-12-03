@@ -26,6 +26,11 @@ public final class HasScopeHandler
         return this.scopeService.get().hasScope( this.scope );
     }
 
+    public String insufficientScopeChallenge()
+    {
+        return this.scopeService.get().insufficientScopeChallenge( this.scope );
+    }
+
     @Override
     public void initialize( final BeanContext context )
     {

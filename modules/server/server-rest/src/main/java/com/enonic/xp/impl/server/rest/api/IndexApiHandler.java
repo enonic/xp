@@ -21,6 +21,7 @@ import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.repository.Repository;
 import com.enonic.xp.repository.RepositoryId;
 import com.enonic.xp.repository.RepositoryService;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
@@ -60,9 +61,9 @@ public class IndexApiHandler
 
     @Activate
     public IndexApiHandler( @Reference final IndexService indexService, @Reference final RepositoryService repositoryService,
-                            @Reference final TaskService taskService )
+                            @Reference final TaskService taskService, @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.indexService = indexService;
         this.repositoryService = repositoryService;
         this.taskService = taskService;

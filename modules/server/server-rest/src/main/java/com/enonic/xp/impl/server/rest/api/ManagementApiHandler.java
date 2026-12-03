@@ -17,8 +17,8 @@ import com.google.common.net.MediaType;
 import com.enonic.xp.core.internal.json.ObjectMapperHelper;
 import com.enonic.xp.impl.server.rest.model.TaskResultJson;
 import com.enonic.xp.portal.handler.WebHandlerHelper;
-import com.enonic.xp.portal.universalapi.OperationScoped;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.web.HttpMethod;
@@ -33,16 +33,16 @@ import com.enonic.xp.web.WebResponse;
  * verb before the {@link ManagementApiPolicy} check, so an alias can never reach an operation its verb would not.
  */
 public abstract class ManagementApiHandler
-    implements UniversalApiHandler, OperationScoped
+    implements UniversalApiHandler
 {
     protected static final ObjectMapper MAPPER = ObjectMapperHelper.create();
 
     private static final Pattern PLACEHOLDER = Pattern.compile( "\\{([a-zA-Z]+)}" );
 
     /**
-     * The area of XP each management API belongs to, which names the scopes it accepts: {@code read:<area>} for
-     * reading, {@code <area>} for anything else. As the scope depends on the request, the APIs are registered without
-     * scopes and say which one a request takes; XP checks it before calling them. An API in no area takes no scope.
+     * The area of XP each management API belongs to, which names the scope a request requires: {@code read:<area>}
+     * for reading, {@code <area>} for anything else. As the scope depends on the request, the APIs are registered
+     * without a scope and check it themselves, once the route is known. An API in no area requires no scope.
      */
     private static final Map<String, String> AREAS =
         Map.ofEntries( Map.entry( "server:content", XpScopes.CONTENT ), Map.entry( "server:project", XpScopes.CONTENT ),
@@ -55,11 +55,14 @@ public abstract class ManagementApiHandler
 
     private final String descriptorKey;
 
+    private final ScopeService scopeService;
+
     private final List<Route> routes = new ArrayList<>();
 
-    protected ManagementApiHandler( final String descriptorKey )
+    protected ManagementApiHandler( final String descriptorKey, final ScopeService scopeService )
     {
         this.descriptorKey = descriptorKey;
+        this.scopeService = scopeService;
     }
 
     public final String getDescriptorKey()
@@ -96,6 +99,15 @@ public abstract class ManagementApiHandler
                 : error( HttpStatus.NOT_FOUND, String.format( "Path [%s] not found in API [%s]", match.apiPath, descriptorKey ) );
         }
         final Route route = match.route.get();
+
+        final Optional<String> missingScope = scopeOf( route ).filter( scope -> !scopeService.hasScope( scope ) );
+        if ( missingScope.isPresent() )
+        {
+            return WebResponse.create()
+                .status( HttpStatus.FORBIDDEN )
+                .header( "WWW-Authenticate", scopeService.insufficientScopeChallenge( missingScope.get() ) )
+                .build();
+        }
 
         if ( route.verb != null && !ManagementApiPolicy.of( descriptorKey ).allows( route.verb ) )
         {
@@ -143,37 +155,23 @@ public abstract class ManagementApiHandler
     }
 
     /**
-     * The scopes of the routes the API has, so an API that only reads takes no scope for changing, and one that only
-     * changes none for reading.
+     * The scopes of the routes the API has, so an API that only reads supports no scope for changing, and one that
+     * only changes none for reading.
      */
     @Override
-    public final Set<String> getOperationScopes()
+    public final Set<String> getSupportedScopes()
     {
-        return routes.stream().map( this::scopeOf ).flatMap( Set::stream ).collect( Collectors.toUnmodifiableSet() );
+        return routes.stream().map( this::scopeOf ).flatMap( Optional::stream ).collect( Collectors.toUnmodifiableSet() );
     }
 
     /**
-     * The scope of the route the request is for. A request no route is for takes none: it is answered as not found or
-     * not allowed whatever the token.
+     * A route that reads requires the read scope of the API's area, any other the area's own; a wider scope of XP's
+     * includes them. A route of an API in no area requires none.
      */
-    @Override
-    public final Set<String> getRequiredScopes( final WebRequest request )
+    private Optional<String> scopeOf( final Route route )
     {
-        return match( request ).route.map( this::scopeOf ).orElse( Set.of() );
-    }
-
-    /**
-     * A route that reads takes the read scope of the API's area, any other the area's own; a wider scope of XP's
-     * includes them. A route of an API in no area takes none.
-     */
-    private Set<String> scopeOf( final Route route )
-    {
-        final String area = AREAS.get( descriptorKey );
-        if ( area == null )
-        {
-            return Set.of();
-        }
-        return Set.of( route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? XpScopes.read( area ) : area );
+        return Optional.ofNullable( AREAS.get( descriptorKey ) )
+            .map( area -> route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? XpScopes.read( area ) : area );
     }
 
     protected final WebResponse json( final Object body )

@@ -14,6 +14,7 @@ import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.repository.Repository;
 import com.enonic.xp.repository.RepositoryId;
 import com.enonic.xp.repository.RepositoryService;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
@@ -32,9 +33,10 @@ public class RepositoryApiHandler
     private final RepositoryService repositoryService;
 
     @Activate
-    public RepositoryApiHandler( @Reference final RepositoryService repositoryService )
+    public RepositoryApiHandler( @Reference final RepositoryService repositoryService,
+                                 @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.repositoryService = repositoryService;
 
         route( HttpMethod.GET, "/", "list", this::list );

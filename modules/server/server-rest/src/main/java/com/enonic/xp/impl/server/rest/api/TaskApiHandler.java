@@ -20,6 +20,7 @@ import com.enonic.xp.event.EventListener;
 import com.enonic.xp.impl.server.rest.model.TaskInfoJson;
 import com.enonic.xp.portal.sse.SseManager;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskInfo;
 import com.enonic.xp.task.TaskService;
@@ -60,9 +61,10 @@ public class TaskApiHandler
     private final SseManager sseManager;
 
     @Activate
-    public TaskApiHandler( @Reference final TaskService taskService, @Reference final SseManager sseManager )
+    public TaskApiHandler( @Reference final TaskService taskService, @Reference final SseManager sseManager,
+                           @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.taskService = taskService;
         this.sseManager = sseManager;
 

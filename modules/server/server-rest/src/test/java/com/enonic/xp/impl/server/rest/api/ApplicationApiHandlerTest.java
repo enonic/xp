@@ -25,6 +25,7 @@ import com.enonic.xp.impl.server.rest.IconHash;
 import com.enonic.xp.impl.server.rest.model.ApplicationInfoJson;
 import com.enonic.xp.impl.server.rest.model.ApplicationParams;
 import com.enonic.xp.portal.sse.SseManager;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.util.GenericValue;
 import com.enonic.xp.util.Version;
 import com.enonic.xp.web.HttpMethod;
@@ -65,7 +66,7 @@ class ApplicationApiHandlerTest
         applicationResourceService = mock( ApplicationResourceService.class );
         multipartService = mock( MultipartService.class );
         sseManager = mock( SseManager.class );
-        handler = new ApplicationApiHandler( applicationResourceService, multipartService, sseManager );
+        handler = new ApplicationApiHandler( applicationResourceService, multipartService, sseManager, XpScopes::all );
     }
 
     @Test

@@ -12,7 +12,6 @@ import org.osgi.service.component.annotations.ReferencePolicy;
 
 import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.descriptor.DescriptorKey;
-import com.enonic.xp.portal.universalapi.OperationScoped;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 
@@ -48,11 +47,6 @@ public class DynamicUniversalApiHandlerRegistry
     public void addApiHandler( final UniversalApiHandler apiHandler, final Map<String, ?> properties )
     {
         final ApiDescriptor apiDescriptor = createDynamicApiDescriptor( properties );
-        if ( apiHandler instanceof OperationScoped && !apiDescriptor.getScopes().isEmpty() )
-        {
-            throw new IllegalArgumentException(
-                "API [" + apiDescriptor.getKey() + "] says which scopes its operations take; register it without scopes" );
-        }
         this.dynamicApiHandlers.add( new DynamicUniversalApiHandler( apiHandler, apiDescriptor ) );
     }
 
@@ -84,9 +78,13 @@ public class DynamicUniversalApiHandlerRegistry
         {
             builder.mount( resolveMount( properties.get( "mount" ) ) );
         }
-        if ( properties.get( "scopes" ) != null )
+        if ( properties.containsKey( "scopes" ) )
         {
-            builder.scopes( resolveScopes( properties.get( "scopes" ) ) );
+            throw new IllegalArgumentException( "Invalid scopes. An API is registered with one scope." );
+        }
+        if ( properties.get( "scope" ) != null )
+        {
+            builder.scope( resolveScope( properties.get( "scope" ) ) );
         }
 
         return builder.build();
@@ -103,13 +101,12 @@ public class DynamicUniversalApiHandlerRegistry
         };
     }
 
-    private String[] resolveScopes( final Object scopes )
+    private String resolveScope( final Object scope )
     {
-        return switch ( scopes )
+        return switch ( scope )
         {
-            case String s -> new String[]{s};
-            case String[] strings -> strings;
-            default -> throw new IllegalArgumentException( "Invalid scopes. Value must be string or string array." );
+            case String s -> s;
+            default -> throw new IllegalArgumentException( "Invalid scope. Value must be a string." );
         };
     }
 

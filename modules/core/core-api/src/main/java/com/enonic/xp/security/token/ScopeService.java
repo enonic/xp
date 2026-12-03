@@ -1,7 +1,5 @@
 package com.enonic.xp.security.token;
 
-import java.util.Collection;
-import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 
@@ -31,24 +29,20 @@ public interface ScopeService
      */
     default boolean hasScope( final String scope )
     {
-        return hasAnyScope( Set.of( scope ) );
+        final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
+        return accessToken == null || getScopes().expand( accessToken.getScope() ).contains( scope );
     }
 
     /**
-     * Whether the current request may use one of several scopes: its access token was granted one of them, or a scope
-     * that includes one. A request that carries no access token passes. Use this to check an operation that takes any
-     * of a list of scopes: the defined scopes are looked up once for the whole list.
+     * The {@code WWW-Authenticate} value that answers a request whose access token lacks a scope: a Bearer challenge
+     * with the error {@code insufficient_scope} that names the scope (RFC 6750, section 3.1). Send it with status 403
+     * from an API that finds out which scope an operation takes while it handles the request.
      *
-     * @param scopes the ids of the scopes, one of which is enough
+     * @param scope the id of the scope the operation takes
      */
-    default boolean hasAnyScope( final Collection<String> scopes )
+    default String insufficientScopeChallenge( final String scope )
     {
-        final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
-        if ( accessToken == null )
-        {
-            return true;
-        }
-        final Set<String> granted = getScopes().expand( accessToken.getScope() );
-        return scopes.stream().anyMatch( granted::contains );
+        ScopeNames.checkScope( scope );
+        return "Bearer error=\"insufficient_scope\", scope=\"" + scope + "\"";
     }
 }

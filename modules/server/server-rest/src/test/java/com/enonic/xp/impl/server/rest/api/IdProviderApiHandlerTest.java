@@ -10,6 +10,7 @@ import com.enonic.xp.security.IdProviderConfig;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.IdProviders;
 import com.enonic.xp.security.SecurityService;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebResponse;
@@ -30,7 +31,7 @@ class IdProviderApiHandlerTest
     void setUp()
     {
         securityService = mock( SecurityService.class );
-        handler = new IdProviderApiHandler( securityService );
+        handler = new IdProviderApiHandler( securityService, XpScopes::all );
     }
 
     @Test

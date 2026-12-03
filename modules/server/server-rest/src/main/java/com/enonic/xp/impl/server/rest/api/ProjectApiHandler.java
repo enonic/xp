@@ -12,6 +12,7 @@ import com.enonic.xp.content.ContentService;
 import com.enonic.xp.impl.server.rest.ProjectJsonFactory;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.project.ProjectService;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
@@ -29,9 +30,10 @@ public class ProjectApiHandler
     private final ProjectJsonFactory projectJsonFactory;
 
     @Activate
-    public ProjectApiHandler( @Reference final ProjectService projectService, @Reference final ContentService contentService )
+    public ProjectApiHandler( @Reference final ProjectService projectService, @Reference final ContentService contentService,
+                              @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.projectJsonFactory = new ProjectJsonFactory( projectService, contentService );
 
         route( HttpMethod.GET, "/", "list", this::list );

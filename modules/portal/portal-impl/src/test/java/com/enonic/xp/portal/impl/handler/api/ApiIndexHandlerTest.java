@@ -20,7 +20,6 @@ import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.portal.impl.api.ApiConfig;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
-import com.enonic.xp.portal.universalapi.OperationScoped;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
@@ -41,7 +40,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 class ApiIndexHandlerTest
 {
@@ -67,19 +65,13 @@ class ApiIndexHandlerTest
         this.handler.activate( apiConfig );
     }
 
-    private static final class OperationScopedHandler
-        implements UniversalApiHandler, OperationScoped
+    private static final class SelfCheckingHandler
+        implements UniversalApiHandler
     {
         @Override
-        public Set<String> getOperationScopes()
+        public Set<String> getSupportedScopes()
         {
             return Set.of( "repo", "read:repo" );
-        }
-
-        @Override
-        public Set<String> getRequiredScopes( final WebRequest request )
-        {
-            return Set.of( "repo" );
         }
 
         @Override
@@ -94,12 +86,12 @@ class ApiIndexHandlerTest
         throws Exception
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
-        universalApiHandlerRegistry.addApiHandler( new OperationScopedHandler(),
+        universalApiHandlerRegistry.addApiHandler( new SelfCheckingHandler(),
                                                    Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.ADMIN.toString() ) );
         universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
                                                    Map.of( "key", "myapp:orders", "mount", "web", "allowedPrincipals",
-                                                           RoleKeys.EVERYONE.toString(), "scopes", new String[]{"myapp:write", "myapp:read"} ) );
+                                                           RoleKeys.EVERYONE.toString(), "scope", "myapp:write" ) );
         universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
                                                    Map.of( "key", "myapp:plain", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString() ) );
@@ -108,9 +100,9 @@ class ApiIndexHandlerTest
 
         @SuppressWarnings("unchecked") final List<Map<String, Object>> resources =
             ( (Map<String, List<Map<String, Object>>>) webResponse.getBody() ).get( "resources" );
-        assertEquals( List.of( "read:repo", "repo" ), resources.get( 0 ).get( "scopes" ), "the scopes its operations take" );
-        assertEquals( List.of( "myapp:read", "myapp:write" ), resources.get( 1 ).get( "scopes" ), "the scopes it is registered with" );
-        assertEquals( List.of(), resources.get( 2 ).get( "scopes" ) );
+        assertEquals( List.of( "read:repo", "repo" ), resources.get( 0 ).get( "supportedScopes" ), "the scopes the handler supports" );
+        assertEquals( List.of( "myapp:write" ), resources.get( 1 ).get( "supportedScopes" ), "the scope it is registered with" );
+        assertEquals( List.of(), resources.get( 2 ).get( "supportedScopes" ) );
     }
 
     @Test
@@ -118,11 +110,11 @@ class ApiIndexHandlerTest
         throws Exception
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
-        final OperationScopedHandler listed = new OperationScopedHandler();
+        final SelfCheckingHandler listed = new SelfCheckingHandler();
         universalApiHandlerRegistry.addApiHandler( listed, Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                                    RoleKeys.ADMIN.toString() ) );
-        final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
-        when( ( (OperationScoped) managementOnly ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class );
+        when( managementOnly.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         universalApiHandlerRegistry.addApiHandler( managementOnly, Map.of( "key", "server:dump", "mount", "management", "allowedPrincipals",
                                                                            RoleKeys.ADMIN.toString() ) );
 

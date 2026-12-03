@@ -8,6 +8,7 @@ import org.mockito.ArgumentCaptor;
 
 import com.enonic.xp.content.SyncContentService;
 import com.enonic.xp.project.ProjectService;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.task.SubmitLocalTaskParams;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
@@ -34,7 +35,7 @@ class ContentApiHandlerTest
     void setUp()
     {
         taskService = mock( TaskService.class );
-        handler = new ContentApiHandler( mock( ProjectService.class ), mock( SyncContentService.class ), taskService );
+        handler = new ContentApiHandler( mock( ProjectService.class ), mock( SyncContentService.class ), taskService, XpScopes::all );
         when( taskService.submitLocalTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
     }
 

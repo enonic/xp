@@ -17,6 +17,7 @@ import com.enonic.xp.index.UpdateIndexSettingsResult;
 import com.enonic.xp.repository.Repository;
 import com.enonic.xp.repository.RepositoryId;
 import com.enonic.xp.repository.RepositoryService;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
@@ -54,7 +55,7 @@ class IndexApiHandlerTest
         indexService = mock( IndexService.class );
         repositoryService = mock( RepositoryService.class );
         taskService = mock( TaskService.class );
-        handler = new IndexApiHandler( indexService, repositoryService, taskService );
+        handler = new IndexApiHandler( indexService, repositoryService, taskService, XpScopes::all );
 
         when( repositoryService.get( REPO ) ).thenReturn(
             Repository.create().id( REPO ).branches( Branch.from( "draft" ), Branch.from( "master" ) ).build() );

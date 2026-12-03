@@ -13,6 +13,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.IdProvider;
 import com.enonic.xp.security.SecurityService;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
@@ -31,9 +32,10 @@ public class IdProviderApiHandler
     private final SecurityService securityService;
 
     @Activate
-    public IdProviderApiHandler( @Reference final SecurityService securityService )
+    public IdProviderApiHandler( @Reference final SecurityService securityService,
+                                 @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.securityService = securityService;
 
         route( HttpMethod.GET, "/", "list", this::list );

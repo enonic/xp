@@ -1,5 +1,6 @@
 package com.enonic.xp.api;
 
+import java.util.Optional;
 import java.util.Set;
 
 import com.google.common.base.Preconditions;
@@ -35,7 +36,9 @@ public final class ApiDescriptor
 
     private final GenericValue schemaConfig;
 
-    private final ImmutableSet<String> scopes;
+    private final String scope;
+
+    private final ImmutableSet<String> supportedScopes;
 
     private ApiDescriptor( final Builder builder )
     {
@@ -52,8 +55,18 @@ public final class ApiDescriptor
         this.documentationUrl = builder.documentationUrl;
         this.mount = builder.mount;
         this.schemaConfig = builder.schemaConfig.build();
-        this.scopes = builder.scopes;
-        this.scopes.forEach( ScopeNames::checkScope );
+        this.scope = builder.scope;
+        if ( this.scope != null )
+        {
+            ScopeNames.checkScope( this.scope );
+            Preconditions.checkArgument( builder.supportedScopes.isEmpty(), "scope and supportedScopes cannot both be set" );
+            this.supportedScopes = ImmutableSet.of( this.scope );
+        }
+        else
+        {
+            builder.supportedScopes.forEach( ScopeNames::checkScope );
+            this.supportedScopes = builder.supportedScopes;
+        }
     }
 
     public DescriptorKey getKey()
@@ -102,24 +115,21 @@ public final class ApiDescriptor
     }
 
     /**
-     * The ids of the scopes the API accepts, XP's or an application's. Empty when the API asks for
-     * none.
+     * The id of the scope the API requires of every request, XP's or an application's. XP checks it before the API
+     * is called. Empty when the API requires none, or decides itself which of its supported scopes a request requires.
      */
-    public Set<String> getScopes()
+    public Optional<String> getScope()
     {
-        return scopes;
+        return Optional.ofNullable( scope );
     }
 
     /**
-     * Whether a token may call the API. An API that accepts no scopes asks for none; otherwise the
-     * token must carry one of them, itself or through a scope that includes it, so a token without
-     * scopes does not pass.
-     *
-     * @param tokenScope the token's scopes, with those they include
+     * The ids of the scopes the API supports: the one it requires of every request, or those it checks itself while
+     * handling a request. XP lists them in the metadata and grants them to clients.
      */
-    public boolean isScopeSufficient( final Set<String> tokenScope )
+    public Set<String> getSupportedScopes()
     {
-        return scopes.isEmpty() || scopes.stream().anyMatch( tokenScope::contains );
+        return supportedScopes;
     }
 
     public boolean isAccessAllowed( final PrincipalKeys principalKeys )
@@ -152,7 +162,9 @@ public final class ApiDescriptor
 
         private final GenericValue.ObjectBuilder schemaConfig = GenericValue.newObject();
 
-        private ImmutableSet<String> scopes = ImmutableSet.of();
+        private String scope;
+
+        private ImmutableSet<String> supportedScopes = ImmutableSet.of();
 
         private Builder()
         {
@@ -226,9 +238,15 @@ public final class ApiDescriptor
             return this;
         }
 
-        public Builder scopes( final String... scopes )
+        public Builder scope( final String scope )
         {
-            this.scopes = ImmutableSet.copyOf( scopes );
+            this.scope = requireNonNull( scope, "scope cannot be null" );
+            return this;
+        }
+
+        public Builder supportedScopes( final String... supportedScopes )
+        {
+            this.supportedScopes = ImmutableSet.copyOf( supportedScopes );
             return this;
         }
 

@@ -2,7 +2,6 @@ package com.enonic.xp.security.token;
 
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -115,43 +114,13 @@ class ScopeTest
         assertThat( hasScope( null, "app:all" ) ).isTrue();
     }
 
-    private static boolean hasAnyScope( final AccessTokenInfo accessToken, final AtomicInteger lookups, final String... scopes )
-    {
-        final ScopeService service = () -> {
-            lookups.incrementAndGet();
-            return SCOPES;
-        };
-        final AuthenticationInfo authInfo = AuthenticationInfo.create()
-            .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
-            .accessToken( accessToken )
-            .build();
-        return ContextBuilder.copyOf( ContextAccessor.current() )
-            .authInfo( authInfo )
-            .build()
-            .callWith( () -> service.hasAnyScope( List.of( scopes ) ) );
-    }
-
     @Test
-    void a_request_may_use_any_of_several_scopes_when_its_token_carries_one()
+    void the_challenge_for_a_missing_scope_names_it()
     {
-        final AccessTokenInfo write = AccessTokenInfo.create().issuer( "xp" ).scope( List.of( "app:write" ) ).build();
-        final AtomicInteger lookups = new AtomicInteger();
-
-        assertThat( hasAnyScope( write, lookups, "other:x", "other:y", "app:read" ) ).isTrue();
-        assertThat( lookups ).as( "the defined scopes are looked up once for the whole check" ).hasValue( 1 );
-
-        assertThat( hasAnyScope( write, lookups, "other:x", "other:y", "app:all" ) ).isFalse();
-        assertThat( lookups ).hasValue( 2 );
-
-        assertThat( hasAnyScope( write, lookups ) ).as( "none of no scopes" ).isFalse();
-    }
-
-    @Test
-    void a_request_without_a_token_may_use_any_of_several_scopes_without_a_lookup()
-    {
-        final AtomicInteger lookups = new AtomicInteger();
-
-        assertThat( hasAnyScope( null, lookups, "app:all", "other:x" ) ).isTrue();
-        assertThat( lookups ).hasValue( 0 );
+        final ScopeService service = () -> SCOPES;
+        assertThat( service.insufficientScopeChallenge( "app:write" ) ).isEqualTo(
+            "Bearer error=\"insufficient_scope\", scope=\"app:write\"" );
+        assertThatThrownBy( () -> service.insufficientScopeChallenge( "app:write\", x=\"y" ) ).isInstanceOf(
+            IllegalArgumentException.class );
     }
 }

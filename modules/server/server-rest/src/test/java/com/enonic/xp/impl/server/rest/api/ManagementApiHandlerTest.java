@@ -5,6 +5,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
@@ -155,7 +156,7 @@ class ManagementApiHandlerTest
     {
         TestHandler()
         {
-            super( "server:test" );
+            super( "server:test", XpScopes::all );
             route( HttpMethod.GET, "/", "list", ( request, params ) -> text( "list" ) );
             // literal routes are registered before the {name} capture: routes match in registration order
             route( HttpMethod.GET, "/param", "param", ( request, params ) -> text( "param:" + param( request, "name" ) ) );

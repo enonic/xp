@@ -9,6 +9,7 @@ import org.mockito.ArgumentCaptor;
 import com.enonic.xp.node.DeleteSnapshotParams;
 import com.enonic.xp.node.DeleteSnapshotsResult;
 import com.enonic.xp.node.SnapshotResults;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.snapshot.SnapshotService;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskId;
@@ -43,7 +44,7 @@ class SnapshotApiHandlerTest
     {
         snapshotService = mock( SnapshotService.class );
         taskService = mock( TaskService.class );
-        handler = new SnapshotApiHandler( snapshotService, taskService );
+        handler = new SnapshotApiHandler( snapshotService, taskService, XpScopes::all );
         when( taskService.submitTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
     }
 
