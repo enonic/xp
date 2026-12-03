@@ -149,8 +149,11 @@ public interface VirtualHost
      * {@code deniedStatus.anonymous} setting): {@code 401 Unauthorized} by default, which asks the
      * vhost's id provider to log them in. {@code 403 Forbidden} refuses without a login prompt;
      * on such a vhost no {@code 403} sent to an anonymous visitor brings up the login page.
-     * {@code 402 Payment Required} leaves the response to the site's error handler, and
-     * {@code 404 Not Found} answers as if the content did not exist.
+     * {@code 402 Payment Required} leaves the response to the site's error handler.
+     * {@code 404 Not Found} handles the request as if the content did not exist: unreadable content
+     * and an unreadable site count as absent, so controller mappings and error handlers answer as they
+     * do for a missing path. Every {@code 404} on a vhost that hides content from anyone carries
+     * {@code Cache-Control: private, no-store}.
      */
     HttpStatus getAnonymousDeniedStatus();
 
@@ -159,7 +162,8 @@ public interface VirtualHost
      * {@code deniedStatus.authenticated} setting): {@code 403 Forbidden} by default.
      * {@code 401 Unauthorized} asks the vhost's id provider to log them in again, for instance as
      * another user, {@code 402 Payment Required} leaves the response to the site's error handler,
-     * and {@code 404 Not Found} answers as if the content did not exist.
+     * and {@code 404 Not Found} handles the request as if the content did not exist, as described for
+     * {@link #getAnonymousDeniedStatus()}.
      */
     HttpStatus getAuthenticatedDeniedStatus();
 }

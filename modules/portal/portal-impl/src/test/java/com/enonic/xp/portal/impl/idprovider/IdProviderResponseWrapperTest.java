@@ -294,6 +294,7 @@ class IdProviderResponseWrapperTest
         final HttpServletResponse httpServletResponse = Mockito.mock( HttpServletResponse.class );
 
         final VirtualHost virtualHost = Mockito.mock( VirtualHost.class );
+        Mockito.when( virtualHost.getDefaultIdProviderKey() ).thenReturn( IdProviderKey.system() );
         Mockito.when( virtualHost.getIdProviders() ).thenReturn( Map.of( IdProviderKey.system(), idProvider() ) );
         Mockito.when( virtualHost.getAnonymousDeniedStatus() ).thenReturn( HttpStatus.FORBIDDEN );
         Mockito.when( httpServletRequest.getAttribute( VirtualHost.class.getName() ) ).thenReturn( virtualHost );

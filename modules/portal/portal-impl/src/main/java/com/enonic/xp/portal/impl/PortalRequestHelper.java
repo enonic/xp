@@ -79,10 +79,28 @@ public final class PortalRequestHelper
         {
             return WebException.forbidden( forbiddenMessage );
         }
-        final HttpStatus status = ContextAccessor.current().getAuthInfo().isAuthenticated()
+        final HttpStatus status = deniedStatus( virtualHost );
+        return new WebException( status, status == HttpStatus.NOT_FOUND ? notFoundMessage : forbiddenMessage );
+    }
+
+    public static boolean hidesDenied( final WebRequest request )
+    {
+        final VirtualHost virtualHost = request.getVirtualHost();
+        return virtualHost != null && deniedStatus( virtualHost ) == HttpStatus.NOT_FOUND;
+    }
+
+    public static boolean hidesDeniedFromAnyone( final WebRequest request )
+    {
+        final VirtualHost virtualHost = request.getVirtualHost();
+        return virtualHost != null && ( virtualHost.getAnonymousDeniedStatus() == HttpStatus.NOT_FOUND ||
+            virtualHost.getAuthenticatedDeniedStatus() == HttpStatus.NOT_FOUND );
+    }
+
+    private static HttpStatus deniedStatus( final VirtualHost virtualHost )
+    {
+        return ContextAccessor.current().getAuthInfo().isAuthenticated()
             ? virtualHost.getAuthenticatedDeniedStatus()
             : virtualHost.getAnonymousDeniedStatus();
-        return new WebException( status, status == HttpStatus.NOT_FOUND ? notFoundMessage : forbiddenMessage );
     }
 
     public static boolean isReadable( final Content content )

@@ -18,6 +18,7 @@ import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.RenderMode;
 import com.enonic.xp.portal.handler.BasePortalHandler;
+import com.enonic.xp.portal.impl.PortalRequestHelper;
 import com.enonic.xp.portal.impl.handler.PathMatchers;
 import com.enonic.xp.project.Project;
 import com.enonic.xp.project.ProjectName;
@@ -95,22 +96,24 @@ public class SiteHandler
             return portalRequest;
         }
 
-        final Content content = callAsContentAdmin( repositoryId, branch, () -> getContentByPath( contentPath ) );
+        final boolean hidesDenied = PortalRequestHelper.hidesDenied( portalRequest );
+        final Content found = callAsContentAdmin( repositoryId, branch, () -> getContentByPath( contentPath ) );
+        final Content content = found != null && hidesDenied && !PortalRequestHelper.isReadable( found ) ? null : found;
 
+        final Site site;
         if ( content != null )
         {
             portalRequest.setContent( content );
             portalRequest.setContentPath( content.getPath() );
-            portalRequest.setSite( content.isSite()
-                                       ? (Site) content
-                                       : callAsContentAdmin( repositoryId, branch,
-                                                             () -> this.contentService.findNearestSiteByPath( content.getPath() ) ) );
+            site = content.isSite()
+                ? (Site) content
+                : callAsContentAdmin( repositoryId, branch, () -> this.contentService.findNearestSiteByPath( content.getPath() ) );
         }
         else
         {
-            portalRequest.setSite(
-                callAsContentAdmin( repositoryId, branch, () -> this.contentService.findNearestSiteByPath( contentPath ) ) );
+            site = callAsContentAdmin( repositoryId, branch, () -> this.contentService.findNearestSiteByPath( contentPath ) );
         }
+        portalRequest.setSite( site != null && hidesDenied && !PortalRequestHelper.isReadable( site ) ? null : site );
 
         return portalRequest;
     }
