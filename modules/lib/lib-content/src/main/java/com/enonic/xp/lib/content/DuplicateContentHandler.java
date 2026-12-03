@@ -6,6 +6,7 @@ import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.content.DuplicateContentParams;
 import com.enonic.xp.lib.content.mapper.DuplicateContentsResultMapper;
+import com.enonic.xp.script.ScriptValue;
 
 public class DuplicateContentHandler
     extends BaseContentHandler
@@ -33,9 +34,9 @@ public class DuplicateContentHandler
         this.contentId = contentId;
     }
 
-    public void setWorkflow( final Map<String, Object> workflow )
+    public void setWorkflow( final ScriptValue workflow )
     {
-        this.workflow = workflow;
+        this.workflow = workflow == null ? null : workflow.getMap();
     }
 
     public void setIncludeChildren( final boolean includeChildren )

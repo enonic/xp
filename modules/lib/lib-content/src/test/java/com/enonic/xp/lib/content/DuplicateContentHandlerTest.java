@@ -1,12 +1,16 @@
 package com.enonic.xp.lib.content;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.DuplicateContentParams;
 import com.enonic.xp.content.DuplicateContentsResult;
+import com.enonic.xp.content.WorkflowState;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class DuplicateContentHandlerTest
     extends BaseContentHandlerTest
@@ -40,6 +44,19 @@ class DuplicateContentHandlerTest
         mockVariant();
 
         runFunction( "/test/DuplicateContentHandlerTest.js", "duplicateAsVariant" );
+    }
+
+    @Test
+    void testDuplicateWithWorkflow()
+    {
+        mockVariant();
+
+        runFunction( "/test/DuplicateContentHandlerTest.js", "duplicateWithWorkflow" );
+
+        final ArgumentCaptor<DuplicateContentParams> captor = ArgumentCaptor.forClass( DuplicateContentParams.class );
+        Mockito.verify( contentService ).duplicate( captor.capture() );
+
+        assertEquals( WorkflowState.IN_PROGRESS, captor.getValue().getWorkflowInfo().getState() );
     }
 
     private void mockVariant()

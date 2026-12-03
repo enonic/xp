@@ -32,3 +32,24 @@ exports.duplicateAsVariant = function () {
         ]
     }, result);
 };
+
+exports.duplicateWithWorkflow = function () {
+    var result = contentLib.duplicate({
+        contentId: '123456',
+        includeChildren: false,
+        variant: true,
+        name: 'variantName',
+        workflow: {
+            state: 'IN_PROGRESS',
+            checks: {}
+        }
+    });
+
+    assert.assertJsonEquals({
+        "contentName": "variant-name",
+        "sourceContentPath": "/path/to/variant-name",
+        "duplicatedContents": [
+            "123456"
+        ]
+    }, result);
+};
