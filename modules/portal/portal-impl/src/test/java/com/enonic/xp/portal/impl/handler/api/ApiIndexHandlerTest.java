@@ -20,7 +20,7 @@ import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.portal.impl.api.ApiConfig;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
-import com.enonic.xp.portal.universalapi.OperationScoped;
+import com.enonic.xp.portal.universalapi.ScopeChecking;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
@@ -67,8 +67,8 @@ class ApiIndexHandlerTest
         this.handler.activate( apiConfig );
     }
 
-    private static final class OperationScopedHandler
-        implements UniversalApiHandler, OperationScoped
+    private static final class ScopeCheckingHandler
+        implements UniversalApiHandler, ScopeChecking
     {
         @Override
         public Set<String> getSupportedScopes()
@@ -88,7 +88,7 @@ class ApiIndexHandlerTest
         throws Exception
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
-        universalApiHandlerRegistry.addApiHandler( new OperationScopedHandler(),
+        universalApiHandlerRegistry.addApiHandler( new ScopeCheckingHandler(),
                                                    Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.ADMIN.toString() ) );
         universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
@@ -112,11 +112,11 @@ class ApiIndexHandlerTest
         throws Exception
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
-        final OperationScopedHandler listed = new OperationScopedHandler();
+        final ScopeCheckingHandler listed = new ScopeCheckingHandler();
         universalApiHandlerRegistry.addApiHandler( listed, Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                                    RoleKeys.ADMIN.toString() ) );
-        final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
-        when( ( (OperationScoped) managementOnly ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class, withSettings().extraInterfaces( ScopeChecking.class ) );
+        when( ( (ScopeChecking) managementOnly ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         universalApiHandlerRegistry.addApiHandler( managementOnly, Map.of( "key", "server:dump", "mount", "management", "allowedPrincipals",
                                                                            RoleKeys.ADMIN.toString() ) );
 

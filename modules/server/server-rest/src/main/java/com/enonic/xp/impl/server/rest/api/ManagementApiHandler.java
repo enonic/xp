@@ -17,7 +17,7 @@ import com.google.common.net.MediaType;
 import com.enonic.xp.core.internal.json.ObjectMapperHelper;
 import com.enonic.xp.impl.server.rest.model.TaskResultJson;
 import com.enonic.xp.portal.handler.WebHandlerHelper;
-import com.enonic.xp.portal.universalapi.OperationScoped;
+import com.enonic.xp.portal.universalapi.ScopeChecking;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.security.token.XpScopes;
@@ -34,7 +34,7 @@ import com.enonic.xp.web.WebResponse;
  * verb before the {@link ManagementApiPolicy} check, so an alias can never reach an operation its verb would not.
  */
 public abstract class ManagementApiHandler
-    implements UniversalApiHandler, OperationScoped
+    implements UniversalApiHandler, ScopeChecking
 {
     protected static final ObjectMapper MAPPER = ObjectMapperHelper.create();
 

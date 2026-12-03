@@ -18,7 +18,7 @@ import org.jspecify.annotations.NullMarked;
  * A handler that requires the same scope for every request is registered with {@code scope}, and XP checks it.
  */
 @NullMarked
-public interface OperationScoped
+public interface ScopeChecking
 {
     /**
      * The ids of the scopes the handler supports: every scope a request to it may require. XP lists them in the

@@ -4,7 +4,7 @@ import java.util.Set;
 
 import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.web.sse.SseEvent;
-import com.enonic.xp.portal.universalapi.OperationScoped;
+import com.enonic.xp.portal.universalapi.ScopeChecking;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
@@ -46,8 +46,8 @@ public final class DynamicUniversalApiHandler
      */
     public Set<String> getSupportedScopes()
     {
-        return apiHandler instanceof OperationScoped operationScoped
-            ? operationScoped.getSupportedScopes()
+        return apiHandler instanceof ScopeChecking scopeChecking
+            ? scopeChecking.getSupportedScopes()
             : apiDescriptor.getSupportedScopes();
     }
 
