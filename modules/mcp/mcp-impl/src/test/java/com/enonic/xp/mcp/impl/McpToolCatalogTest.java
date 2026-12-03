@@ -19,7 +19,9 @@ import com.enonic.xp.app.Applications;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.mcp.McpDescriptor;
+import com.enonic.xp.mcp.impl.McpToolCatalog.InsufficientScope;
 import com.enonic.xp.security.PrincipalKeys;
+import com.enonic.xp.security.token.XpScopes;
 
 import io.modelcontextprotocol.modern.McpException;
 import io.modelcontextprotocol.modern.McpSchema.CallToolOutcome;
@@ -498,6 +500,36 @@ class McpToolCatalogTest
         sharedCatalog.refresh();
         assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__g__t" ).build() ) )
             .isInstanceOf( McpException.class ).hasMessageContaining( "no longer available" );
+        verifyNoInteractions( executor );
+    }
+
+    @Test
+    void scope_changes_refresh_the_inventory_and_invalidate_retained_bindings()
+    {
+        final var shared = new McpCatalog( descriptors, applications, XpScopes::all );
+        final var repository = new McpToolCatalog( shared, executor );
+        started( "app" );
+        final var group = group( "app:g", "t" );
+        groups( "app", group );
+        shared.refresh();
+        final var binding = repository.find( context, "app__g__t" );
+        assertThat( binding ).isNotNull();
+        final var baseline = shared.snapshot();
+        final var scope = XpScopes.read( XpScopes.APP );
+
+        groups( "app", new LoadedMcpGroup( group.descriptor(), group.tools(), Map.of( "t", scope ) ) );
+        shared.refresh();
+        assertThat( shared.snapshot() ).isNotSameAs( baseline );
+        assertThat( shared.scopes() ).containsExactly( scope );
+        assertThat( repository.list( context, null ).tools() ).containsExactly( binding.definition() );
+        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__g__t" ).build() ) )
+            .isInstanceOf( McpException.class ).hasMessageContaining( "no longer available" );
+        assertThatThrownBy( () -> repository.find( context, "app__g__t" ) )
+            .isInstanceOfSatisfying( InsufficientScope.class, error -> {
+                assertThat( error.error().code() ).isEqualTo( InsufficientScope.CODE );
+                assertThat( error.scope() ).isEqualTo( scope );
+                assertThat( error ).hasMessageContaining( scope );
+            } );
         verifyNoInteractions( executor );
     }
 

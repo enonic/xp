@@ -9,8 +9,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -26,6 +28,7 @@ import org.eclipse.jetty.server.ServerConnector;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -45,6 +48,7 @@ import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.mcp.McpDescriptor;
 import com.enonic.xp.mcp.McpInvocation;
+import com.enonic.xp.mcp.impl.McpToolCatalog.InsufficientScope;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalRequestAccessor;
 import com.enonic.xp.portal.controller.ControllerScriptFactory;
@@ -63,10 +67,13 @@ import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.Scope;
+import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.security.token.XpScopes;
 
 import com.enonic.xp.server.VersionInfo;
 import com.enonic.xp.site.SiteService;
+import com.enonic.xp.web.ServletResponseBody;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.dispatch.DispatchConstants;
@@ -88,17 +95,21 @@ import io.modelcontextprotocol.modern.server.McpRequestContext;
 import io.modelcontextprotocol.modern.server.feature.McpSyncTool;
 import io.modelcontextprotocol.modern.server.feature.McpSyncToolRepository;
 import io.modelcontextprotocol.modern.server.feature.ToolsPage;
+import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static io.modelcontextprotocol.modern.McpSchema.LATEST_PROTOCOL_VERSION;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -226,7 +237,7 @@ class McpUniversalApiHandlerTest
         when( scripts.execute( controller ) ).thenReturn( exports );
         when( exports.executeBound( any() ) ).thenCallRealMethod();
         when( exports.hasMethod( "execute" ) ).thenReturn( true );
-        when( exports.executeMethod( eq( "execute" ), eq( "echo" ), any( McpArguments.class ), any( McpInvocation.class ) ) ).thenAnswer( invocation -> {
+        when( exports.executeMethod( eq( "execute" ), anyString(), any( McpArguments.class ), any( McpInvocation.class ) ) ).thenAnswer( invocation -> {
             final McpArguments actualArguments = invocation.getArgument( 2 );
             assertThat( actualArguments.map() ).isEqualTo( arguments );
             final var request = PortalRequestAccessor.get();
@@ -578,11 +589,32 @@ class McpUniversalApiHandlerTest
     void routes_registered_web_api_through_real_registry_and_slash_handler()
         throws Exception
     {
-        try ( var endpoint = new Endpoint( new McpUniversalApiHandler( emptyCatalog() ), true ) )
+        final var handler = new McpUniversalApiHandler( emptyCatalog() );
+        assertThat( handler.getSupportedScopes() ).isEmpty();
+        try ( var endpoint = new Endpoint( handler, true ) )
         {
             assertThat( endpoint.sdkClient().listTools().list().tools() ).isEmpty();
             assertThat( json( endpoint.rpc( "server/discover", Map.of() ), 200 ).has( "result" ) ).isTrue();
         }
+    }
+
+    @Test
+    void propagates_transport_io_failure_from_deferred_response()
+        throws Exception
+    {
+        final var factory = mock( McpServerFactory.class );
+        final var transport = mock( HttpServletMcpTransport.class );
+        when( factory.createTransport( eq( McpUniversalApiHandler.ENDPOINT ), any() ) ).thenReturn( transport );
+        final var handler = new McpUniversalApiHandler( factory );
+        final var request = new WebRequest();
+        request.setRawPath( McpUniversalApiHandler.ENDPOINT );
+        final var servletRequest = mock( HttpServletRequest.class );
+        final var servletResponse = mock( HttpServletResponse.class );
+        final var failure = new IOException( "Connection closed" );
+        doThrow( failure ).when( transport ).service( servletRequest, servletResponse );
+
+        final var body = (ServletResponseBody) handler.handle( request ).getBody();
+        assertThatThrownBy( () -> body.write( servletRequest, servletResponse ) ).isSameAs( failure );
     }
 
     @Test
@@ -705,7 +737,7 @@ class McpUniversalApiHandlerTest
         throws Exception
     {
         final var fixture = new CatalogFixture();
-        final var factory = new McpServerFactory( fixture.catalog, fixture.sharedCatalog );
+        final var factory = new McpServerFactory( fixture.catalog, fixture.sharedCatalog, XpScopes::all );
         try ( var endpoint = new Endpoint( new McpUniversalApiHandler( factory ), true ) )
         {
             final var client = endpoint.sdkClient();
@@ -971,6 +1003,15 @@ class McpUniversalApiHandlerTest
         assertThat( error.path( "message" ).asText() ).containsIgnoringCase( name );
     }
 
+    private static Scopes testScopes()
+    {
+        final var scopes = new ArrayList<>( XpScopes.all().stream().toList() );
+        scopes.add( Scope.create().id( "com.example.tools:echo" ).build() );
+        scopes.add( Scope.create().id( "com.example.tools:audit" ).build() );
+        scopes.add( Scope.create().id( "com.example.tools:all" ).includes( Set.of( "com.example.tools:echo" ) ).build() );
+        return Scopes.from( scopes );
+    }
+
     private static McpToolCatalog emptyCatalog()
     {
         final var applications = mock( ApplicationService.class );
@@ -1098,21 +1139,33 @@ class McpUniversalApiHandlerTest
         private ScriptFixture( final ScriptProgress action,
                                final Function<Map<String, @Nullable Object>, Map<String, @Nullable Object>> resultMapper )
         {
+            this( action, resultMapper, Map.of() );
+        }
+
+        private ScriptFixture( final ScriptProgress action,
+                               final Function<Map<String, @Nullable Object>, Map<String, @Nullable Object>> resultMapper,
+                               final Map<String, String> toolScopes )
+        {
             final var applications = mock( ApplicationService.class );
             final var application = mock( Application.class );
             when( application.getKey() ).thenReturn( key.getApplicationKey() );
             when( application.isStarted() ).thenReturn( true );
             when( applications.getInstalledApplications() ).thenReturn( Applications.from( application ) );
             final var descriptors = mock( McpDescriptorServiceImpl.class );
+            final var tools = new ArrayList<Tool>();
+            tools.add( Tool.builder( "echo", ECHO_SCHEMA ).outputSchema( ECHO_SCHEMA ).build() );
+            if ( toolScopes.containsKey( "audit" ) )
+            {
+                tools.add( Tool.builder( "audit", ECHO_SCHEMA ).outputSchema( ECHO_SCHEMA ).build() );
+            }
             when( descriptors.getLoadedByApplication( key.getApplicationKey() ) ).thenReturn( List.of(
-                new LoadedMcpGroup( new McpDescriptor( key, PrincipalKeys.empty() ),
-                    List.of( Tool.builder( "echo", ECHO_SCHEMA ).outputSchema( ECHO_SCHEMA ).build() ) ) ) );
+                new LoadedMcpGroup( new McpDescriptor( key, PrincipalKeys.empty() ), tools, toolScopes ) ) );
             when( descriptors.getControllerResourceKey( key ) ).thenReturn( controller );
             when( scripts.hasScript( controller ) ).thenReturn( true );
             when( scripts.execute( controller ) ).thenReturn( exports );
             when( exports.executeBound( any() ) ).thenCallRealMethod();
             when( exports.hasMethod( "execute" ) ).thenReturn( true );
-            when( exports.executeMethod( eq( "execute" ), eq( "echo" ), any( McpArguments.class ), any( McpInvocation.class ) ) )
+            when( exports.executeMethod( eq( "execute" ), anyString(), any( McpArguments.class ), any( McpInvocation.class ) ) )
                 .thenAnswer( invocation -> {
                     final var arguments = invocation.<McpArguments>getArgument( 2 ).map();
                     final McpInvocation helper = invocation.getArgument( 3 );
@@ -1128,14 +1181,14 @@ class McpUniversalApiHandlerTest
                     when( result.getMap() ).thenReturn( resultMapper.apply( arguments ) );
                     return result;
                 } );
-            sharedCatalog = new McpCatalog( descriptors, applications );
+            sharedCatalog = new McpCatalog( descriptors, applications, McpUniversalApiHandlerTest::testScopes, mock( Logger.class ) );
             sharedCatalog.refresh();
             catalog = new McpToolCatalog( sharedCatalog, new McpToolExecutorImpl( descriptors, scripts ) );
         }
 
         private McpUniversalApiHandler handler()
         {
-            return new McpUniversalApiHandler( new McpServerFactory( catalog, sharedCatalog ) );
+            return new McpUniversalApiHandler( new McpServerFactory( catalog, sharedCatalog, McpUniversalApiHandlerTest::testScopes ), sharedCatalog );
         }
     }
 
@@ -1255,13 +1308,12 @@ class McpUniversalApiHandlerTest
     }
 
     @Test
-    void protected_mcp_endpoint_requires_resource_token_and_scope()
+    void protected_mcp_endpoint_requires_resource_token_without_a_baseline_scope()
         throws Exception
     {
         final var fixture = new ScriptFixture( ( arguments, helper ) -> {
             final var auth = ContextAccessor.current().getAuthInfo();
             assertThat( auth.getUser().getLogin() ).isEqualTo( "mcp-user" );
-            assertThat( auth.getAccessToken().getScope() ).containsExactly( XpScopes.FULL );
             assertThat( auth.hasRole( RoleKeys.ADMIN ) ).isFalse();
         } );
         try ( var endpoint = new Endpoint( fixture.handler(), true, AuthenticationInfo.unAuthenticated(), true ) )
@@ -1271,29 +1323,36 @@ class McpUniversalApiHandlerTest
             final var resourceMetadata = endpoint.uri.resolve( "/.well-known/oauth-protected-resource/api/system:mcp" );
             assertThat( missing.statusCode() ).isEqualTo( 401 );
             assertThat( missing.headers().firstValue( "WWW-Authenticate" ) ).hasValueSatisfying(
-                header -> assertThat( header ).contains( "Bearer scope=\"full\"", "resource_metadata=\"" + resourceMetadata + "\"" ) );
+                header -> assertThat( header ).startsWith( "Bearer " ).contains( "resource_metadata=\"" + resourceMetadata + "\"" )
+                    .doesNotContain( "scope=" ) );
             for ( var mode : List.of( "session", "parent-audience", "other-issuer" ) )
             {
                 assertThat( endpoint.protectedCall( params, mode ).statusCode() ).isEqualTo( 401 );
             }
-            final var insufficient = endpoint.protectedCall( params, "wrong-scope" );
-            assertThat( insufficient.statusCode() ).isEqualTo( 403 );
-            assertThat( insufficient.headers().firstValue( "WWW-Authenticate" ) ).hasValueSatisfying(
-                header -> assertThat( header ).contains( "insufficient_scope", "scope=\"full\"", resourceMetadata.toString() ) );
             verifyNoInteractions( fixture.scripts );
-            assertThat( json( endpoint.protectedCall( params, "valid" ), 200 ).path( "result" ).path( "structuredContent" ) )
-                .isEqualTo( MAPPER.valueToTree( Map.of( "message", "secured" ) ) );
+            for ( final String method : List.of( "server/discover", "tools/list" ) )
+            {
+                final var headers = headers( method );
+                headers.put( "X-Test-Auth", List.of( "valid" ) );
+                final var result = json( endpoint.post( request( method, Map.of() ), "application/json", headers ), 200 ).path( "result" );
+                assertThat( result.isObject() ).isTrue();
+            }
+            for ( final String mode : List.of( "valid", "unrelated-scope" ) )
+            {
+                assertThat( json( endpoint.protectedCall( params, mode ), 200 ).path( "result" ).path( "structuredContent" ) )
+                    .isEqualTo( MAPPER.valueToTree( Map.of( "message", "secured" ) ) );
+            }
         }
     }
 
     @Test
-    void protected_mcp_streams_require_resource_token_and_scope()
+    void protected_mcp_streams_require_resource_token_without_a_baseline_scope()
         throws Exception
     {
         final var fixture = new ScriptFixture( ( arguments, helper ) -> {
             final var auth = ContextAccessor.current().getAuthInfo();
             assertThat( auth.getUser().getLogin() ).isEqualTo( "mcp-user" );
-            assertThat( auth.getAccessToken().getScope() ).containsExactly( XpScopes.FULL );
+            assertThat( auth.getAccessToken().getScope() ).isEmpty();
             assertThat( auth.hasRole( RoleKeys.ADMIN ) ).isFalse();
             helper.progress( 0, "Started" );
         } );
@@ -1302,16 +1361,12 @@ class McpUniversalApiHandlerTest
             final var progress = Map.of( "name", CatalogFixture.PUBLIC_NAME, "arguments", Map.of( "message", "secured" ),
                                          "_meta", Map.of( "progressToken", "oauth-progress" ) );
             final var subscription = Map.of( "notifications", Map.of( "toolsListChanged", true ) );
-            for ( var mode : List.of( "session", "wrong-scope" ) )
+            assertThat( endpoint.protectedCall( progress, "session" ).statusCode() ).isEqualTo( 401 );
+            final var denied = endpoint.protectedSubscription( subscription, "session" );
+            try ( var body = denied.body() )
             {
-                final int status = mode.equals( "session" ) ? 401 : 403;
-                assertThat( endpoint.protectedCall( progress, mode ).statusCode() ).isEqualTo( status );
-                final var denied = endpoint.protectedSubscription( subscription, mode );
-                try ( var body = denied.body() )
-                {
-                    assertThat( denied.statusCode() ).isEqualTo( status );
-                    assertThat( body.read() ).isEqualTo( -1 );
-                }
+                assertThat( denied.statusCode() ).isEqualTo( 401 );
+                assertThat( body.read() ).isEqualTo( -1 );
             }
             verifyNoInteractions( fixture.scripts );
             final var response = endpoint.protectedCall( progress, "valid" );
@@ -1324,6 +1379,62 @@ class McpUniversalApiHandlerTest
             try ( var stream = new SseStream( endpoint.protectedSubscription( subscription, "valid" ) ) )
             {
                 assertThat( frameJson( stream.frame() ).path( "method" ).asText() ).isEqualTo( "notifications/subscriptions/acknowledged" );
+            }
+        }
+    }
+
+    @Test
+    void resolved_tool_scope_is_required_before_execution_and_progress()
+        throws Exception
+    {
+        final var fixture = new ScriptFixture( ( arguments, helper ) -> helper.progress( 0 ),
+            arguments -> Map.of( "content", List.of(), "structuredContent", arguments ),
+            Map.of( "echo", "com.example.tools:echo", "audit", "com.example.tools:audit" ) );
+        final var handler = fixture.handler();
+        assertThat( handler.getSupportedScopes() ).containsExactlyInAnyOrder( "com.example.tools:echo", "com.example.tools:audit" );
+        try ( var endpoint = new Endpoint( handler, true, AuthenticationInfo.unAuthenticated(), true ) )
+        {
+            final var call = Map.of( "name", CatalogFixture.PUBLIC_NAME, "arguments", Map.of( "message", "secured" ) );
+            final var progress = new LinkedHashMap<String, Object>( call );
+            progress.put( "_meta", Map.of( "progressToken", "scoped" ) );
+            final var audit = Map.of( "name", "com.example.tools__example__audit", "arguments", Map.of( "message", "audit" ) );
+            final var mismatched = headers( "tools/call" );
+            mismatched.put( "Mcp-Name", List.of( "com.example.tools__example__audit" ) );
+            mismatched.put( "X-Test-Auth", List.of( "audit-only" ) );
+            final var rejected = endpoint.post( request( "tools/call", progress ), "application/json", mismatched );
+            assertThat( json( rejected, 400 ).path( "error" ).path( "message" ).asText() ).contains( "does not match" );
+            assertThat( rejected.headers().firstValue( "WWW-Authenticate" ) ).isEmpty();
+
+            for ( final var params : List.of( call, progress ) )
+            {
+                for ( final String mode : List.of( "valid", "audit-only", "full-only", "read-full-only" ) )
+                {
+                    final var insufficient = endpoint.protectedCall( params, mode );
+                    assertThat( json( insufficient, 403 ).path( "error" ).path( "code" ).asInt() )
+                        .isEqualTo( InsufficientScope.CODE );
+                    assertThat( insufficient.headers().firstValue( "WWW-Authenticate" ) ).hasValueSatisfying( header -> assertThat( header )
+                        .startsWith( "Bearer " ).contains( "error=\"insufficient_scope\"",
+                            "scope=\"com.example.tools:echo\"", "resource_metadata=" ) );
+                }
+            }
+            final var auditDenied = endpoint.protectedCall( audit, "echo-only" );
+            assertThat( json( auditDenied, 403 ).path( "error" ).path( "code" ).asInt() ).isEqualTo( InsufficientScope.CODE );
+            assertThat( auditDenied.headers().firstValue( "WWW-Authenticate" ) ).hasValueSatisfying(
+                header -> assertThat( header ).contains( "scope=\"com.example.tools:audit\"" ) );
+            verifyNoInteractions( fixture.scripts );
+            assertThat( json( endpoint.protectedCall( audit, "audit-only" ), 200 ).path( "result" ).path( "structuredContent" ) )
+                .isEqualTo( MAPPER.valueToTree( Map.of( "message", "audit" ) ) );
+            for ( final String mode : List.of( "echo-only", "tool-parent-scope" ) )
+            {
+                assertThat( json( endpoint.protectedCall( call, mode ), 200 ).path( "result" ).path( "structuredContent" ) )
+                    .isEqualTo( MAPPER.valueToTree( Map.of( "message", "secured" ) ) );
+                final var streamed = endpoint.protectedCall( progress, mode );
+                assertThat( streamed.statusCode() ).isEqualTo( 200 );
+                assertThat( streamed.headers().firstValue( "Content-Type" ) ).hasValueSatisfying(
+                    contentType -> assertThat( contentType ).startsWith( "text/event-stream" ) );
+                final var frames = streamed.body().split( "\n\n", -1 );
+                assertProgressFrame( frames[0] + "\n\n", "scoped", 0, null, null );
+                assertResultFrame( frames[1] + "\n\n", "secured" );
             }
         }
     }
@@ -1432,7 +1543,16 @@ class McpUniversalApiHandlerTest
             final var token = AccessTokenInfo.create().issuer( "xp" )
                 .grantId( mode.equals( "other-issuer" ) ? null : "grant" )
                 .audience( List.of( mode.equals( "parent-audience" ) ? origin : origin + request.getRequestURI() ) )
-                .scope( List.of( mode.equals( "wrong-scope" ) ? XpScopes.READ_FULL : XpScopes.FULL ) ).build();
+                .scope( switch ( mode )
+                {
+                    case "unrelated-scope" -> List.of( XpScopes.read( XpScopes.APP ) );
+                    case "read-full-only" -> List.of( XpScopes.READ_FULL );
+                    case "full-only" -> List.of( XpScopes.FULL );
+                    case "echo-only" -> List.of( "com.example.tools:echo" );
+                    case "audit-only" -> List.of( "com.example.tools:audit" );
+                    case "tool-parent-scope" -> List.of( "com.example.tools:all" );
+                    default -> List.of();
+                } ).build();
             return AuthenticationInfo.copyOf( user ).accessToken( token ).build();
         }
 
@@ -1440,7 +1560,7 @@ class McpUniversalApiHandlerTest
             throws IOException, InterruptedException
         {
             final var headers = headers( "tools/call" );
-            headers.put( "Mcp-Name", List.of( CatalogFixture.PUBLIC_NAME ) );
+            headers.put( "Mcp-Name", List.of( (String) params.get( "name" ) ) );
             headers.put( "X-Test-Auth", List.of( mode ) );
             headers.put( "Accept", List.of( "application/json, text/event-stream" ) );
             return post( request( "tools/call", params ), "application/json", headers );
@@ -1535,14 +1655,15 @@ class McpUniversalApiHandlerTest
             final var registry = new DynamicUniversalApiHandlerRegistry();
             registry.addApiHandler( handler, Map.of( "key", "system:mcp", "title", "MCP API",
                 "allowedPrincipals", protectResource ? "role:system.authenticated" : "role:system.everyone", "mount", "web",
-                "requiresResourceToken", protectResource, "scope", XpScopes.FULL ) );
+                "requiresResourceToken", protectResource ) );
             final var descriptor = registry.getApiHandler( DescriptorKey.from( "system:mcp" ) ).getApiDescriptor();
             assertThat( descriptor.getKey().toString() ).isEqualTo( "system:mcp" );
             assertThat( descriptor.getMount() ).containsExactly( "web" );
             final var scripts = mock( ControllerScriptFactory.class );
             final var descriptors = mock( ApiDescriptorService.class );
             final var slash = new SlashApiHandler( scripts, descriptors, mock( SiteService.class ), mock( WebappService.class ),
-                mock( AdminToolDescriptorService.class ), registry, mock( SseManager.class ), mock( PortalScriptService.class ), XpScopes::all );
+                mock( AdminToolDescriptorService.class ), registry, mock( SseManager.class ), mock( PortalScriptService.class ),
+                McpUniversalApiHandlerTest::testScopes );
             return request -> {
                 final var response = slash.handle( request );
                 verifyNoInteractions( scripts, descriptors );

@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -11,6 +12,7 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
+import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.descriptor.DescriptorKey;
 
 import io.modelcontextprotocol.modern.McpException;
@@ -45,16 +47,30 @@ public final class McpToolCatalog
         {
             throw McpException.invalidParams( "Unknown tools cursor: " + cursor );
         }
-        return ToolsPage.of( loadTools().values().stream().map( McpSyncTool::definition ).toList() );
+        return ToolsPage.of( loadTools().values().stream().map( entry -> entry.binding().definition() ).toList() );
     }
 
     @Override
     public @Nullable McpSyncTool find( final McpRequestContext context, final String name )
     {
-        return loadTools().get( name );
+        final var entry = loadTools().get( name );
+        if ( entry == null )
+        {
+            return null;
+        }
+        entry.scope().ifPresent( this::requireScope );
+        return entry.binding();
     }
 
-    private Map<String, McpSyncTool> loadTools()
+    private void requireScope( final String scope )
+    {
+        if ( ContextAccessor.current().getAuthInfo().getAccessToken() == null || !catalog.hasScope( scope ) )
+        {
+            throw new InsufficientScope( scope );
+        }
+    }
+
+    private Map<String, Entry> loadTools()
     {
         final var snapshot = catalog.snapshot();
         final var current = bindings;
@@ -67,24 +83,25 @@ public final class McpToolCatalog
         return rebuilt.tools();
     }
 
-    private Map<String, McpSyncTool> bind( final McpCatalog.Snapshot snapshot )
+    private Map<String, Entry> bind( final McpCatalog.Snapshot snapshot )
     {
-        final var tools = new LinkedHashMap<String, McpSyncTool>();
+        final var tools = new LinkedHashMap<String, Entry>();
         for ( var group : snapshot.groups() )
         {
             final var key = group.descriptor().getKey();
             for ( var tool : group.tools() )
             {
                 final var publicTool = namespace( key, tool );
+                final var required = Optional.ofNullable( group.toolScopes().get( tool.name() ) );
                 final var binding = McpToolAdapter.bind( publicTool, ( name, arguments ) -> {
                     final var current = loadTools().get( name );
-                    if ( current == null || !current.definition().equals( publicTool ) )
+                    if ( current == null || !current.binding().definition().equals( publicTool ) || !current.scope().equals( required ) )
                     {
                         throw McpException.invalidParams( "MCP tool is no longer available: " + name );
                     }
                     return executor.execute( key, tool.name(), arguments );
                 } );
-                if ( tools.putIfAbsent( publicTool.name(), binding ) != null )
+                if ( tools.putIfAbsent( publicTool.name(), new Entry( binding, required ) ) != null )
                 {
                     throw new IllegalArgumentException( "Duplicate public MCP tool " + publicTool.name() + " in " + key );
                 }
@@ -100,7 +117,30 @@ public final class McpToolCatalog
                          tool.meta(), tool.icons() );
     }
 
-    private record Bindings(McpCatalog.Snapshot snapshot, Map<String, McpSyncTool> tools)
+    static final class InsufficientScope
+        extends McpException
+    {
+        static final int CODE = -32090;
+
+        private final String scope;
+
+        InsufficientScope( final String scope )
+        {
+            super( CODE, "This tool requires OAuth scope: " + scope );
+            this.scope = scope;
+        }
+
+        String scope()
+        {
+            return scope;
+        }
+    }
+
+    private record Entry(McpSyncTool binding, Optional<String> scope)
+    {
+    }
+
+    private record Bindings(McpCatalog.Snapshot snapshot, Map<String, Entry> tools)
     {
     }
 }

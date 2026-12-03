@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NullMarked;
 import org.osgi.service.component.annotations.Activate;
@@ -18,6 +20,8 @@ import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.descriptor.DescriptorKey;
+import com.enonic.xp.security.token.ScopeService;
+import com.enonic.xp.security.token.XpScopes;
 
 import io.modelcontextprotocol.modern.McpSchema.Tool;
 import io.modelcontextprotocol.modern.server.feature.McpChangeFeed;
@@ -36,6 +40,8 @@ public final class McpCatalog
 
     private final Logger log;
 
+    private final ScopeService scopeService;
+
     private final McpChangeFeed changeFeed = new McpChangeFeed();
 
     private volatile Snapshot snapshot = new Snapshot( List.of() );
@@ -45,13 +51,26 @@ public final class McpCatalog
     private Map<ApplicationKey, String> failures = Map.of();
 
     @Activate
-    public McpCatalog( @Reference final McpDescriptorServiceImpl descriptors, @Reference final ApplicationService applications )
+    public McpCatalog( @Reference final McpDescriptorServiceImpl descriptors, @Reference final ApplicationService applications,
+                       @Reference final ScopeService scopeService )
+    {
+        this( descriptors, applications, scopeService, LOG );
+    }
+
+    McpCatalog( final McpDescriptorServiceImpl descriptors, final ApplicationService applications )
     {
         this( descriptors, applications, LOG );
     }
 
     McpCatalog( final McpDescriptorServiceImpl descriptors, final ApplicationService applications, final Logger log )
     {
+        this( descriptors, applications, XpScopes::all, log );
+    }
+
+    McpCatalog( final McpDescriptorServiceImpl descriptors, final ApplicationService applications, final ScopeService scopeService,
+                final Logger log )
+    {
+        this.scopeService = scopeService;
         this.descriptors = descriptors;
         this.applications = applications;
         this.log = log;
@@ -78,6 +97,7 @@ public final class McpCatalog
     public synchronized void refresh()
     {
         final var groups = new ArrayList<LoadedMcpGroup>();
+        final var knownScopes = scopeService.getScopes().getIds();
         final var failed = new HashMap<ApplicationKey, String>();
         final var started = applications.getInstalledApplications().stream()
             .filter( Application::isStarted )
@@ -92,6 +112,7 @@ public final class McpCatalog
                     .sorted( Comparator.comparing( group -> group.descriptor().getKey().getName() ) )
                     .toList();
                 validateNames( loaded );
+                loaded.forEach( group -> validateScopes( group, knownScopes ) );
                 groups.addAll( loaded );
             }
             catch ( RuntimeException e )
@@ -135,6 +156,27 @@ public final class McpCatalog
         }
     }
 
+    public Set<String> scopes()
+    {
+        return snapshot.groups().stream().flatMap( group -> group.toolScopes().values().stream() )
+            .collect( Collectors.toUnmodifiableSet() );
+    }
+
+    boolean hasScope( final String required )
+    {
+        return scopeService.hasScope( required );
+    }
+
+    private static void validateScopes( final LoadedMcpGroup group, final Set<String> knownScopes )
+    {
+        group.toolScopes().forEach( ( name, scope ) -> {
+            if ( !knownScopes.contains( scope ) )
+            {
+                throw new IllegalArgumentException( "Unknown OAuth scope for MCP tool " + name + ": " + scope );
+            }
+        } );
+    }
+
     public McpChangePublisher changes()
     {
         return changeFeed;
@@ -168,6 +210,7 @@ public final class McpCatalog
             final var after = current.get( i );
             if ( !before.descriptor().getKey().equals( after.descriptor().getKey() ) ||
                 !before.descriptor().getAllowedPrincipals().equals( after.descriptor().getAllowedPrincipals() ) ||
+                !before.toolScopes().equals( after.toolScopes() ) ||
                 !before.tools().equals( after.tools() ) )
             {
                 return false;
