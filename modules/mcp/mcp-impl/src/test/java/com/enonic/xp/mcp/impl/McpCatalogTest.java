@@ -16,6 +16,9 @@ import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.mcp.McpDescriptor;
 import com.enonic.xp.security.PrincipalKeys;
+import com.enonic.xp.security.token.Scope;
+import com.enonic.xp.security.token.ScopeService;
+import com.enonic.xp.security.token.Scopes;
 
 import io.modelcontextprotocol.modern.McpSchema.Icon;
 import io.modelcontextprotocol.modern.McpSchema.Tool;
@@ -397,6 +400,35 @@ class McpCatalogTest
         assertThat( warned( "app" ) ).hasMessage( "Duplicate public MCP tool app__g__t" );
     }
 
+    @Test
+    void unknown_tool_scope_excludes_the_application_until_the_scope_is_declared()
+    {
+        final Scope healthyScope = Scope.create().id( "healthy:read" ).build();
+        final Scope siblingScope = Scope.create().id( "broken:read" ).build();
+        final Scope missingScope = Scope.create().id( "broken:write" ).build();
+        final ScopeService scopeService = mock( ScopeService.class );
+        when( scopeService.getScopes() ).thenReturn( Scopes.from( healthyScope, siblingScope ) );
+        final var scopedCatalog = new McpCatalog( descriptors, applications, scopeService, log );
+        final var broken = scopedGroup( "broken:z", "write", missingScope.getId() );
+        final var sibling = scopedGroup( "broken:a", "read", siblingScope.getId() );
+        final var healthy = scopedGroup( "healthy:g", "read", healthyScope.getId() );
+        final var installed = Applications.from( app( "broken", true ), app( "healthy", true ) );
+        when( applications.getInstalledApplications() ).thenReturn( installed );
+        groups( "broken", broken, sibling );
+        groups( "healthy", healthy );
+
+        scopedCatalog.refresh();
+        assertThat( scopedCatalog.snapshot().groups() ).containsExactly( healthy );
+        assertThat( scopedCatalog.scopes() ).containsExactly( healthyScope.getId() );
+        assertThat( warned( "broken" ) ).hasMessageContainingAll( "Unknown OAuth scope for MCP tool write", missingScope.getId() );
+
+        when( scopeService.getScopes() ).thenReturn( Scopes.from( healthyScope, siblingScope, missingScope ) );
+        scopedCatalog.refresh();
+        assertThat( scopedCatalog.snapshot().groups() ).containsExactly( sibling, broken, healthy );
+        assertThat( scopedCatalog.scopes() ).containsExactlyInAnyOrder( healthyScope.getId(), siblingScope.getId(), missingScope.getId() );
+        verify( log ).info( contains( "loaded again" ), eq( ApplicationKey.from( "broken" ) ) );
+    }
+
     private Throwable warned( final String application )
     {
         final var failure = ArgumentCaptor.forClass( Object.class );
@@ -431,6 +463,12 @@ class McpCatalogTest
     private static LoadedMcpGroup group( final String key, final String... names )
     {
         return loaded( key, List.of( names ).stream().map( name -> Tool.builder( name, Map.of() ).build() ).toList() );
+    }
+
+    private static LoadedMcpGroup scopedGroup( final String key, final String name, final String scope )
+    {
+        final var group = group( key, name );
+        return new LoadedMcpGroup( group.descriptor(), group.tools(), Map.of( name, scope ) );
     }
 
     private static LoadedMcpGroup loaded( final String key, final List<Tool> tools )

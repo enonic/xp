@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.NullMarked;
@@ -61,6 +62,30 @@ class YmlMcpDescriptorParserTest
         assertThat( details.inputSchema() ).isEmpty();
         assertThat( details.meta() ).isNull();
         assertThat( details.icons() ).isNull();
+    }
+
+    @Test
+    void reads_tool_scope_separately_from_the_wire_definition()
+    {
+        final var source = """
+            tools:
+              - name: search
+                inputSchema: {type: object}
+                scope: myapp:search
+              - name: health
+                inputSchema: {type: object}
+            """;
+        final var group = YmlMcpDescriptorParser.parse( source, KEY );
+        assertThat( group.toolScopes() ).containsExactlyEntriesOf( Map.of( "search", "myapp:search" ) );
+        assertThat( group.tools() ).extracting( Tool::name ).containsExactly( "search", "health" );
+
+        for ( final String invalid : List.of( "null", "42", "[myapp:search]", "''", "'read all'" ) )
+        {
+            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source.replace( "scope: myapp:search", "scope: " + invalid ), KEY ) )
+                .hasMessageContaining( "scope must be a valid scope ID" );
+        }
+        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source.replace( "scope: myapp:search", "scopes: [myapp:search]" ), KEY ) )
+            .hasMessageContaining( "single scope field" );
     }
 
     @Test

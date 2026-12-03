@@ -22,6 +22,7 @@ tools:
   - name: echo
     title: Echo a message
     description: Return the supplied message.
+    scope: com.example.echo:run
     inputSchema:
       type: object
       properties:
@@ -45,6 +46,17 @@ tools:
 `kind` is optional and has the value `MCP` when present. `tools` is required and may be empty. `allow` contains XP principal keys and defaults to an empty declaration when omitted. Permission enforcement belongs to iteration 2.
 
 YAML tool definitions bind directly to the official SDK's `Tool` type. Supported MCP fields, JSON Schemas, `_meta` and nested JSON nulls are retained by SDK deserialization. Unknown tool fields follow the SDK's deserialization behavior. Local tool names contain 1–128 ASCII letters, digits, dots, underscores or hyphens and are unique within the group. `inputSchema` is a required object; an optional `outputSchema` is an object. Descriptor loading validates schemas through the SDK; argument and output validation occurs during invocation.
+
+The optional `scope` field names one ID from XP's scope registry. For example, declare `run` in `com.example.echo`'s application descriptor (`enonic.yaml` or `application.yaml`):
+
+```yaml
+kind: Application
+scopes:
+  - name: run
+    title: Run the echo tool
+```
+
+A grant satisfies the tool’s scope directly or through a scope that includes it. Omit `scope` for a tool with no OAuth scope requirement. The parser rejects the old `scopes` list. An unknown scope excludes the contributing application’s tools and scopes until the scope is registered and the catalog refreshes. XP stores the field in its descriptor metadata and omits it from the MCP tool definition.
 
 The controller exports:
 
@@ -137,7 +149,7 @@ The runtime includes the SDK's OSGi bundles and required dependencies. Reactor i
 
 ## Universal API endpoint
 
-The built-in API is available at `/api/system:mcp` on XP's web connector and requires no site or webapp. It supports protocol revision `2026-07-28` through the official SDK server and servlet transport. The endpoint retains the SDK's default Origin checks and requires an XP-issued bearer access token for the exact external MCP URI, with XP's existing `full` OAuth scope. This scope gates endpoint access; XP roles and content permissions remain those of the signed-in caller. An XP browser session can sign the user in during consent; each MCP request needs the bearer token. Tools execute with the signed-in caller's XP permissions.
+The built-in API is available at `/api/system:mcp` on XP's web connector and requires no site or webapp. It supports protocol revision `2026-07-28` through the official SDK server and servlet transport. The endpoint retains the SDK's default Origin checks and requires an XP-issued bearer access token for the exact external MCP URI. Discovery, tool listing, subscriptions and tools without a declared scope require no OAuth scope. A scoped tool requires its declared scope. XP roles and content permissions remain those of the signed-in caller. An XP browser session can sign the user in during consent; each MCP request needs the bearer token. Tools execute with the signed-in caller's XP permissions.
 
 `McpCatalog` discovers contributions from started installed apps through the descriptor service and owns an immutable ordered group snapshot plus one shared SDK change feed. Apps and groups are sorted by name; tools retain descriptor order. An installation with no contributions has an empty catalog. A scan rebuilds the snapshot from current app/resource state and publishes it. `McpCatalog` scans once on activation; `McpCatalogMonitor` triggers further scans on its own activation, on its schedule and on application events. Lists, lookups and calls read the snapshot published by the last scan; they take no lock and start no scan. Lifecycle monitoring publishes tool-list changes as described below. An application whose descriptors fail to load, or whose public tool names are oversized or duplicated, is excluded from the snapshot as a whole; all other applications keep listing and serving their tools.
 
@@ -166,9 +178,11 @@ mapping.mcp.idProvider.system = default
 mapping.mcp.idProvider.system.flows = login,code,autologin
 ```
 
-Enable the ID provider's `register` flow only if the local client needs Dynamic Client Registration. With a pre-registered client, authorize its loopback redirect URI and the MCP resource and scope. The client should discover the authorization server from the endpoint's `WWW-Authenticate` challenge and RFC 9728 document, then use the authorization code flow with S256 PKCE. Use the exact `resource` URL from metadata in both the authorization and token requests (in this example, `http://localhost:8080/api/system:mcp`) and request `scope=full`.
+Enable the ID provider's `register` flow only if the local client needs Dynamic Client Registration. With a pre-registered client, authorize its loopback redirect URI and the MCP resource and any scopes needed for tool calls. The client should discover the authorization server from the endpoint's `WWW-Authenticate` challenge and RFC 9728 document, then use the authorization code flow with S256 PKCE. Use the exact `resource` URL from metadata in both the authorization and token requests (in this example, `http://localhost:8080/api/system:mcp`).
 
-Send this discovery request without `Authorization` first to check for a `401` with `scope="full"` and `resource_metadata` in the Bearer challenge. Follow the advertised metadata URL and confirm it names the same resource and advertises the ID provider as an authorization server. Then use a local MCP client to sign in and consent. With its access token, the same request should succeed:
+XP uses the vhost’s scope inventory for protected-resource metadata and grant issuance. It includes the active tool scopes advertised by `getSupportedScopes()`, scopes that include them, and scopes from other APIs on the same vhost. Clients that want tool access upfront can request the advertised scopes in their OAuth request. The initial challenge includes no scope requirement. XP’s vhost grant policy can still require a dynamically registered client to request a scope when the vhost offers scopes. A tool call missing a scope gets HTTP `403` with an `insufficient_scope` Bearer challenge before controller execution or progress streaming. A client supporting step-up can request the tool's scope alongside its existing scopes and retry. An OAuth client's registration may limit the scopes it can request. If it registered with a fixed scope list, update its registration before requesting scopes added by newly installed tools.
+
+Send this discovery request without `Authorization` first to check for a `401` with `resource_metadata` in the Bearer challenge. Follow the advertised metadata URL and confirm it names the same resource and advertises the ID provider as an authorization server. Then use a local MCP client to sign in and consent. With its access token, the same request should succeed:
 
 ```sh
 curl http://localhost:8080/api/system:mcp \
@@ -180,7 +194,7 @@ curl http://localhost:8080/api/system:mcp \
   --data '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"xp-dev","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}'
 ```
 
-From the client, run `tools/list` and `tools/call` with the same bearer token. With Guillotine installed, read a draft the signed-in user can access and verify a caller without draft access cannot read it. Also check that a token for a different resource produces `401` and a correctly targeted token without `full` produces `403`. Progress calls and subscription opens each require authorization; this endpoint check does not revalidate a stream already open.
+From the client, run `tools/list` and `tools/call` with the same bearer token. With Guillotine installed, read a draft the signed-in user can access and verify a caller without draft access cannot read it. Also check that a token for a different resource produces `401` and a tool call missing a declared scope produces `403`. Progress calls and subscription opens each require authorization; this endpoint check does not revalidate a stream already open.
 
 `ServletResponseBody` lets the SDK servlet write through XP's existing response serializer. XP may consume JSON bodies before invoking a Universal API; `McpServletRequest` replays the cached UTF-8 body for the SDK. Other request attributes and multi-value headers are retained. SDK request limits apply after XP's eager body read; complete ingress budgets and early rejection remain iteration-2 work in #12639.
 

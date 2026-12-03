@@ -2,8 +2,10 @@ package com.enonic.xp.mcp.impl;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -13,11 +15,12 @@ import org.osgi.service.component.annotations.Reference;
 import com.google.common.net.MediaType;
 
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletResponse;
 
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalRequestAccessor;
+
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
-import com.enonic.xp.security.token.XpScopes;
 
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.ServletResponseBody;
@@ -34,18 +37,32 @@ import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
 @NullMarked
 @Component(service = UniversalApiHandler.class,
     property = {"key=system:mcp", "title=MCP API", "allowedPrincipals=role:system.authenticated", "mount=web",
-        "requiresResourceToken:Boolean=true", "scope=" + XpScopes.FULL})
+        "requiresResourceToken:Boolean=true"})
 public final class McpUniversalApiHandler
     implements UniversalApiHandler
 {
+    // The MCP Java SDK maps errors to HTTP statuses and has no error-header hook.
+    // Synchronous tool lookup uses this binding to add the Bearer challenge before the SDK writes the response.
+    private static final ScopedValue<HttpServletResponse> RESPONSE = ScopedValue.newInstance();
+
+
     static final String ENDPOINT = "/api/system:mcp";
 
     private final HttpServletMcpTransport transport;
 
+    private final @Nullable McpCatalog catalog;
+
     @Activate
-    public McpUniversalApiHandler( @Reference final McpServerFactory serverFactory )
+    public McpUniversalApiHandler( @Reference final McpServerFactory serverFactory, @Reference final McpCatalog catalog )
     {
-        this.transport = serverFactory.createTransport( ENDPOINT );
+        this.catalog = catalog;
+        this.transport = serverFactory.createTransport( ENDPOINT, McpUniversalApiHandler::writeScopeChallenge );
+    }
+
+    McpUniversalApiHandler( final McpServerFactory serverFactory )
+    {
+        this.catalog = null;
+        this.transport = serverFactory.createTransport( ENDPOINT, McpUniversalApiHandler::writeScopeChallenge );
     }
 
     McpUniversalApiHandler( final McpSyncToolRepository repository )
@@ -59,6 +76,13 @@ public final class McpUniversalApiHandler
     }
 
     @Override
+    public Set<String> getSupportedScopes()
+    {
+        return catalog == null ? Set.of() : catalog.scopes();
+    }
+
+
+    @Override
     public WebResponse handle( final WebRequest request )
     {
         if ( !ENDPOINT.equals( request.getRawPath() ) )
@@ -70,7 +94,7 @@ public final class McpUniversalApiHandler
         final ServletResponseBody responseBody = ( rawRequest, response ) -> {
             try
             {
-                PortalRequestAccessor.runWith( portalRequest, () -> {
+                ScopedValue.where( RESPONSE, response ).run( () -> PortalRequestAccessor.runWith( portalRequest, () -> {
                     try
                     {
                         transport.service( body instanceof String text ? new McpServletRequest( rawRequest, text ) : rawRequest, response );
@@ -83,7 +107,7 @@ public final class McpUniversalApiHandler
                     {
                         throw new UncheckedIOException( new IOException( "Failed to serve MCP request", e ) );
                     }
-                } );
+                } ) );
             }
             catch ( UncheckedIOException e )
             {
@@ -91,6 +115,14 @@ public final class McpUniversalApiHandler
             }
         };
         return WebResponse.create().contentType( MediaType.JSON_UTF_8 ).body( responseBody ).build();
+    }
+
+    private static void writeScopeChallenge( final String challenge )
+    {
+        if ( RESPONSE.isBound() )
+        {
+            RESPONSE.get().setHeader( "WWW-Authenticate", challenge );
+        }
     }
 
     @Deactivate
