@@ -413,31 +413,4 @@ class ExceptionRendererImplTest
         assertThat( res.getStatus() ).isEqualTo( HttpStatus.FORBIDDEN );
         verifyNoInteractions( idProviderControllerService );
     }
-
-    @Test
-    void notFoundOnHidingVhostIsNotStored()
-    {
-        final VirtualHost virtualHost = mock( VirtualHost.class );
-        when( virtualHost.getAnonymousDeniedStatus() ).thenReturn( HttpStatus.UNAUTHORIZED );
-        when( virtualHost.getAuthenticatedDeniedStatus() ).thenReturn( HttpStatus.NOT_FOUND );
-        request.setVirtualHost( virtualHost );
-
-        final PortalResponse res = this.renderer.render( this.request, new WebException( HttpStatus.NOT_FOUND, "Page [/a] not found" ) );
-
-        assertThat( res.getStatus() ).isEqualTo( HttpStatus.NOT_FOUND );
-        assertThat( res.getHeaders() ).containsEntry( HttpHeaders.CACHE_CONTROL, "private, no-store" );
-    }
-
-    @Test
-    void notFoundOnOtherVhostKeepsDefaultCaching()
-    {
-        final VirtualHost virtualHost = mock( VirtualHost.class );
-        when( virtualHost.getAnonymousDeniedStatus() ).thenReturn( HttpStatus.UNAUTHORIZED );
-        when( virtualHost.getAuthenticatedDeniedStatus() ).thenReturn( HttpStatus.FORBIDDEN );
-        request.setVirtualHost( virtualHost );
-
-        final PortalResponse res = this.renderer.render( this.request, new WebException( HttpStatus.NOT_FOUND, "Page [/a] not found" ) );
-
-        assertThat( res.getHeaders() ).doesNotContainKey( HttpHeaders.CACHE_CONTROL );
-    }
 }

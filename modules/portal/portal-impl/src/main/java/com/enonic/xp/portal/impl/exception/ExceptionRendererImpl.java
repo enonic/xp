@@ -86,12 +86,8 @@ public final class ExceptionRendererImpl
     @Override
     public PortalResponse render( final WebRequest webRequest, final Exception cause )
     {
-        final PortalResponse response = doRender( webRequest, exceptionMapper.map( cause ) );
+        PortalResponse response = doRender( webRequest, exceptionMapper.map( cause ) );
         webRequest.getRawRequest().setAttribute( "error.handled", Boolean.TRUE );
-        if ( HttpStatus.NOT_FOUND.equals( response.getStatus() ) && PortalRequestHelper.hidesDeniedFromAnyone( webRequest ) )
-        {
-            return PortalResponse.create( response ).header( HttpHeaders.CACHE_CONTROL, "private, no-store" ).build();
-        }
         return response;
     }
 

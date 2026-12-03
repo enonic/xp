@@ -89,13 +89,6 @@ public final class PortalRequestHelper
         return virtualHost != null && deniedStatus( virtualHost ) == HttpStatus.NOT_FOUND;
     }
 
-    public static boolean hidesDeniedFromAnyone( final WebRequest request )
-    {
-        final VirtualHost virtualHost = request.getVirtualHost();
-        return virtualHost != null && ( virtualHost.getAnonymousDeniedStatus() == HttpStatus.NOT_FOUND ||
-            virtualHost.getAuthenticatedDeniedStatus() == HttpStatus.NOT_FOUND );
-    }
-
     private static HttpStatus deniedStatus( final VirtualHost virtualHost )
     {
         return ContextAccessor.current().getAuthInfo().isAuthenticated()

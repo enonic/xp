@@ -207,7 +207,66 @@ class SiteHandlerTest
     }
 
     @Test
-    void createPortalRequestHidesUnreadableSiteAsMissing()
+    void createPortalRequestKeepsUnreadableSiteOfReadableContent()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Content content = newContent();
+        when( contentService.getByPath( eq( ContentPath.from( "/mysite/landing-page" ) ) ) ).thenReturn( content );
+
+        final Site site = Site.create( newSite() ).permissions( adminOnly() ).build();
+        when( this.contentService.findNearestSiteByPath( eq( content.getPath() ) ) ).thenReturn( site );
+
+        this.request.setRawPath( "/site/myrepo/master/mysite/landing-page" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertEquals( content, portalRequest.getContent() );
+        assertEquals( site, portalRequest.getSite() );
+    }
+
+    @Test
+    void createPortalRequestHidesUnreadableNestedSiteAsMissing()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Site outer = site( "outer", ContentPath.ROOT, everyone() );
+        final Site inner = site( "private", outer.getPath(), adminOnly() );
+        when( contentService.getByPath( eq( inner.getPath() ) ) ).thenReturn( inner );
+        when( contentService.findNearestSiteByPath( eq( inner.getPath() ) ) ).thenReturn( inner );
+        when( contentService.findNearestSiteByPath( eq( outer.getPath() ) ) ).thenReturn( outer );
+
+        this.request.setRawPath( "/site/myrepo/master/outer/private" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertNull( portalRequest.getContent() );
+        assertEquals( inner.getPath(), portalRequest.getContentPath() );
+        assertEquals( outer, portalRequest.getSite() );
+    }
+
+    @Test
+    void createPortalRequestResolvesMissingPathUnderUnreadableSiteToOuterSite()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Site outer = site( "outer", ContentPath.ROOT, everyone() );
+        final Site inner = site( "private", outer.getPath(), adminOnly() );
+        final ContentPath missing = ContentPath.from( "/outer/private/missing" );
+        when( contentService.getByPath( eq( missing ) ) ).thenThrow( ContentNotFoundException.class );
+        when( contentService.findNearestSiteByPath( eq( missing ) ) ).thenReturn( inner );
+        when( contentService.findNearestSiteByPath( eq( outer.getPath() ) ) ).thenReturn( outer );
+
+        this.request.setRawPath( "/site/myrepo/master/outer/private/missing" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        assertEquals( outer, handler.createPortalRequest( request, response ).getSite() );
+    }
+
+    @Test
+    void createPortalRequestHidesUnreadableTopLevelSite()
     {
         when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
 
@@ -222,6 +281,24 @@ class SiteHandlerTest
 
         assertNull( portalRequest.getContent() );
         assertNull( portalRequest.getSite() );
+    }
+
+    private static Site site( final String name, final ContentPath parentPath, final AccessControlList permissions )
+    {
+        return Site.create()
+            .id( ContentId.from( name + "-id" ) )
+            .data( new PropertyTree() )
+            .name( name )
+            .parentPath( parentPath )
+            .permissions( permissions )
+            .build();
+    }
+
+    private static AccessControlList everyone()
+    {
+        return AccessControlList.create()
+            .add( AccessControlEntry.create().allow( Permission.READ ).principal( RoleKeys.EVERYONE ).build() )
+            .build();
     }
 
     private static VirtualHost hidingVirtualHost()

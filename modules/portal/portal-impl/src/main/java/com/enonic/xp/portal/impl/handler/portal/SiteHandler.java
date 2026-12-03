@@ -100,22 +100,37 @@ public class SiteHandler
         final Content found = callAsContentAdmin( repositoryId, branch, () -> getContentByPath( contentPath ) );
         final Content content = found != null && hidesDenied && !PortalRequestHelper.isReadable( found ) ? null : found;
 
-        final Site site;
         if ( content != null )
         {
             portalRequest.setContent( content );
             portalRequest.setContentPath( content.getPath() );
-            site = content.isSite()
-                ? (Site) content
-                : callAsContentAdmin( repositoryId, branch, () -> this.contentService.findNearestSiteByPath( content.getPath() ) );
+            portalRequest.setSite( content.isSite()
+                                       ? (Site) content
+                                       : callAsContentAdmin( repositoryId, branch,
+                                                             () -> this.contentService.findNearestSiteByPath( content.getPath() ) ) );
         }
         else
         {
-            site = callAsContentAdmin( repositoryId, branch, () -> this.contentService.findNearestSiteByPath( contentPath ) );
+            portalRequest.setSite( hidesDenied
+                                       ? findNearestReadableSite( repositoryId, branch, contentPath )
+                                       : callAsContentAdmin( repositoryId, branch,
+                                                             () -> this.contentService.findNearestSiteByPath( contentPath ) ) );
         }
-        portalRequest.setSite( site != null && hidesDenied && !PortalRequestHelper.isReadable( site ) ? null : site );
 
         return portalRequest;
+    }
+
+    private Site findNearestReadableSite( final RepositoryId repositoryId, final Branch branch, final ContentPath contentPath )
+    {
+        Site site = callAsContentAdmin( repositoryId, branch, () -> this.contentService.findNearestSiteByPath( contentPath ) );
+        while ( site != null && !PortalRequestHelper.isReadable( site ) )
+        {
+            final ContentPath parentPath = site.getPath().getParentPath();
+            site = parentPath.isRoot()
+                ? null
+                : callAsContentAdmin( repositoryId, branch, () -> this.contentService.findNearestSiteByPath( parentPath ) );
+        }
+        return site;
     }
 
     private Content getContentByPath( final ContentPath contentPath )

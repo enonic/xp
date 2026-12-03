@@ -152,8 +152,7 @@ public interface VirtualHost
      * {@code 402 Payment Required} leaves the response to the site's error handler.
      * {@code 404 Not Found} handles the request as if the content did not exist: unreadable content
      * and an unreadable site count as absent, so controller mappings and error handlers answer as they
-     * do for a missing path. Every {@code 404} on a vhost that hides content from anyone carries
-     * {@code Cache-Control: private, no-store}.
+     * do for a missing path.
      */
     HttpStatus getAnonymousDeniedStatus();
 
