@@ -632,6 +632,17 @@ class SlashApiHandlerTest
     }
 
     @Test
+    void testJavaHandlerRegisteredWithAListOfScopesIsRejected()
+    {
+        assertThatThrownBy( () -> universalApiHandlerRegistry.addApiHandler( new MyUniversalApiHandler(),
+                                                                             Map.of( "key", "com.enonic.app.external.app:listed",
+                                                                                     "allowedPrincipals", RoleKeys.EVERYONE.toString(),
+                                                                                     "scopes", new String[]{"com.enonic.app.myapp:read"} ) ) )
+            .isInstanceOf( IllegalArgumentException.class )
+            .hasMessageContaining( "registered with one scope" );
+    }
+
+    @Test
     void testJavaHandlerWithoutScopeIsNotChecked()
         throws Exception
     {

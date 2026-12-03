@@ -43,6 +43,7 @@ public final class DynamicUniversalApiHandler
     /**
      * The scopes the API supports: the one it is registered with, or those the handler says.
      */
+    @Override
     public Set<String> getSupportedScopes()
     {
         return apiDescriptor.getScope().isPresent() ? apiDescriptor.getSupportedScopes() : apiHandler.getSupportedScopes();

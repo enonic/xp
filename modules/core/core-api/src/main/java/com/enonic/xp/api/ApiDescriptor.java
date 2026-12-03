@@ -240,7 +240,7 @@ public final class ApiDescriptor
 
         public Builder scope( final String scope )
         {
-            this.scope = scope;
+            this.scope = requireNonNull( scope, "scope cannot be null" );
             return this;
         }
 

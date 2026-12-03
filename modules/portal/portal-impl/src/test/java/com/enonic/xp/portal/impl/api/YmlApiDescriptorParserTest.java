@@ -69,6 +69,12 @@ public class YmlApiDescriptorParserTest
         final ApiDescriptor.Builder spaced = YmlApiDescriptorParser.parse(
             "kind: \"API\"\nallow: [\"role:system.admin\"]\nscope: \"read all\"\n", app ).key( DescriptorKey.from( app, "myapi" ) );
         assertThatThrownBy( spaced::build ).isInstanceOf( IllegalArgumentException.class );
+
+        assertThatThrownBy( () -> YmlApiDescriptorParser.parse( "kind: \"API\"\nallow: [\"role:system.admin\"]\nscope:\n", app ) ).as(
+            "a scope without a value" ).hasRootCauseInstanceOf( NullPointerException.class );
+        assertThatThrownBy(
+            () -> YmlApiDescriptorParser.parse( "kind: \"API\"\nallow: [\"role:system.admin\"]\nscopes: [\"myapp:query\"]\n", app ) ).as(
+            "the list an API took before" ).isInstanceOf( RuntimeException.class );
     }
 
     @Test

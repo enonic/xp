@@ -78,6 +78,10 @@ public class DynamicUniversalApiHandlerRegistry
         {
             builder.mount( resolveMount( properties.get( "mount" ) ) );
         }
+        if ( properties.containsKey( "scopes" ) )
+        {
+            throw new IllegalArgumentException( "Invalid scopes. An API is registered with one scope." );
+        }
         if ( properties.get( "scope" ) != null )
         {
             builder.scope( resolveScope( properties.get( "scope" ) ) );
