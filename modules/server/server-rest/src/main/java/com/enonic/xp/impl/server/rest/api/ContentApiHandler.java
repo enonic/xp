@@ -14,6 +14,7 @@ import com.enonic.xp.impl.server.rest.task.ProjectsSyncTask;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.project.ProjectName;
 import com.enonic.xp.project.ProjectService;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.task.SubmitLocalTaskParams;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
@@ -40,9 +41,9 @@ public class ContentApiHandler
 
     @Activate
     public ContentApiHandler( @Reference final ProjectService projectService, @Reference final SyncContentService syncContentService,
-                              @Reference final TaskService taskService )
+                              @Reference final TaskService taskService, @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.projectService = projectService;
         this.syncContentService = syncContentService;
         this.taskService = taskService;

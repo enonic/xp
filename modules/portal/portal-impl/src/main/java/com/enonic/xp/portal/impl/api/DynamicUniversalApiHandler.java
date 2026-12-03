@@ -1,6 +1,5 @@
 package com.enonic.xp.portal.impl.api;
 
-import java.util.Optional;
 import java.util.Set;
 
 import com.enonic.xp.api.ApiDescriptor;
@@ -43,24 +42,13 @@ public final class DynamicUniversalApiHandler
     }
 
     /**
-     * The scopes the API takes: the one it is registered with, or those its operations take.
+     * The scopes the API supports: those the handler says, or those of its descriptor.
      */
-    public Set<String> getOperationScopes()
+    public Set<String> getSupportedScopes()
     {
         return apiHandler instanceof OperationScoped operationScoped
-            ? operationScoped.getOperationScopes()
-            : apiDescriptor.getScope().map( Set::of ).orElse( Set.of() );
-    }
-
-    /**
-     * The scope a token needs for the request: that of the operation it asks for, as the handler says, or the one
-     * the API is registered with.
-     */
-    public Optional<String> getRequiredScope( final WebRequest request )
-    {
-        return apiHandler instanceof OperationScoped operationScoped
-            ? operationScoped.getRequiredScope( request )
-            : apiDescriptor.getScope();
+            ? operationScoped.getSupportedScopes()
+            : apiDescriptor.getSupportedScopes();
     }
 
     public ApiDescriptor getApiDescriptor()

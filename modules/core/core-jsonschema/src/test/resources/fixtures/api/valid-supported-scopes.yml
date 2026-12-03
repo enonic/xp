@@ -1,0 +1,5 @@
+kind: "API"
+title: "My API"
+supportedScopes:
+  - "com.example.myapp:orders"
+  - "com.example.myapp:invoices"

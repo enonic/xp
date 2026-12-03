@@ -51,7 +51,7 @@ public class DynamicUniversalApiHandlerRegistry
         if ( apiHandler instanceof OperationScoped && apiDescriptor.getScope().isPresent() )
         {
             throw new IllegalArgumentException(
-                "API [" + apiDescriptor.getKey() + "] says which scope each operation takes; register it without scope" );
+                "API [" + apiDescriptor.getKey() + "] checks the scope of each request itself; register it without scope" );
         }
         this.dynamicApiHandlers.add( new DynamicUniversalApiHandler( apiHandler, apiDescriptor ) );
     }

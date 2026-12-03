@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Reference;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 
@@ -14,6 +15,7 @@ import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.server.ServerInfo;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
@@ -35,9 +37,9 @@ public class WhoAmIApiHandler
     static final String KEY = "server:whoami";
 
     @Activate
-    public WhoAmIApiHandler()
+    public WhoAmIApiHandler( @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
 
         route( HttpMethod.GET, "/", this::whoAmI );
     }

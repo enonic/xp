@@ -17,6 +17,7 @@ import com.enonic.xp.impl.server.rest.model.SnapshotRequestJson;
 import com.enonic.xp.impl.server.rest.model.SnapshotResultsJson;
 import com.enonic.xp.node.DeleteSnapshotParams;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.snapshot.SnapshotService;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskId;
@@ -45,9 +46,10 @@ public class SnapshotApiHandler
     private final TaskService taskService;
 
     @Activate
-    public SnapshotApiHandler( @Reference final SnapshotService snapshotService, @Reference final TaskService taskService )
+    public SnapshotApiHandler( @Reference final SnapshotService snapshotService, @Reference final TaskService taskService,
+                               @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.snapshotService = snapshotService;
         this.taskService = taskService;
 

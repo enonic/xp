@@ -38,6 +38,8 @@ public final class ApiDescriptor
 
     private final String scope;
 
+    private final ImmutableSet<String> supportedScopes;
+
     private ApiDescriptor( final Builder builder )
     {
         requireNonNull( builder.key, "key cannot be null" );
@@ -57,6 +59,13 @@ public final class ApiDescriptor
         if ( this.scope != null )
         {
             ScopeNames.checkScope( this.scope );
+            Preconditions.checkArgument( builder.supportedScopes.isEmpty(), "scope and supportedScopes cannot both be set" );
+            this.supportedScopes = ImmutableSet.of( this.scope );
+        }
+        else
+        {
+            builder.supportedScopes.forEach( ScopeNames::checkScope );
+            this.supportedScopes = builder.supportedScopes;
         }
     }
 
@@ -106,7 +115,8 @@ public final class ApiDescriptor
     }
 
     /**
-     * The id of the scope a token needs to call the API, XP's or an application's. Empty when the API takes none.
+     * The id of the scope the API requires of every request, XP's or an application's. XP checks it before the API
+     * is called. Empty when the API requires none, or decides itself which of its supported scopes a request requires.
      */
     public Optional<String> getScope()
     {
@@ -114,14 +124,12 @@ public final class ApiDescriptor
     }
 
     /**
-     * Whether a token may call the API. An API without a scope takes any token; otherwise the token must carry the
-     * API's scope, itself or through a scope that includes it, so a token without scopes does not pass.
-     *
-     * @param tokenScope the token's scopes, with those they include
+     * The ids of the scopes the API supports: the one it requires of every request, or those it checks itself while
+     * handling a request. XP lists them in the metadata and grants them to clients.
      */
-    public boolean isScopeSufficient( final Set<String> tokenScope )
+    public Set<String> getSupportedScopes()
     {
-        return scope == null || tokenScope.contains( scope );
+        return supportedScopes;
     }
 
     public boolean isAccessAllowed( final PrincipalKeys principalKeys )
@@ -155,6 +163,8 @@ public final class ApiDescriptor
         private final GenericValue.ObjectBuilder schemaConfig = GenericValue.newObject();
 
         private String scope;
+
+        private ImmutableSet<String> supportedScopes = ImmutableSet.of();
 
         private Builder()
         {
@@ -231,6 +241,12 @@ public final class ApiDescriptor
         public Builder scope( final String scope )
         {
             this.scope = scope;
+            return this;
+        }
+
+        public Builder supportedScopes( final String... supportedScopes )
+        {
+            this.supportedScopes = ImmutableSet.copyOf( supportedScopes );
             return this;
         }
 

@@ -595,21 +595,15 @@ class SlashApiHandlerTest
     }
 
     /**
-     * A handler whose operations take scopes of their own: reading takes one, anything else another.
+     * A handler that checks the scope of each request itself.
      */
     private static final class OperationScopedHandler
         implements UniversalApiHandler, OperationScoped
     {
         @Override
-        public Set<String> getOperationScopes()
+        public Set<String> getSupportedScopes()
         {
             return Set.of( "com.enonic.app.myapp:read", "com.enonic.app.myapp:write" );
-        }
-
-        @Override
-        public Optional<String> getRequiredScope( final WebRequest request )
-        {
-            return Optional.of( request.getMethod() == HttpMethod.GET ? "com.enonic.app.myapp:read" : "com.enonic.app.myapp:write" );
         }
 
         @Override
@@ -620,64 +614,11 @@ class SlashApiHandlerTest
     }
 
     @Test
-    void testOperationScopedHandlerIsRefusedNamingOnlyTheScopeOfTheOperation()
+    void testOperationScopedHandlerIsReachedWhateverTheTokenAndChecksItself()
         throws Exception
     {
-        final WebResponse unrelated = handleJavaHandlerWithTokenScope( new OperationScopedHandler(), false, "read:content" );
-        assertEquals( HttpStatus.FORBIDDEN, unrelated.getStatus() );
-        assertEquals( "Bearer error=\"insufficient_scope\", scope=\"com.enonic.app.myapp:read\"",
-                      unrelated.getHeaders().get( "WWW-Authenticate" ) );
-    }
-
-    @Test
-    void testOperationScopedHandlerPassesATokenWithTheScopeOfTheOperationOrOneThatIncludesIt()
-        throws Exception
-    {
-        assertEquals( "Done", handleJavaHandlerWithTokenScope( new OperationScopedHandler(), false,
-                                                               "com.enonic.app.myapp:write" ).getBody().toString() );
-    }
-
-    @Test
-    void testOperationScopedHandlerRefusesTheScopeOfAnotherOperation()
-        throws Exception
-    {
-        request.setMethod( HttpMethod.POST );
-        final WebResponse refused = handleJavaHandlerWithTokenScope( new OperationScopedHandler(), false, "com.enonic.app.myapp:read" );
-
-        assertEquals( HttpStatus.FORBIDDEN, refused.getStatus() );
-        assertEquals( "Bearer error=\"insufficient_scope\", scope=\"com.enonic.app.myapp:write\"",
-                      refused.getHeaders().get( "WWW-Authenticate" ) );
-    }
-
-    @Test
-    void testOperationScopedHandlerIsReachedWhenTheOperationTakesNoScope()
-        throws Exception
-    {
-        final UniversalApiHandler open = new OpenOperationHandler();
-
-        assertEquals( "Open", handleJavaHandlerWithTokenScope( open, false ).getBody().toString() );
-    }
-
-    private static final class OpenOperationHandler
-        implements UniversalApiHandler, OperationScoped
-    {
-        @Override
-        public Set<String> getOperationScopes()
-        {
-            return Set.of( "com.enonic.app.myapp:write" );
-        }
-
-        @Override
-        public Optional<String> getRequiredScope( final WebRequest request )
-        {
-            return Optional.empty();
-        }
-
-        @Override
-        public WebResponse handle( final WebRequest request )
-        {
-            return WebResponse.create().body( "Open" ).build();
-        }
+        assertEquals( "Done",
+                      handleJavaHandlerWithTokenScope( new OperationScopedHandler(), false, "read:content" ).getBody().toString() );
     }
 
     @Test

@@ -145,21 +145,15 @@ class ScopeRegistryTest
     }
 
     /**
-     * A handler as the management APIs are: registered without a scope, its operations taking the repository scopes.
+     * A handler as the management APIs are: registered without a scope, supporting the repository scopes.
      */
     private static final class SnapshotLikeHandler
         implements UniversalApiHandler, OperationScoped
     {
         @Override
-        public Set<String> getOperationScopes()
+        public Set<String> getSupportedScopes()
         {
             return Set.of( "read:repo", "repo" );
-        }
-
-        @Override
-        public Optional<String> getRequiredScope( final WebRequest request )
-        {
-            return Optional.of( "repo" );
         }
 
         @Override
@@ -173,7 +167,7 @@ class ScopeRegistryTest
     void a_handler_no_mapping_serves_is_not_asked_for_its_scopes()
     {
         final UniversalApiHandler other = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
-        when( ( (OperationScoped) other ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        when( ( (OperationScoped) other ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( other, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read",
@@ -188,7 +182,7 @@ class ScopeRegistryTest
     }
 
     @Test
-    void a_mapping_offers_no_scopes_of_an_api_its_filter_rejects()
+    void a_mapping_supports_no_scopes_of_an_api_its_filter_rejects()
     {
         final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
         assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ) ), false ).getIds() ).containsExactly(
@@ -204,7 +198,7 @@ class ScopeRegistryTest
     void a_handler_a_mappings_filter_rejects_is_not_asked_for_its_scopes()
     {
         final UniversalApiHandler rejected = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
-        when( ( (OperationScoped) rejected ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        when( ( (OperationScoped) rejected ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
@@ -229,7 +223,7 @@ class ScopeRegistryTest
     }
 
     @Test
-    void a_mapping_offers_the_scopes_its_apis_accept_and_those_that_include_them()
+    void a_mapping_supports_the_scopes_its_apis_support_and_those_that_include_them()
     {
         final String web = DispatchConstants.WEB_CONNECTOR;
         final String[] ordersWeb = {"com.example.orders:all", "com.example.orders:read", "com.example.orders:write"};
@@ -265,7 +259,7 @@ class ScopeRegistryTest
     }
 
     @Test
-    void several_mappings_offer_what_any_of_them_does()
+    void several_mappings_support_what_any_of_them_does()
     {
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.WEB_CONNECTOR, "/webapp/com.example.orders" ),
                                                 mapping( DispatchConstants.WEB_CONNECTOR, "/site/shop/master" ) ), false ).getIds() ).containsExactly(

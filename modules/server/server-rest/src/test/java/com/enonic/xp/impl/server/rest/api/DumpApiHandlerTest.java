@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.enonic.xp.dump.DumpService;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
@@ -35,7 +36,7 @@ class DumpApiHandlerTest
     {
         dumpService = mock( DumpService.class );
         taskService = mock( TaskService.class );
-        handler = new DumpApiHandler( dumpService, taskService );
+        handler = new DumpApiHandler( dumpService, taskService, XpScopes::all );
         when( taskService.submitTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
     }
 

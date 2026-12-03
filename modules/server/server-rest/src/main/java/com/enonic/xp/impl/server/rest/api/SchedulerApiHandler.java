@@ -13,6 +13,7 @@ import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.scheduler.ScheduledJob;
 import com.enonic.xp.scheduler.ScheduledJobName;
 import com.enonic.xp.scheduler.SchedulerService;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
@@ -31,9 +32,10 @@ public class SchedulerApiHandler
     private final SchedulerService schedulerService;
 
     @Activate
-    public SchedulerApiHandler( @Reference final SchedulerService schedulerService )
+    public SchedulerApiHandler( @Reference final SchedulerService schedulerService,
+                                @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.schedulerService = schedulerService;
 
         route( HttpMethod.GET, "/", "list", this::list );

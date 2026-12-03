@@ -42,6 +42,14 @@
       "type": "string",
       "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]+$"
     },
+    "supportedScopes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]+$"
+      }
+    },
     "config": {
       "$ref": "#/$defs/genericValueDef"
     }
@@ -49,5 +57,11 @@
   "required": [
     "kind"
   ],
+  "not": {
+    "required": [
+      "scope",
+      "supportedScopes"
+    ]
+  },
   "additionalProperties": false
 }

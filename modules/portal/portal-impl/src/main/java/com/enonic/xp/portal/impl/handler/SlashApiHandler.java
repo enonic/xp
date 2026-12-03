@@ -161,8 +161,7 @@ public class SlashApiHandler
 
         if ( !preflight )
         {
-            final Optional<WebResponse> insufficientScope = insufficientScope(
-                dynamicApiHandler != null ? dynamicApiHandler.getRequiredScope( portalRequest ) : apiDescriptor.getScope() );
+            final Optional<WebResponse> insufficientScope = insufficientScope( apiDescriptor.getScope() );
             if ( insufficientScope.isPresent() )
             {
                 return insufficientScope.get();

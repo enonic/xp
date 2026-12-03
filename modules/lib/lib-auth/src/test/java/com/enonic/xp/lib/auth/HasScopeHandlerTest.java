@@ -46,6 +46,13 @@ class HasScopeHandlerTest
     }
 
     @Test
+    void testInsufficientScopeExample()
+    {
+        withToken( "com.example.orders:read" );
+        runScript( "/lib/xp/examples/auth/insufficientScope.js" );
+    }
+
+    @Test
     void a_scope_the_token_carries_or_one_that_includes_it()
     {
         withToken( "com.example.orders:write", "openid" );

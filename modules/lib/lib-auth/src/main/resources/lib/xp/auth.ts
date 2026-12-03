@@ -127,7 +127,7 @@ const isLoginParams = (params: unknown): params is LoginParams =>
  * @param {object} [params.accessToken] An access token from another issuer, already verified by the caller. XP checks its audience against the virtual host and exposes it as `request.accessToken`.
  * @param {string} params.accessToken.issuer The token's issuer.
  * @param {string} [params.accessToken.clientId] The client the token was issued to.
- * @param {string[]} [params.accessToken.scope] The token's scopes. An API that takes a scope refuses the token when it lacks that scope; elsewhere the scopes are the controller's to check, with `hasScope`.
+ * @param {string[]} [params.accessToken.scope] The token's scopes. An API that requires a scope refuses the token when it lacks that scope; elsewhere the scopes are the controller's to check, with `hasScope`.
  * @param {string[]} [params.accessToken.audience] The token's audiences. One of them must be declared by the virtual host, or the login is refused.
  * @returns {LoginResult} Information for logged-in user.
  */
@@ -227,6 +227,8 @@ interface HasScopeHandler {
     setScope(value: string): void;
 
     hasScope(): boolean;
+
+    insufficientScopeChallenge(): string;
 }
 
 /**
@@ -246,6 +248,37 @@ export function hasScope(scope: string): boolean {
     bean.setScope(scope);
 
     return bean.hasScope();
+}
+
+export interface InsufficientScopeResponse {
+    status: 403;
+    headers: {
+        'WWW-Authenticate': string;
+    };
+}
+
+/**
+ * Builds the response to a request whose access token lacks the scope it requires: 403 with a
+ * `WWW-Authenticate` header that names the scope, so the client knows which one to request.
+ * A controller that checks scopes itself, with `hasScope`, returns it.
+ *
+ * @example-ref examples/auth/insufficientScope.js
+ *
+ * @param {string} scope The id of the scope the request requires.
+ * @returns {InsufficientScopeResponse} The response to return from the controller.
+ */
+export function insufficientScope(scope: string): InsufficientScopeResponse {
+    checkRequiredArg(scope, 'scope');
+    const bean: HasScopeHandler = __.newBean<HasScopeHandler>('com.enonic.xp.lib.auth.HasScopeHandler');
+
+    bean.setScope(scope);
+
+    return {
+        status: 403,
+        headers: {
+            'WWW-Authenticate': bean.insufficientScopeChallenge(),
+        },
+    };
 }
 
 interface HasRoleHandler {

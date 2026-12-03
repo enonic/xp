@@ -18,6 +18,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.enonic.xp.impl.server.rest.model.VacuumRequestJson;
 import com.enonic.xp.impl.server.rest.task.VacuumCommand;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.status.StatusReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
@@ -43,9 +44,10 @@ public class SystemApiHandler
     private final Map<String, StatusReporter> reporters = new ConcurrentHashMap<>();
 
     @Activate
-    public SystemApiHandler( @Reference final TaskService taskService )
+    public SystemApiHandler( @Reference final TaskService taskService,
+                             @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.taskService = taskService;
 
         route( HttpMethod.POST, "/prune", "prune", this::prune );

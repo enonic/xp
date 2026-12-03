@@ -114,19 +114,19 @@ public class ScopeRegistry
             served = served.or( servedBy( mapping ).and( exposed ) );
         }
         final Predicate<ApiDescriptor> anyServed = served;
-        final Set<String> accepted = Stream.concat( universalApiHandlerRegistry.getAllApiHandlers()
+        final Set<String> supported = Stream.concat( universalApiHandlerRegistry.getAllApiHandlers()
                                                         .stream()
                                                         .filter( handler -> anyServed.test( handler.getApiDescriptor() ) )
-                                                        .map( DynamicUniversalApiHandler::getOperationScopes ),
+                                                        .map( DynamicUniversalApiHandler::getSupportedScopes ),
                                                     applications().flatMap(
                                                             application -> apiDescriptorService.getByApplication( application ).stream() )
                                                         .filter( anyServed )
-                                                        .map( api -> api.getScope().map( Set::of ).orElse( Set.of() ) ) )
+                                                        .map( ApiDescriptor::getSupportedScopes ) )
             .flatMap( Set::stream )
             .collect( Collectors.toSet() );
         final Scopes defined = getScopes();
         return defined.stream()
-            .filter( scope -> defined.expand( Set.of( scope.getId() ) ).stream().anyMatch( accepted::contains ) )
+            .filter( scope -> defined.expand( Set.of( scope.getId() ) ).stream().anyMatch( supported::contains ) )
             .collect( Scopes.collector() );
     }
 

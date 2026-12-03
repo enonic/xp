@@ -11,6 +11,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.enonic.xp.impl.server.rest.model.CleanUpAuditLogRequestJson;
 import com.enonic.xp.impl.server.rest.task.CleanUpAuditLogCommand;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
 import com.enonic.xp.web.HttpMethod;
@@ -31,9 +32,10 @@ public class AuditLogApiHandler
     private final TaskService taskService;
 
     @Activate
-    public AuditLogApiHandler( @Reference final TaskService taskService )
+    public AuditLogApiHandler( @Reference final TaskService taskService,
+                               @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.taskService = taskService;
 
         route( HttpMethod.POST, "/prune", "prune", this::prune );

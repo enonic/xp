@@ -16,6 +16,7 @@ import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.server.VersionInfo;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
@@ -35,7 +36,7 @@ class WhoAmIApiHandlerTest
 
     private static final String SHORT_HASH_PROPERTY = "xp.build.shortHash";
 
-    private final WhoAmIApiHandler handler = new WhoAmIApiHandler();
+    private final WhoAmIApiHandler handler = new WhoAmIApiHandler( XpScopes::all );
 
     @BeforeEach
     void setUp()

@@ -7,6 +7,7 @@ import org.mockito.ArgumentCaptor;
 import com.enonic.xp.export.ExportInfo;
 import com.enonic.xp.export.ExportService;
 import com.enonic.xp.export.ListExportsResult;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskService;
@@ -36,7 +37,7 @@ class ExportApiHandlerTest
     {
         exportService = mock( ExportService.class );
         taskService = mock( TaskService.class );
-        handler = new ExportApiHandler( exportService, taskService );
+        handler = new ExportApiHandler( exportService, taskService, XpScopes::all );
         when( taskService.submitTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
     }
 

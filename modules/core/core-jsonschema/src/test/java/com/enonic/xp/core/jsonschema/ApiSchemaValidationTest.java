@@ -37,6 +37,18 @@ class ApiSchemaValidationTest
     }
 
     @Test
+    void supportedScopesAreAList()
+    {
+        assertThat( validateYaml( schema, "fixtures/api/valid-supported-scopes.yml" ) ).isEmpty();
+    }
+
+    @Test
+    void scopeAndSupportedScopesExcludeEachOther()
+    {
+        assertThat( validateYaml( schema, "fixtures/api/invalid-scope-and-supported-scopes.yml" ) ).isNotEmpty();
+    }
+
+    @Test
     void additionalPropertiesAreNotAllowed()
     {
         assertThat( validateYaml( schema, "fixtures/api/invalid-unknown-property.yml" ) ).isNotEmpty();

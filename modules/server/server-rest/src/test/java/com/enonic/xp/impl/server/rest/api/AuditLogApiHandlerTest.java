@@ -1,5 +1,6 @@
 package com.enonic.xp.impl.server.rest.api;
 
+import com.enonic.xp.security.token.XpScopes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +25,7 @@ class AuditLogApiHandlerTest
     void setUp()
     {
         taskService = mock( TaskService.class );
-        handler = new AuditLogApiHandler( taskService );
+        handler = new AuditLogApiHandler( taskService, XpScopes::all );
         when( taskService.submitTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
         when( taskService.submitLocalTask( any() ) ).thenReturn( TaskId.from( "t1" ) );
     }

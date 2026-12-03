@@ -15,6 +15,7 @@ import com.enonic.xp.impl.server.rest.model.SystemDumpRequestJson;
 import com.enonic.xp.impl.server.rest.model.SystemLoadRequestJson;
 import com.enonic.xp.impl.server.rest.task.SystemTasks;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskService;
 import com.enonic.xp.web.HttpMethod;
@@ -36,9 +37,10 @@ public class DumpApiHandler
     private final TaskService taskService;
 
     @Activate
-    public DumpApiHandler( @Reference final DumpService dumpService, @Reference final TaskService taskService )
+    public DumpApiHandler( @Reference final DumpService dumpService, @Reference final TaskService taskService,
+                           @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.dumpService = dumpService;
         this.taskService = taskService;
 

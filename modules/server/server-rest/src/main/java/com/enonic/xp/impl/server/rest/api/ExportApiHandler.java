@@ -17,6 +17,7 @@ import com.enonic.xp.impl.server.rest.model.ExportNodesRequestJson;
 import com.enonic.xp.impl.server.rest.model.RepoPath;
 import com.enonic.xp.impl.server.rest.task.SystemTasks;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
+import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.task.SubmitTaskParams;
 import com.enonic.xp.task.TaskService;
 import com.enonic.xp.web.HttpMethod;
@@ -39,9 +40,10 @@ public class ExportApiHandler
     private final TaskService taskService;
 
     @Activate
-    public ExportApiHandler( @Reference final ExportService exportService, @Reference final TaskService taskService )
+    public ExportApiHandler( @Reference final ExportService exportService, @Reference final TaskService taskService,
+                             @Reference final ScopeService scopeService )
     {
-        super( KEY );
+        super( KEY, scopeService );
         this.exportService = exportService;
         this.taskService = taskService;
 

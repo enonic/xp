@@ -71,15 +71,9 @@ class ApiIndexHandlerTest
         implements UniversalApiHandler, OperationScoped
     {
         @Override
-        public Set<String> getOperationScopes()
+        public Set<String> getSupportedScopes()
         {
             return Set.of( "repo", "read:repo" );
-        }
-
-        @Override
-        public Optional<String> getRequiredScope( final WebRequest request )
-        {
-            return Optional.of( "repo" );
         }
 
         @Override
@@ -108,9 +102,9 @@ class ApiIndexHandlerTest
 
         @SuppressWarnings("unchecked") final List<Map<String, Object>> resources =
             ( (Map<String, List<Map<String, Object>>>) webResponse.getBody() ).get( "resources" );
-        assertEquals( List.of( "read:repo", "repo" ), resources.get( 0 ).get( "scopes" ), "the scopes its operations take" );
-        assertEquals( List.of( "myapp:write" ), resources.get( 1 ).get( "scopes" ), "the scope it is registered with" );
-        assertEquals( List.of(), resources.get( 2 ).get( "scopes" ) );
+        assertEquals( List.of( "read:repo", "repo" ), resources.get( 0 ).get( "supportedScopes" ), "the scopes the handler supports" );
+        assertEquals( List.of( "myapp:write" ), resources.get( 1 ).get( "supportedScopes" ), "the scope it is registered with" );
+        assertEquals( List.of(), resources.get( 2 ).get( "supportedScopes" ) );
     }
 
     @Test
@@ -122,7 +116,7 @@ class ApiIndexHandlerTest
         universalApiHandlerRegistry.addApiHandler( listed, Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                                    RoleKeys.ADMIN.toString() ) );
         final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class, withSettings().extraInterfaces( OperationScoped.class ) );
-        when( ( (OperationScoped) managementOnly ).getOperationScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        when( ( (OperationScoped) managementOnly ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         universalApiHandlerRegistry.addApiHandler( managementOnly, Map.of( "key", "server:dump", "mount", "management", "allowedPrincipals",
                                                                            RoleKeys.ADMIN.toString() ) );
 

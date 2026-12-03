@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.content.ContentService;
 import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.project.Projects;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebResponse;
@@ -25,7 +26,7 @@ class ProjectApiHandlerTest
     void setUp()
     {
         projectService = mock( ProjectService.class );
-        handler = new ProjectApiHandler( projectService, mock( ContentService.class ) );
+        handler = new ProjectApiHandler( projectService, mock( ContentService.class ), XpScopes::all );
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.enonic.xp.repository.Repositories;
 import com.enonic.xp.repository.Repository;
 import com.enonic.xp.repository.RepositoryId;
 import com.enonic.xp.repository.RepositoryService;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebResponse;
@@ -27,7 +28,7 @@ class RepositoryApiHandlerTest
     void setUp()
     {
         repositoryService = mock( RepositoryService.class );
-        handler = new RepositoryApiHandler( repositoryService );
+        handler = new RepositoryApiHandler( repositoryService, XpScopes::all );
     }
 
     @Test
