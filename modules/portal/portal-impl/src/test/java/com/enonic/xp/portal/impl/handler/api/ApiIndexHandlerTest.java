@@ -20,7 +20,6 @@ import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.portal.impl.api.ApiConfig;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
-import com.enonic.xp.portal.universalapi.ScopeChecking;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
@@ -41,7 +40,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 class ApiIndexHandlerTest
 {
@@ -67,8 +65,8 @@ class ApiIndexHandlerTest
         this.handler.activate( apiConfig );
     }
 
-    private static final class ScopeCheckingHandler
-        implements UniversalApiHandler, ScopeChecking
+    private static final class SelfCheckingHandler
+        implements UniversalApiHandler
     {
         @Override
         public Set<String> getSupportedScopes()
@@ -88,7 +86,7 @@ class ApiIndexHandlerTest
         throws Exception
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
-        universalApiHandlerRegistry.addApiHandler( new ScopeCheckingHandler(),
+        universalApiHandlerRegistry.addApiHandler( new SelfCheckingHandler(),
                                                    Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.ADMIN.toString() ) );
         universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
@@ -112,11 +110,11 @@ class ApiIndexHandlerTest
         throws Exception
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
-        final ScopeCheckingHandler listed = new ScopeCheckingHandler();
+        final SelfCheckingHandler listed = new SelfCheckingHandler();
         universalApiHandlerRegistry.addApiHandler( listed, Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                                    RoleKeys.ADMIN.toString() ) );
-        final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class, withSettings().extraInterfaces( ScopeChecking.class ) );
-        when( ( (ScopeChecking) managementOnly ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class );
+        when( managementOnly.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         universalApiHandlerRegistry.addApiHandler( managementOnly, Map.of( "key", "server:dump", "mount", "management", "allowedPrincipals",
                                                                            RoleKeys.ADMIN.toString() ) );
 

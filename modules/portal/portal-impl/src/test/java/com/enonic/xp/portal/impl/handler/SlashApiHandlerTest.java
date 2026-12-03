@@ -35,7 +35,6 @@ import com.enonic.xp.portal.controller.ControllerScriptFactory;
 import com.enonic.xp.portal.script.PortalScriptService;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
 import com.enonic.xp.portal.sse.SseManager;
-import com.enonic.xp.portal.universalapi.ScopeChecking;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.project.Project;
 import com.enonic.xp.repository.RepositoryId;
@@ -597,8 +596,8 @@ class SlashApiHandlerTest
     /**
      * A handler that checks the scope of each request itself.
      */
-    private static final class ScopeCheckingHandler
-        implements UniversalApiHandler, ScopeChecking
+    private static final class SelfCheckingHandler
+        implements UniversalApiHandler
     {
         @Override
         public Set<String> getSupportedScopes()
@@ -614,18 +613,22 @@ class SlashApiHandlerTest
     }
 
     @Test
-    void testScopeCheckingHandlerIsReachedWhateverTheTokenAndChecksItself()
+    void testSelfCheckingHandlerIsReachedWhateverTheTokenAndChecksItself()
         throws Exception
     {
         assertEquals( "Done",
-                      handleJavaHandlerWithTokenScope( new ScopeCheckingHandler(), false, "read:content" ).getBody().toString() );
+                      handleJavaHandlerWithTokenScope( new SelfCheckingHandler(), false, "read:content" ).getBody().toString() );
     }
 
     @Test
-    void testScopeCheckingHandlerCannotAlsoBeRegisteredWithScope()
+    void testHandlerRegisteredWithScopeGetsTheEntryCheckWhateverItSupports()
+        throws Exception
     {
-        assertThatThrownBy( () -> handleJavaHandlerWithTokenScope( new ScopeCheckingHandler(), true, "read:content" ) ).isInstanceOf(
-            IllegalArgumentException.class ).hasMessageContaining( "register it without scope" );
+        final WebResponse refused = handleJavaHandlerWithTokenScope( new SelfCheckingHandler(), true, "read:content" );
+
+        assertEquals( HttpStatus.FORBIDDEN, refused.getStatus() );
+        assertEquals( "Bearer error=\"insufficient_scope\", scope=\"com.enonic.app.myapp:read\"",
+                      refused.getHeaders().get( "WWW-Authenticate" ) );
     }
 
     @Test

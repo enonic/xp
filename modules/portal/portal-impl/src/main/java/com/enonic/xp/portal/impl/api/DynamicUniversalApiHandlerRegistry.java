@@ -12,7 +12,6 @@ import org.osgi.service.component.annotations.ReferencePolicy;
 
 import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.descriptor.DescriptorKey;
-import com.enonic.xp.portal.universalapi.ScopeChecking;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 
@@ -48,11 +47,6 @@ public class DynamicUniversalApiHandlerRegistry
     public void addApiHandler( final UniversalApiHandler apiHandler, final Map<String, ?> properties )
     {
         final ApiDescriptor apiDescriptor = createDynamicApiDescriptor( properties );
-        if ( apiHandler instanceof ScopeChecking && apiDescriptor.getScope().isPresent() )
-        {
-            throw new IllegalArgumentException(
-                "API [" + apiDescriptor.getKey() + "] checks the scope of each request itself; register it without scope" );
-        }
         this.dynamicApiHandlers.add( new DynamicUniversalApiHandler( apiHandler, apiDescriptor ) );
     }
 

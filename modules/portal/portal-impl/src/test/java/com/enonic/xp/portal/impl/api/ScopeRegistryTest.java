@@ -24,7 +24,6 @@ import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.descriptor.DescriptorKeys;
-import com.enonic.xp.portal.universalapi.ScopeChecking;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
@@ -41,7 +40,6 @@ import com.enonic.xp.webapp.WebappService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 class ScopeRegistryTest
 {
@@ -148,7 +146,7 @@ class ScopeRegistryTest
      * A handler as the management APIs are: registered without a scope, supporting the repository scopes.
      */
     private static final class SnapshotLikeHandler
-        implements UniversalApiHandler, ScopeChecking
+        implements UniversalApiHandler
     {
         @Override
         public Set<String> getSupportedScopes()
@@ -166,8 +164,8 @@ class ScopeRegistryTest
     @Test
     void a_handler_no_mapping_serves_is_not_asked_for_its_scopes()
     {
-        final UniversalApiHandler other = mock( UniversalApiHandler.class, withSettings().extraInterfaces( ScopeChecking.class ) );
-        when( ( (ScopeChecking) other ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        final UniversalApiHandler other = mock( UniversalApiHandler.class );
+        when( other.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( other, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read",
@@ -197,8 +195,8 @@ class ScopeRegistryTest
     @Test
     void a_handler_a_mappings_filter_rejects_is_not_asked_for_its_scopes()
     {
-        final UniversalApiHandler rejected = mock( UniversalApiHandler.class, withSettings().extraInterfaces( ScopeChecking.class ) );
-        when( ( (ScopeChecking) rejected ).getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
+        final UniversalApiHandler rejected = mock( UniversalApiHandler.class );
+        when( rejected.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
