@@ -77,9 +77,9 @@ class ApiIndexHandlerTest
         }
 
         @Override
-        public Set<String> getRequiredScopes( final WebRequest request )
+        public Optional<String> getRequiredScope( final WebRequest request )
         {
-            return Set.of( "repo" );
+            return Optional.of( "repo" );
         }
 
         @Override
@@ -99,7 +99,7 @@ class ApiIndexHandlerTest
                                                            RoleKeys.ADMIN.toString() ) );
         universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
                                                    Map.of( "key", "myapp:orders", "mount", "web", "allowedPrincipals",
-                                                           RoleKeys.EVERYONE.toString(), "scopes", new String[]{"myapp:write", "myapp:read"} ) );
+                                                           RoleKeys.EVERYONE.toString(), "scope", "myapp:write" ) );
         universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
                                                    Map.of( "key", "myapp:plain", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString() ) );
@@ -109,7 +109,7 @@ class ApiIndexHandlerTest
         @SuppressWarnings("unchecked") final List<Map<String, Object>> resources =
             ( (Map<String, List<Map<String, Object>>>) webResponse.getBody() ).get( "resources" );
         assertEquals( List.of( "read:repo", "repo" ), resources.get( 0 ).get( "scopes" ), "the scopes its operations take" );
-        assertEquals( List.of( "myapp:read", "myapp:write" ), resources.get( 1 ).get( "scopes" ), "the scopes it is registered with" );
+        assertEquals( List.of( "myapp:write" ), resources.get( 1 ).get( "scopes" ), "the scope it is registered with" );
         assertEquals( List.of(), resources.get( 2 ).get( "scopes" ) );
     }
 

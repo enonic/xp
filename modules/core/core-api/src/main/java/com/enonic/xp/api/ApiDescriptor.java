@@ -1,5 +1,6 @@
 package com.enonic.xp.api;
 
+import java.util.Optional;
 import java.util.Set;
 
 import com.google.common.base.Preconditions;
@@ -35,7 +36,7 @@ public final class ApiDescriptor
 
     private final GenericValue schemaConfig;
 
-    private final ImmutableSet<String> scopes;
+    private final String scope;
 
     private ApiDescriptor( final Builder builder )
     {
@@ -52,8 +53,11 @@ public final class ApiDescriptor
         this.documentationUrl = builder.documentationUrl;
         this.mount = builder.mount;
         this.schemaConfig = builder.schemaConfig.build();
-        this.scopes = builder.scopes;
-        this.scopes.forEach( ScopeNames::checkScope );
+        this.scope = builder.scope;
+        if ( this.scope != null )
+        {
+            ScopeNames.checkScope( this.scope );
+        }
     }
 
     public DescriptorKey getKey()
@@ -102,24 +106,22 @@ public final class ApiDescriptor
     }
 
     /**
-     * The ids of the scopes the API accepts, XP's or an application's. Empty when the API asks for
-     * none.
+     * The id of the scope a token needs to call the API, XP's or an application's. Empty when the API takes none.
      */
-    public Set<String> getScopes()
+    public Optional<String> getScope()
     {
-        return scopes;
+        return Optional.ofNullable( scope );
     }
 
     /**
-     * Whether a token may call the API. An API that accepts no scopes asks for none; otherwise the
-     * token must carry one of them, itself or through a scope that includes it, so a token without
-     * scopes does not pass.
+     * Whether a token may call the API. An API without a scope takes any token; otherwise the token must carry the
+     * API's scope, itself or through a scope that includes it, so a token without scopes does not pass.
      *
      * @param tokenScope the token's scopes, with those they include
      */
     public boolean isScopeSufficient( final Set<String> tokenScope )
     {
-        return scopes.isEmpty() || scopes.stream().anyMatch( tokenScope::contains );
+        return scope == null || tokenScope.contains( scope );
     }
 
     public boolean isAccessAllowed( final PrincipalKeys principalKeys )
@@ -152,7 +154,7 @@ public final class ApiDescriptor
 
         private final GenericValue.ObjectBuilder schemaConfig = GenericValue.newObject();
 
-        private ImmutableSet<String> scopes = ImmutableSet.of();
+        private String scope;
 
         private Builder()
         {
@@ -226,9 +228,9 @@ public final class ApiDescriptor
             return this;
         }
 
-        public Builder scopes( final String... scopes )
+        public Builder scope( final String scope )
         {
-            this.scopes = ImmutableSet.copyOf( scopes );
+            this.scope = scope;
             return this;
         }
 

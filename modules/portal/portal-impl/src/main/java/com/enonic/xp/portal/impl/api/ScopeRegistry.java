@@ -117,11 +117,11 @@ public class ScopeRegistry
         final Set<String> accepted = Stream.concat( universalApiHandlerRegistry.getAllApiHandlers()
                                                         .stream()
                                                         .filter( handler -> anyServed.test( handler.getApiDescriptor() ) )
-                                                        .map( DynamicUniversalApiHandler::getAcceptedScopes ),
+                                                        .map( DynamicUniversalApiHandler::getOperationScopes ),
                                                     applications().flatMap(
                                                             application -> apiDescriptorService.getByApplication( application ).stream() )
                                                         .filter( anyServed )
-                                                        .map( ApiDescriptor::getScopes ) )
+                                                        .map( api -> api.getScope().map( Set::of ).orElse( Set.of() ) ) )
             .flatMap( Set::stream )
             .collect( Collectors.toSet() );
         final Scopes defined = getScopes();

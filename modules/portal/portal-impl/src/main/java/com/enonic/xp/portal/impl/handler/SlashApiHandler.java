@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.MatchResult;
 
@@ -163,7 +162,7 @@ public class SlashApiHandler
         if ( !preflight )
         {
             final Optional<WebResponse> insufficientScope = insufficientScope(
-                dynamicApiHandler != null ? dynamicApiHandler.getRequiredScopes( portalRequest ) : apiDescriptor.getScopes() );
+                dynamicApiHandler != null ? dynamicApiHandler.getRequiredScope( portalRequest ) : apiDescriptor.getScope() );
             if ( insufficientScope.isPresent() )
             {
                 return insufficientScope.get();
@@ -377,21 +376,17 @@ public class SlashApiHandler
     }
 
     /**
-     * The answer to a token that carries none of the scopes the request takes, itself or through a scope that includes
-     * it: 403 naming them (RFC 6750, section 3.1). Empty when the request may go on: it takes no scope, its token has
-     * one of them, or it has no access token and so is not limited by scopes.
+     * The answer to a token that lacks the scope the request takes, itself or through a scope that includes it: 403
+     * naming it (RFC 6750, section 3.1). Empty when the request may go on: it takes no scope, its token has the scope,
+     * or it has no access token and so is not limited by scopes.
      */
-    private Optional<WebResponse> insufficientScope( final Set<String> requiredScopes )
+    private Optional<WebResponse> insufficientScope( final Optional<String> requiredScope )
     {
-        if ( requiredScopes.isEmpty() || scopeService.hasAnyScope( requiredScopes ) )
-        {
-            return Optional.empty();
-        }
-        return Optional.of( WebResponse.create()
-                                .status( HttpStatus.FORBIDDEN )
-                                .header( "WWW-Authenticate",
-                                         "Bearer error=\"insufficient_scope\", scope=\"" + String.join( " ", requiredScopes ) + "\"" )
-                                .build() );
+        return requiredScope.filter( scope -> !scopeService.hasScope( scope ) )
+            .map( scope -> WebResponse.create()
+                .status( HttpStatus.FORBIDDEN )
+                .header( "WWW-Authenticate", scopeService.insufficientScopeChallenge( scope ) )
+                .build() );
     }
 
     private static WebException forbidden( final ApiDescriptor apiDescriptor )

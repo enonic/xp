@@ -70,12 +70,12 @@ class ScopeRegistryTest
         new ScopeRegistry( applicationService, applicationDescriptorService, apiDescriptorService, registry, siteService, webappService,
                            adminToolDescriptorService );
 
-    private static ApiDescriptor api( final ApplicationKey app, final String name, final String mount, final String... scopes )
+    private static ApiDescriptor api( final ApplicationKey app, final String name, final String mount, final String... scope )
     {
         final ApiDescriptor.Builder builder = ApiDescriptor.create()
             .key( DescriptorKey.from( app, name ) )
-            .allowedPrincipals( PrincipalKeys.from( RoleKeys.ADMIN ) )
-            .scopes( Stream.of( scopes ).map( scope -> scope.contains( ":" ) ? scope : app + ":" + scope ).toArray( String[]::new ) );
+            .allowedPrincipals( PrincipalKeys.from( RoleKeys.ADMIN ) );
+        Stream.of( scope ).map( id -> id.contains( ":" ) ? id : app + ":" + id ).forEach( builder::scope );
         if ( mount != null )
         {
             builder.mount( mount );
@@ -98,7 +98,7 @@ class ScopeRegistryTest
 
     /**
      * Orders has a web API, a management API, an API its web application mounts and one nothing mounts; shop has an API
-     * its site mounts and one an admin tool mounts. Each API accepts scopes of its application; orders' all includes its
+     * its site mounts and one an admin tool mounts. Each API takes a scope of its application; orders' all includes its
      * read and write, and a handler registered with XP accepts XP's repository scopes on the management endpoint.
      */
     @BeforeEach
@@ -110,7 +110,7 @@ class ScopeRegistryTest
         when( shop.getKey() ).thenReturn( SHOP );
         when( applicationService.getInstalledApplications() ).thenReturn( Applications.from( orders, shop ) );
         when( apiDescriptorService.getByApplication( ORDERS ) ).thenReturn(
-            ApiDescriptors.from( api( ORDERS, "web", "web", "read", "write" ), api( ORDERS, "ops", "management", "run" ),
+            ApiDescriptors.from( api( ORDERS, "web", "web", "read" ), api( ORDERS, "webwrite", "web", "write" ), api( ORDERS, "ops", "management", "run" ),
                                  api( ORDERS, "app", null, "use" ), api( ORDERS, "loose", null, "x" ), api( ORDERS, "plain", "web" ) ) );
         when( apiDescriptorService.getByApplication( SHOP ) ).thenReturn(
             ApiDescriptors.from( api( SHOP, "cart", null, "edit" ), api( SHOP, "tool", null, "admin" ) ) );
@@ -145,7 +145,7 @@ class ScopeRegistryTest
     }
 
     /**
-     * A handler as the management APIs are: registered without scopes, its operations taking the repository scopes.
+     * A handler as the management APIs are: registered without a scope, its operations taking the repository scopes.
      */
     private static final class SnapshotLikeHandler
         implements UniversalApiHandler, OperationScoped
@@ -157,9 +157,9 @@ class ScopeRegistryTest
         }
 
         @Override
-        public Set<String> getRequiredScopes( final WebRequest request )
+        public Optional<String> getRequiredScope( final WebRequest request )
         {
-            return Set.of( "repo" );
+            return Optional.of( "repo" );
         }
 
         @Override
@@ -234,7 +234,8 @@ class ScopeRegistryTest
         final String web = DispatchConstants.WEB_CONNECTOR;
         final String[] ordersWeb = {"com.example.orders:all", "com.example.orders:read", "com.example.orders:write"};
         assertThat( servedBy( web, "/api" ) ).containsExactly( ordersWeb );
-        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( ordersWeb );
+        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read" );
+        assertThat( servedBy( web, "/api/com.example.orders:webwrite" ) ).containsExactly( "com.example.orders:all", "com.example.orders:write" );
         assertThat( servedBy( web, "/api/com.example.orders:plain" ) ).isEmpty();
         assertThat( servedBy( web, "/webapp/com.example.orders" ) ).containsExactly( "com.example.orders:use" );
         assertThat( servedBy( web, "/webapp/com.example.shop" ) ).isEmpty();

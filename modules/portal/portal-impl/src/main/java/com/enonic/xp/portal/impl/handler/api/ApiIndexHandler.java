@@ -104,12 +104,12 @@ public class ApiIndexHandler
         return Stream.concat( universalApiHandlerRegistry.getAllApiHandlers()
                                   .stream()
                                   .filter( handler -> listed.test( handler.getApiDescriptor() ) )
-                                  .map( handler -> map( handler.getApiDescriptor(), handler.getAcceptedScopes() ) ),
+                                  .map( handler -> map( handler.getApiDescriptor(), handler.getOperationScopes() ) ),
                               applicationService.getInstalledApplications()
                                   .stream()
                                   .flatMap( application -> apiDescriptorService.getByApplication( application.getKey() ).stream() )
                                   .filter( listed )
-                                  .map( apiDescriptor -> map( apiDescriptor, apiDescriptor.getScopes() ) ) ).toList();
+                                  .map( apiDescriptor -> map( apiDescriptor, apiDescriptor.getScope().map( Set::of ).orElse( Set.of() ) ) ) ).toList();
     }
 
     private Map<String, Object> map( final ApiDescriptor apiDescriptor, final Set<String> scopes )

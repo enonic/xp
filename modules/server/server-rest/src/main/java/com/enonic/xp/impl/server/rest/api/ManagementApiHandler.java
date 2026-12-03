@@ -40,9 +40,9 @@ public abstract class ManagementApiHandler
     private static final Pattern PLACEHOLDER = Pattern.compile( "\\{([a-zA-Z]+)}" );
 
     /**
-     * The area of XP each management API belongs to, which names the scopes it accepts: {@code read:<area>} for
+     * The area of XP each management API belongs to, which names the scope a request takes: {@code read:<area>} for
      * reading, {@code <area>} for anything else. As the scope depends on the request, the APIs are registered without
-     * scopes and say which one a request takes; XP checks it before calling them. An API in no area takes no scope.
+     * a scope and say which one a request takes; XP checks it before calling them. An API in no area takes no scope.
      */
     private static final Map<String, String> AREAS =
         Map.ofEntries( Map.entry( "server:content", XpScopes.CONTENT ), Map.entry( "server:project", XpScopes.CONTENT ),
@@ -149,7 +149,7 @@ public abstract class ManagementApiHandler
     @Override
     public final Set<String> getOperationScopes()
     {
-        return routes.stream().map( this::scopeOf ).flatMap( Set::stream ).collect( Collectors.toUnmodifiableSet() );
+        return routes.stream().map( this::scopeOf ).flatMap( Optional::stream ).collect( Collectors.toUnmodifiableSet() );
     }
 
     /**
@@ -157,23 +157,19 @@ public abstract class ManagementApiHandler
      * not allowed whatever the token.
      */
     @Override
-    public final Set<String> getRequiredScopes( final WebRequest request )
+    public final Optional<String> getRequiredScope( final WebRequest request )
     {
-        return match( request ).route.map( this::scopeOf ).orElse( Set.of() );
+        return match( request ).route.flatMap( this::scopeOf );
     }
 
     /**
      * A route that reads takes the read scope of the API's area, any other the area's own; a wider scope of XP's
      * includes them. A route of an API in no area takes none.
      */
-    private Set<String> scopeOf( final Route route )
+    private Optional<String> scopeOf( final Route route )
     {
-        final String area = AREAS.get( descriptorKey );
-        if ( area == null )
-        {
-            return Set.of();
-        }
-        return Set.of( route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? XpScopes.read( area ) : area );
+        return Optional.ofNullable( AREAS.get( descriptorKey ) )
+            .map( area -> route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? XpScopes.read( area ) : area );
     }
 
     protected final WebResponse json( final Object body )

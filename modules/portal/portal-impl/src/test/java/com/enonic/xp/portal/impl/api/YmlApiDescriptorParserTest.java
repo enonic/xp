@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -52,24 +53,24 @@ public class YmlApiDescriptorParserTest
         assertEquals( "value_1", schemaConfig.property( "property_1" ).asString() );
         assertEquals( "value_2", schemaConfig.property( "property_2" ).asString() );
 
-        assertEquals( Set.of( "read:content", "myapp:query" ), apiDescriptor.getScopes() );
+        assertEquals( Optional.of( "myapp:query" ), apiDescriptor.getScope() );
         assertTrue( apiDescriptor.isScopeSufficient( Set.of( "myapp:query", "openid" ) ) );
         assertFalse( apiDescriptor.isScopeSufficient( Set.of( "myapp:other" ) ) );
-        assertFalse( apiDescriptor.isScopeSufficient( Set.of() ), "a token without scopes carries none of them" );
+        assertFalse( apiDescriptor.isScopeSufficient( Set.of() ), "a token without scopes lacks it" );
     }
 
     @Test
-    void testScopesAreOptionalAndAreScopeNames()
+    void testScopeIsOptionalAndIsAScopeName()
     {
         final ApplicationKey app = ApplicationKey.from( "myapp" );
         final ApiDescriptor none = YmlApiDescriptorParser.parse( "kind: \"API\"\nallow: [\"role:system.admin\"]\n", app )
             .key( DescriptorKey.from( app, "myapi" ) )
             .build();
-        assertTrue( none.getScopes().isEmpty() );
+        assertTrue( none.getScope().isEmpty() );
         assertTrue( none.isScopeSufficient( Set.of() ) );
 
         final ApiDescriptor.Builder spaced = YmlApiDescriptorParser.parse(
-            "kind: \"API\"\nallow: [\"role:system.admin\"]\nscopes: [\"read all\"]\n", app ).key( DescriptorKey.from( app, "myapi" ) );
+            "kind: \"API\"\nallow: [\"role:system.admin\"]\nscope: \"read all\"\n", app ).key( DescriptorKey.from( app, "myapi" ) );
         assertThatThrownBy( spaced::build ).isInstanceOf( IllegalArgumentException.class );
     }
 

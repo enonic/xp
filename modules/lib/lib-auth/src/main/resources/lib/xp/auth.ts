@@ -127,7 +127,7 @@ const isLoginParams = (params: unknown): params is LoginParams =>
  * @param {object} [params.accessToken] An access token from another issuer, already verified by the caller. XP checks its audience against the virtual host and exposes it as `request.accessToken`.
  * @param {string} params.accessToken.issuer The token's issuer.
  * @param {string} [params.accessToken.clientId] The client the token was issued to.
- * @param {string[]} [params.accessToken.scope] The token's scopes. An API that accepts scopes refuses the token when it carries none of them; elsewhere the scopes are the controller's to check, with `hasScope`.
+ * @param {string[]} [params.accessToken.scope] The token's scopes. An API that takes a scope refuses the token when it lacks that scope; elsewhere the scopes are the controller's to check, with `hasScope`.
  * @param {string[]} [params.accessToken.audience] The token's audiences. One of them must be declared by the virtual host, or the login is refused.
  * @returns {LoginResult} Information for logged-in user.
  */

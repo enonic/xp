@@ -42,8 +42,8 @@ public final class YmlApiDescriptorParser
         @JsonProperty("mount")
         abstract ApiDescriptor.Builder mount( String... value );
 
-        @JsonProperty("scopes")
-        abstract ApiDescriptor.Builder scopes( String... scopes );
+        @JsonProperty("scope")
+        abstract ApiDescriptor.Builder scope( String scope );
 
         @JsonProperty("config")
         abstract ApiDescriptor.Builder schemaConfig( GenericValue schemaConfig );
