@@ -380,15 +380,30 @@ class GrantServiceImplIntegrationTest
     }
 
     @Test
-    void a_grant_bound_to_no_key_is_redeemed_with_or_without_one()
+    void a_grant_bound_to_no_key_is_redeemed_only_without_one()
     {
+        final String key = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
         final GrantWithRefreshToken issued = grantForAlice();
         assertThat( issued.grant().getKeyThumbprint() ).isNull();
+        final RedeemRefreshTokenParams.Builder redeem = RedeemRefreshTokenParams.create().refreshToken( issued.refreshToken() ).clientId( "cli" );
+
+        assertThat( service.redeem( redeem.keyThumbprint( key ).build() ) ).as( "within the rotation window" ).isEmpty();
+
+        now = now.plus( GrantServiceImpl.DEFAULT_ROTATE_AFTER ).plusSeconds( 1 );
+        final Node before = grantNode( issued );
+        assertThat( service.redeem( redeem.keyThumbprint( key ).build() ) ).as(
+            "past the rotation window, where a redeem would hand out a new refresh token bound to no key" ).isEmpty();
+        assertThat( grantNode( issued ).getNodeVersionId() ).as( "not rotated, not revoked" ).isEqualTo( before.getNodeVersionId() );
+
+        final GrantWithRefreshToken rotated = service.redeem( redeem.keyThumbprint( null ).build() ).orElseThrow();
+        assertThat( rotated.refreshToken() ).isNotEqualTo( issued.refreshToken() );
+        assertThat( rotated.grant().getKeyThumbprint() ).isNull();
         assertThat( service.redeem( RedeemRefreshTokenParams.create()
-                                        .refreshToken( issued.refreshToken() )
+                                        .refreshToken( rotated.refreshToken() )
                                         .clientId( "cli" )
-                                        .keyThumbprint( "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" )
-                                        .build() ).orElseThrow().grant().getKeyThumbprint() ).isNull();
+                                        .keyThumbprint( key )
+                                        .build() ) ).as( "the new refresh token is bound to no key either" ).isEmpty();
+        assertThat( redeem( rotated.refreshToken() ) ).isPresent();
     }
 
     @Test

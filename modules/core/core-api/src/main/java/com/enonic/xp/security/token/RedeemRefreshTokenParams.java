@@ -61,7 +61,8 @@ public final class RedeemRefreshTokenParams
 
     /**
      * The JWK SHA-256 thumbprint of the key the client proved possession of (RFC 9449), or null if
-     * it proved none. A grant bound to a key is redeemed only with that key.
+     * it proved none. A grant bound to a key is redeemed only with that key, and a grant bound to
+     * none only without one.
      */
     public @Nullable String getKeyThumbprint()
     {

@@ -145,6 +145,18 @@ class DpopProofsTest
     }
 
     @Test
+    void a_proof_with_critical_header_parameters_is_refused()
+    {
+        assertThat( withHeader( header -> {
+            header.put( "crit", List.of( "custom-expiry" ) );
+            header.put( "custom-expiry", 0 );
+        } ) ).isEqualTo( new DpopProofs.Refused( "The DPoP proof has critical header parameters, and XP takes none" ) );
+        assertThat( withHeader( header -> header.put( "crit", List.of() ) ) ).isInstanceOf( DpopProofs.Refused.class );
+        assertThat( withHeader( header -> header.put( "custom-expiry", 0 ) ) ).as( "a parameter that is not critical is left alone" )
+            .isInstanceOf( DpopProofs.Proven.class );
+    }
+
+    @Test
     void the_signature_must_be_the_carried_keys()
     {
         final Map<String, Object> header = key.header();

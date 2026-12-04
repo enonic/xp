@@ -1017,7 +1017,7 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_grant_bound_to_no_key_gets_bearer_tokens_whatever_the_refresh_proves()
+    void a_refresh_with_a_proof_is_refused_for_a_grant_bound_to_no_key()
         throws Exception
     {
         final Grant grant = Grant.create()
@@ -1030,18 +1030,23 @@ class OAuthHandlerTest
             .expiresAt( now.plusSeconds( 3600 ) )
             .build();
         when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant ) );
-        when( grantService.redeem( any() ) ).thenReturn( Optional.of( new GrantWithRefreshToken( grant, "refresh-2" ) ) );
+        when( grantService.redeem( argThat( p -> p != null && p.getKeyThumbprint() == null ) ) ).thenReturn(
+            Optional.of( new GrantWithRefreshToken( grant, "refresh-2" ) ) );
+        final Map<String, String> refresh = Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" );
 
-        final PortalResponse ok = handler.handle( withProofs( request( HttpMethod.POST, "token",
-                                                                       Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1",
-                                                                               "client_id", "cli" ) ), tokenProof( new DpopTestKey() ) ), IDP,
-                                                  "token", UNRESTRICTED );
+        final PortalResponse withProof =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", refresh ), tokenProof( new DpopTestKey() ) ), IDP, "token", UNRESTRICTED );
 
-        assertThat( ok.getStatus() ).isEqualTo( HttpStatus.OK );
-        assertThat( body( ok ).get( "token_type" ).asText() ).isEqualTo( "Bearer" );
-        final ArgumentCaptor<IssueAccessTokenParams> token = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
-        verify( accessTokenService ).issue( token.capture() );
-        assertThat( token.getValue().getKeyThumbprint() ).isNull();
+        assertThat( withProof.getStatus() ).isEqualTo( HttpStatus.BAD_REQUEST );
+        assertThat( body( withProof ).get( "error" ).asText() ).isEqualTo( "invalid_grant" );
+        verify( grantService, never() ).redeem( any() );
+        verify( grantService, never() ).revoke( any(), any() );
+        verify( accessTokenService, never() ).issue( any() );
+
+        final PortalResponse withoutProof = handler.handle( request( HttpMethod.POST, "token", refresh ), IDP, "token", UNRESTRICTED );
+        assertThat( withoutProof.getStatus() ).as( "the grant is left as it was" ).isEqualTo( HttpStatus.OK );
+        assertThat( body( withoutProof ).get( "token_type" ).asText() ).isEqualTo( "Bearer" );
+        assertThat( body( withoutProof ).get( "refresh_token" ).asText() ).isEqualTo( "refresh-2" );
     }
 
     @Test

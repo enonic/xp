@@ -40,8 +40,9 @@ public interface GrantService
      * Redeems a refresh token. Returns the grant with the token to use next time: the same one within
      * the rotation window, a new one after it, or the successor already issued if a retired token is
      * retried within grace. Empty if the token is unknown, expired or replayed, in which case the grant
-     * is revoked. A redeem whose conditions the grant does not meet, or that comes without the key the
-     * grant is bound to, is empty and changes nothing.
+     * is revoked. A redeem whose conditions the grant does not meet is empty and changes nothing. So is
+     * a redeem without the key the grant is bound to, and a redeem with a key for a grant bound to none:
+     * a grant is bound when it is created.
      */
     Optional<GrantWithRefreshToken> redeem( RedeemRefreshTokenParams params );
 

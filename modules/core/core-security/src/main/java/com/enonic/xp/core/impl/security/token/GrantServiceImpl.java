@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -261,11 +262,12 @@ public class GrantServiceImpl
     }
 
     /**
-     * Whether the redeem comes with the key the grant is bound to; a grant bound to none takes any.
+     * Whether the redeem proves the key the grant is bound to, and no key for a grant bound to none:
+     * a grant's binding is fixed when it is created, so its refresh tokens are all bound alike.
      */
     private static boolean holdsKey( final GrantNode grant, final RedeemRefreshTokenParams params )
     {
-        return grant.keyThumbprint() == null || grant.keyThumbprint().equals( params.getKeyThumbprint() );
+        return Objects.equals( grant.keyThumbprint(), params.getKeyThumbprint() );
     }
 
     private byte[] graceSecret()

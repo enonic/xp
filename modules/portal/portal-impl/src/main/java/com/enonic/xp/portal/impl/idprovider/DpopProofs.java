@@ -40,7 +40,8 @@ import com.enonic.xp.shared.SharedMapService;
 
 /**
  * DPoP proofs (RFC 9449) as XP takes them: a JWT typed {@code dpop+jwt}, signed {@value #ALGORITHM}
- * by the P-256 key its {@code jwk} header carries, naming the method ({@code htm}) and the URL
+ * by the P-256 key its {@code jwk} header carries, with no critical header parameters
+ * ({@code crit}, RFC 7515 section 4.1.11), naming the method ({@code htm}) and the URL
  * ({@code htu}, compared without query and fragment) of the request it came with, issued
  * ({@code iat}) within {@value #WINDOW_SECONDS} seconds of now, and, with an access token, carrying
  * the token's hash ({@code ath}). A proof is taken once: its {@code jti} is kept in a shared map for
@@ -188,6 +189,10 @@ final class DpopProofs
         if ( !ALGORITHM.equals( text( header, "alg" ) ) )
         {
             return new Refused( "The DPoP proof is not signed with " + ALGORITHM );
+        }
+        if ( header.has( "crit" ) )
+        {
+            return new Refused( "The DPoP proof has critical header parameters, and XP takes none" );
         }
         final Optional<Key> key = key( header.get( "jwk" ) );
         if ( key.isEmpty() )

@@ -1135,6 +1135,11 @@ public class OAuthHandler
             {
                 return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "The refresh token is bound to another key" );
             }
+            if ( boundTo == null && keyThumbprint != null )
+            {
+                return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant",
+                                   "The refresh token is bound to no key: authorize again with a DPoP proof to get one that is" );
+            }
             final PortalResponse refusedBefore = refusedAtRefresh( request, client.get(), found.get() );
             if ( refusedBefore != null )
             {
