@@ -318,6 +318,20 @@ final class DeviceCodeStore
     }
 
     /**
+     * Whether a poll by the client would take an approval now. Changes nothing.
+     */
+    boolean isApprovedFor( final IdProviderKey idProvider, final String deviceCode, final String clientId )
+    {
+        final Map<String, Object> current = map.get( key( idProvider, deviceCode ) );
+        if ( current == null )
+        {
+            return false;
+        }
+        final Pending pending = Pending.fromMap( current );
+        return !pending.isExpired( clock.millis() ) && pending.status() == Status.APPROVED && clientId.equals( pending.clientId() );
+    }
+
+    /**
      * The client's poll. Polling faster than the interval answers slow-down. A request past its
      * deadline is expired whatever its status; polling never moves the deadline. An approval is
      * consumed only by the client the request was made for, checked under the same lock, so a wrong

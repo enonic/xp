@@ -956,6 +956,88 @@ class OAuthHandlerTest
     }
 
     @Test
+    void a_proof_is_counted_as_used_only_with_credentials_that_hold()
+        throws Exception
+    {
+        final DpopTestKey key = new DpopTestKey();
+        final String proof = tokenProof( key );
+        final JsonNode issued = body(
+            handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "my-cli" ) ), IDP, "device/code", UNRESTRICTED ) );
+        final Map<String, String> poll = Map.of( "grant_type", OAuthHandler.DEVICE_CODE_GRANT, "device_code", issued.get( "device_code" ).asText(),
+                                                 "client_id", "my-cli" );
+        final Map<Map<String, String>, String> withoutCredentials = new LinkedHashMap<>();
+        withoutCredentials.put( Map.of( "grant_type", "password", "client_id", "my-cli" ), "unsupported_grant_type" );
+        withoutCredentials.put( Map.of( "grant_type", OAuthHandler.DEVICE_CODE_GRANT, "device_code", "no-such-code", "client_id", "my-cli" ),
+                                "expired_token" );
+        withoutCredentials.put( poll, "authorization_pending" );
+        withoutCredentials.put( Map.of( "grant_type", OAuthHandler.AUTHORIZATION_CODE_GRANT, "code", "no-such-code", "client_id", "cli",
+                                        "redirect_uri", "http://127.0.0.1:51234/callback", "code_verifier", VERIFIER ), "invalid_grant" );
+        withoutCredentials.put( Map.of( "grant_type", "refresh_token", "refresh_token", "no-such-token", "client_id", "cli" ), "invalid_grant" );
+
+        for ( int round = 0; round < 2; round++ )
+        {
+            for ( Map.Entry<Map<String, String>, String> refused : withoutCredentials.entrySet() )
+            {
+                final PortalResponse response =
+                    handler.handle( withProofs( request( HttpMethod.POST, "token", refused.getKey() ), proof ), IDP, "token", UNRESTRICTED );
+                assertThat( body( response ).get( "error" ).asText() ).as( "round %d of %s", round, refused.getKey() )
+                    .isIn( refused.getValue(), "slow_down" );
+            }
+        }
+
+        approve( issued.get( "user_code" ).asText() );
+        now = now.plusSeconds( 10 );
+        final PortalResponse tokens = handler.handle( withProofs( request( HttpMethod.POST, "token", poll ), proof ), IDP, "token", UNRESTRICTED );
+        assertThat( tokens.getStatus() ).as( "the proof was left to be used with credentials that hold" ).isEqualTo( HttpStatus.OK );
+        assertThat( body( tokens ).get( "token_type" ).asText() ).isEqualTo( "DPoP" );
+
+        final Grant grant = Grant.create()
+            .id( "grant-1" )
+            .subject( ALICE )
+            .clientId( "cli" )
+            .audience( Set.of( "api" ) )
+            .createdAt( now )
+            .rotatedAt( now )
+            .expiresAt( now.plusSeconds( 3600 ) )
+            .keyThumbprint( key.thumbprint() )
+            .build();
+        when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant ) );
+        final PortalResponse again = handler.handle( withProofs( request( HttpMethod.POST, "token",
+                                                                          Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1",
+                                                                                  "client_id", "cli" ) ), proof ), IDP, "token", UNRESTRICTED );
+        assertThat( again.getStatus() ).isEqualTo( HttpStatus.BAD_REQUEST );
+        assertThat( body( again ).get( "error" ).asText() ).isEqualTo( "invalid_dpop_proof" );
+        assertThat( body( again ).get( "error_description" ).asText() ).isEqualTo( "The DPoP proof was used before" );
+        verify( grantService, never() ).redeem( argThat( p -> p != null && "refresh-1".equals( p.getRefreshToken() ) ) );
+    }
+
+    @Test
+    void a_proof_used_before_leaves_the_authorization_code_to_be_redeemed()
+        throws Exception
+    {
+        final DpopTestKey key = new DpopTestKey();
+        final String redirectUri = "http://127.0.0.1:51234/callback";
+        final String used = tokenProof( key );
+        final Map<String, String> first = Map.of( "grant_type", OAuthHandler.AUTHORIZATION_CODE_GRANT, "code",
+                                                  query( decide( authorizeParams( redirectUri ), true ) ).get( "code" ), "client_id", "cli",
+                                                  "redirect_uri", redirectUri, "code_verifier", VERIFIER );
+        assertThat( handler.handle( withProofs( request( HttpMethod.POST, "token", first ), used ), IDP, "token", UNRESTRICTED ).getStatus() )
+            .isEqualTo( HttpStatus.OK );
+
+        final Map<String, String> second = Map.of( "grant_type", OAuthHandler.AUTHORIZATION_CODE_GRANT, "code",
+                                                   query( decide( authorizeParams( redirectUri ), true ) ).get( "code" ), "client_id", "cli",
+                                                   "redirect_uri", redirectUri, "code_verifier", VERIFIER );
+        final PortalResponse replayed =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", second ), used ), IDP, "token", UNRESTRICTED );
+        assertThat( body( replayed ).get( "error" ).asText() ).isEqualTo( "invalid_dpop_proof" );
+
+        final PortalResponse tokens =
+            handler.handle( withProofs( request( HttpMethod.POST, "token", second ), tokenProof( key ) ), IDP, "token", UNRESTRICTED );
+        assertThat( tokens.getStatus() ).as( "the code was left to be redeemed with a proof of its own" ).isEqualTo( HttpStatus.OK );
+        assertThat( body( tokens ).get( "token_type" ).asText() ).isEqualTo( "DPoP" );
+    }
+
+    @Test
     void the_code_exchange_with_a_proof_binds_the_grant_to_the_key()
         throws Exception
     {

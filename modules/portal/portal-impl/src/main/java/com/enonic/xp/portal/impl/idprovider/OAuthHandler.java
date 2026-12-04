@@ -137,6 +137,8 @@ public class OAuthHandler
 
     static final String CONSENT_FUNCTION = "oauthConsent";
 
+    private static final String INVALID_DPOP_PROOF = "invalid_dpop_proof";
+
     static final String LOGIN_FUNCTION = "handle401";
 
     private static final String CSRF_SESSION_ATTRIBUTE = "com.enonic.xp.portal.idprovider.device.csrf";
@@ -557,7 +559,7 @@ public class OAuthHandler
     }
 
     private PortalResponse authorizationCodeGrant( final PortalRequest request, final IdProviderKey idProvider,
-                                                   final @Nullable String keyThumbprint )
+                                                   final DpopProofs.@Nullable Valid proof )
     {
         final String code = trimmed( param( request, "code" ) );
         final String clientId = trimmed( clientId( request ) );
@@ -576,6 +578,10 @@ public class OAuthHandler
         if ( refused != null )
         {
             return refused;
+        }
+        if ( proof != null && codes.isIssued( idProvider, code ) && !proofs.take( proof ) )
+        {
+            return proofUsedBefore();
         }
         final Optional<AuthorizationCodeStore.IssuedCode> taken = codes.redeem( idProvider, code );
         if ( taken.isEmpty() )
@@ -609,7 +615,7 @@ public class OAuthHandler
                                                                      .audience( issued.audience() )
                                                                      .restriction( issued.restriction() )
                                                                      .ttl( client.get().getGrantTtl() )
-                                                                     .keyThumbprint( keyThumbprint )
+                                                                     .keyThumbprint( proof == null ? null : proof.keyThumbprint() )
                                                                      .build() );
         return tokenResponse( grant, client.get(), audience );
     }
@@ -986,15 +992,15 @@ public class OAuthHandler
     private PortalResponse token( final PortalRequest request, final IdProviderKey idProvider, final VirtualHostIdProvider settings )
     {
         final String grantType = param( request, "grant_type" );
-        final String keyThumbprint;
+        final DpopProofs.Valid proof;
         switch ( proof( request ) )
         {
             case DpopProofs.Refused( String reason ) ->
             {
-                return oauthError( HttpStatus.BAD_REQUEST, "invalid_dpop_proof", reason );
+                return oauthError( HttpStatus.BAD_REQUEST, INVALID_DPOP_PROOF, reason );
             }
-            case DpopProofs.Proven( String proven ) -> keyThumbprint = proven;
-            case DpopProofs.Absent _ -> keyThumbprint = null;
+            case DpopProofs.Valid valid -> proof = valid;
+            case DpopProofs.Absent _ -> proof = null;
         }
         if ( DEVICE_CODE_GRANT.equals( grantType ) )
         {
@@ -1003,7 +1009,7 @@ public class OAuthHandler
                 return oauthError( HttpStatus.BAD_REQUEST, "unauthorized_client", "The device flow is disabled here" );
             }
             requireSupport( request, idProvider );
-            return deviceCodeGrant( request, idProvider, keyThumbprint );
+            return deviceCodeGrant( request, idProvider, proof );
         }
         if ( AUTHORIZATION_CODE_GRANT.equals( grantType ) )
         {
@@ -1012,17 +1018,18 @@ public class OAuthHandler
                 return oauthError( HttpStatus.BAD_REQUEST, "unauthorized_client", "The authorization code flow is disabled here" );
             }
             requireSupport( request, idProvider );
-            return authorizationCodeGrant( request, idProvider, keyThumbprint );
+            return authorizationCodeGrant( request, idProvider, proof );
         }
         if ( REFRESH_TOKEN_GRANT.equals( grantType ) )
         {
-            return refreshTokenGrant( request, idProvider, keyThumbprint );
+            return refreshTokenGrant( request, idProvider, proof );
         }
         return oauthError( HttpStatus.BAD_REQUEST, "unsupported_grant_type", null );
     }
 
     /**
-     * What the token request proved with its DPoP proof (RFC 9449), for the URL the client sent it to.
+     * The DPoP proof (RFC 9449) of the token request, checked for the URL the client sent it to. It is
+     * taken as used by the grant the request asks for, once the request's credentials hold.
      */
     private DpopProofs.Result proof( final PortalRequest request )
     {
@@ -1037,12 +1044,20 @@ public class OAuthHandler
         {
             return new DpopProofs.Refused( "The request's path is not in canonical form" );
         }
-        return proofs.verify( headers, request.getMethod().toString(),
+        return proofs.check( headers, request.getMethod().toString(),
                               OAuthMetadata.origin( request.getScheme(), request.getHost(), request.getPort() ) + path );
     }
 
+    /**
+     * The answer to a proof that was taken before.
+     */
+    private static PortalResponse proofUsedBefore()
+    {
+        return oauthError( HttpStatus.BAD_REQUEST, INVALID_DPOP_PROOF, "The DPoP proof was used before" );
+    }
+
     private PortalResponse deviceCodeGrant( final PortalRequest request, final IdProviderKey idProvider,
-                                            final @Nullable String keyThumbprint )
+                                            final DpopProofs.@Nullable Valid proof )
     {
         final String deviceCode = param( request, "device_code" );
         if ( deviceCode == null || deviceCode.isBlank() )
@@ -1054,6 +1069,11 @@ public class OAuthHandler
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_request", "Missing client_id" );
         }
+        final boolean taken = proof != null && store.isApprovedFor( idProvider, deviceCode, clientId );
+        if ( taken && !proofs.take( proof ) )
+        {
+            return proofUsedBefore();
+        }
         return switch ( store.poll( idProvider, deviceCode, clientId ) )
         {
             case DeviceCodeStore.Outcome.Waiting _ -> oauthError( HttpStatus.BAD_REQUEST, "authorization_pending", null );
@@ -1063,6 +1083,10 @@ public class OAuthHandler
             case DeviceCodeStore.Outcome.ClientMismatch _ -> oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "client_id mismatch" );
             case DeviceCodeStore.Outcome.Approved( var pending ) ->
             {
+                if ( proof != null && !taken && !proofs.take( proof ) )
+                {
+                    yield proofUsedBefore();
+                }
                 final Optional<Client> client = client( idProvider, clientId );
                 final PortalResponse refused = Optional.ofNullable( refusal( clientId, client, GrantTypes.DEVICE_CODE ) )
                     .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope(), pending.audience() ) ) )
@@ -1087,7 +1111,7 @@ public class OAuthHandler
                                                                              .audience( pending.audience() )
                                                                              .restriction( pending.approvedRestriction() )
                                                                              .ttl( client.get().getGrantTtl() )
-                                                                             .keyThumbprint( keyThumbprint )
+                                                                             .keyThumbprint( proof == null ? null : proof.keyThumbprint() )
                                                                              .build() );
                 yield tokenResponse( grant, client.get(), audience );
             }
@@ -1095,8 +1119,9 @@ public class OAuthHandler
     }
 
     private PortalResponse refreshTokenGrant( final PortalRequest request, final IdProviderKey idProvider,
-                                              final @Nullable String keyThumbprint )
+                                              final DpopProofs.@Nullable Valid proof )
     {
+        final String keyThumbprint = proof == null ? null : proof.keyThumbprint();
         final String refreshToken = param( request, "refresh_token" );
         if ( refreshToken == null || refreshToken.isBlank() )
         {
@@ -1129,7 +1154,7 @@ public class OAuthHandler
             final String boundTo = found.get().getKeyThumbprint();
             if ( boundTo != null && keyThumbprint == null )
             {
-                return oauthError( HttpStatus.BAD_REQUEST, "invalid_dpop_proof", "The refresh token is bound to a key: send a DPoP proof" );
+                return oauthError( HttpStatus.BAD_REQUEST, INVALID_DPOP_PROOF, "The refresh token is bound to a key: send a DPoP proof" );
             }
             if ( boundTo != null && !boundTo.equals( keyThumbprint ) )
             {
@@ -1144,6 +1169,10 @@ public class OAuthHandler
             if ( refusedBefore != null )
             {
                 return refusedBefore;
+            }
+            if ( proof != null && !proofs.take( proof ) )
+            {
+                return proofUsedBefore();
             }
         }
         final Optional<GrantWithRefreshToken> redeemed = grantService.redeem( params );

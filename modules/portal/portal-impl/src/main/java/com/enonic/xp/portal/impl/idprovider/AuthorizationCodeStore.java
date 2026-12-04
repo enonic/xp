@@ -273,6 +273,14 @@ final class AuthorizationCodeStore
     }
 
     /**
+     * Whether the code is there to be redeemed. Changes nothing.
+     */
+    boolean isIssued( final IdProviderKey idProvider, final String code )
+    {
+        return map.get( codeKey( idProvider, code ) ) != null;
+    }
+
+    /**
      * Takes the code, so it is redeemed once whatever the outcome. Empty if it is unknown, used
      * or timed out.
      */

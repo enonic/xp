@@ -44,8 +44,12 @@ import com.enonic.xp.shared.SharedMapService;
  * ({@code crit}, RFC 7515 section 4.1.11), naming the method ({@code htm}) and the URL
  * ({@code htu}, compared without query and fragment) of the request it came with, issued
  * ({@code iat}) within {@value #WINDOW_SECONDS} seconds of now, and, with an access token, carrying
- * the token's hash ({@code ath}). A proof is taken once: its {@code jti} is kept in a shared map for
- * as long as the proof could be presented again, on any node. XP sends no nonce.
+ * the token's hash ({@code ath}). XP sends no nonce.
+ * <p>
+ * A proof counts once. Checking one keeps nothing, so a request is checked for the credentials it
+ * came with first, and its proof is taken right before they are acted on: taking keeps the proof's
+ * {@code jti} in a shared map for as long as the proof could be presented again, on any node. A
+ * request without credentials that hold leaves nothing behind.
  */
 @NullMarked
 final class DpopProofs
@@ -89,10 +93,10 @@ final class DpopProofs
     }
 
     /**
-     * What a request proved: nothing, possession of a key, or nothing because its proof does not hold.
+     * What a request's proofs come to: none, one that holds for the request, or one that does not.
      */
     sealed interface Result
-        permits Absent, Proven, Refused
+        permits Absent, Valid, Refused
     {
     }
 
@@ -105,9 +109,12 @@ final class DpopProofs
     }
 
     /**
-     * The request proved possession of the key with this JWK SHA-256 thumbprint (RFC 7638).
+     * The proof holds for the request and is signed by the key with this JWK SHA-256 thumbprint
+     * (RFC 7638). It proves possession of the key once it is {@link #take taken}.
+     *
+     * @param id the proof's {@code jti}
      */
-    record Proven(String keyThumbprint)
+    record Valid(String keyThumbprint, String id)
         implements Result
     {
     }
@@ -130,26 +137,43 @@ final class DpopProofs
     }
 
     /**
-     * Verifies the proofs of a request that carries no access token, as at the token endpoint.
+     * Checks the proofs of a request that carries no access token, as at the token endpoint. Keeps nothing.
      *
      * @param url the URL the request came to, as the client sees it
      */
-    Result verify( final List<String> proofs, final String method, final String url )
+    Result check( final List<String> proofs, final String method, final String url )
     {
-        return verify( proofs, method, url, Optional.empty() );
+        return check( proofs, method, url, Optional.empty() );
     }
 
     /**
-     * Verifies the proofs of a request that carries the access token.
+     * Checks the proofs of a request that carries the access token. Keeps nothing.
      *
      * @param url the URL the request came to, as the client sees it
      */
-    Result verify( final List<String> proofs, final String method, final String url, final String accessToken )
+    Result check( final List<String> proofs, final String method, final String url, final String accessToken )
     {
-        return verify( proofs, method, url, Optional.of( accessToken ) );
+        return check( proofs, method, url, Optional.of( accessToken ) );
     }
 
-    private Result verify( final List<String> proofs, final String method, final String url, final Optional<String> accessToken )
+    /**
+     * Takes the proof as used, on every node, for as long as it could be presented again. False if
+     * it was taken before.
+     */
+    boolean take( final Valid proof )
+    {
+        final List<Boolean> first = new ArrayList<>( 1 );
+        seen.modify( proof.keyThumbprint() + ":" + proof.id(), value -> {
+            if ( value == null )
+            {
+                first.add( Boolean.TRUE );
+            }
+            return Boolean.TRUE;
+        }, SEEN_TTL_SECONDS );
+        return !first.isEmpty();
+    }
+
+    private Result check( final List<String> proofs, final String method, final String url, final Optional<String> accessToken )
     {
         if ( proofs.isEmpty() )
         {
@@ -229,11 +253,7 @@ final class DpopProofs
         {
             return new Refused( "The DPoP proof is for another access token" );
         }
-        if ( !firstSeen( key.get().thumbprint() + ":" + id ) )
-        {
-            return new Refused( "The DPoP proof was used before" );
-        }
-        return new Proven( key.get().thumbprint() );
+        return new Valid( key.get().thumbprint(), id );
     }
 
     /**
@@ -274,19 +294,6 @@ final class DpopProofs
     {
         return hash != null &&
             MessageDigest.isEqual( hash.getBytes( StandardCharsets.US_ASCII ), hashOf( accessToken ).getBytes( StandardCharsets.US_ASCII ) );
-    }
-
-    private boolean firstSeen( final String key )
-    {
-        final List<Boolean> first = new ArrayList<>( 1 );
-        seen.modify( key, value -> {
-            if ( value == null )
-            {
-                first.add( Boolean.TRUE );
-            }
-            return Boolean.TRUE;
-        }, SEEN_TTL_SECONDS );
-        return !first.isEmpty();
     }
 
     private record Key(PublicKey publicKey, String thumbprint)

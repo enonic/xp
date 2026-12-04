@@ -68,12 +68,17 @@ class DeviceCodeStoreTest
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Waiting.class );
         now = now.plusSeconds( 2 );
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.SlowDown.class );
+        assertThat( store.isApprovedFor( IDP, pending.deviceCode(), "cli" ) ).as( "the user has not decided" ).isFalse();
         now = now.plusSeconds( DeviceCodeStore.POLL_INTERVAL_SECONDS );
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Waiting.class );
 
         store.show( IDP, typed, ALICE );
         assertThat( store.resolve( IDP, typed, true, ALICE, Set.of( "content:read" ), RoleRestriction.to( PrincipalKeys.from( "role:cms.cm.app" ) ) ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
         assertThat( store.resolve( IDP, typed, false, ALICE, Set.of(), RoleRestriction.none() ) ).as( "already resolved" ).isEqualTo( DeviceCodeStore.Resolution.GONE );
+        assertThat( store.isApprovedFor( IDP, pending.deviceCode(), "cli" ) ).isTrue();
+        assertThat( store.isApprovedFor( IDP, pending.deviceCode(), "cli" ) ).as( "asking takes nothing" ).isTrue();
+        assertThat( store.isApprovedFor( IDP, pending.deviceCode(), "another-client" ) ).isFalse();
+        assertThat( store.isApprovedFor( IDP, "no-such-code", "cli" ) ).isFalse();
         assertThat( store.findByUserCode( IDP, typed ) ).map( DeviceCodeStore.Pending::status ).contains( DeviceCodeStore.Status.APPROVED );
 
         final DeviceCodeStore.Pending approved = switch ( store.poll( IDP, pending.deviceCode(), "cli" ) )
@@ -89,6 +94,7 @@ class DeviceCodeStoreTest
         assertThat( approved.audience() ).containsExactly( "api" );
 
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
+        assertThat( store.isApprovedFor( IDP, pending.deviceCode(), "cli" ) ).as( "the approval was taken" ).isFalse();
         assertThat( store.findByUserCode( IDP, typed ) ).isEmpty();
     }
 

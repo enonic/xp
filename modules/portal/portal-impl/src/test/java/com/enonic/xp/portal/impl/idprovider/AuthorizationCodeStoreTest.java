@@ -106,6 +106,9 @@ class AuthorizationCodeStoreTest
         final AuthorizationCodeStore.IssuedCode issued = store.issue( pending, alice, Set.of( "content:read" ), restriction );
 
         assertThat( issued.code() ).hasSize( 43 ).isNotEqualTo( pending.id() );
+        assertThat( store.isIssued( IDP, issued.code() ) ).isTrue();
+        assertThat( store.isIssued( IDP, issued.code() ) ).as( "asking takes nothing" ).isTrue();
+        assertThat( store.isIssued( IDP, "no-such-code" ) ).isFalse();
         final Optional<AuthorizationCodeStore.IssuedCode> redeemed = store.redeem( IDP, issued.code() );
         assertThat( redeemed ).contains( issued );
         assertThat( redeemed.orElseThrow().subject() ).isEqualTo( alice );
@@ -114,6 +117,7 @@ class AuthorizationCodeStoreTest
         assertThat( redeemed.orElseThrow().restriction() ).isEqualTo( restriction );
         assertThat( redeemed.orElseThrow().codeChallenge() ).isEqualTo( CHALLENGE );
         assertThat( store.redeem( IDP, issued.code() ) ).as( "single use" ).isEmpty();
+        assertThat( store.isIssued( IDP, issued.code() ) ).isFalse();
 
         final AuthorizationCodeStore.IssuedCode unrestricted = store.issue( pending, alice, Set.of(), RoleRestriction.none() );
         assertThat( store.redeem( IDP, unrestricted.code() ).orElseThrow().restriction() ).isEqualTo( RoleRestriction.none() );

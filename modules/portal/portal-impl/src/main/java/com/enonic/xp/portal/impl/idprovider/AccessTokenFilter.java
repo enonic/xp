@@ -71,6 +71,8 @@ public final class AccessTokenFilter
 
     private static final String INVALID_PROOF = "invalid_dpop_proof";
 
+    private static final String PROOF_USED_BEFORE = "The DPoP proof was used before";
+
     private static final Logger LOG = LoggerFactory.getLogger( AccessTokenFilter.class );
 
     private final AccessTokenService accessTokenService;
@@ -245,12 +247,13 @@ public final class AccessTokenFilter
      */
     private @Nullable String proofRefusal( final String boundTo, final String token, final HttpServletRequest req, final String requestUrl )
     {
-        return switch ( proofs.verify( DpopProofs.headers( req ), req.getMethod(), requestUrl, token ) )
+        return switch ( proofs.check( DpopProofs.headers( req ), req.getMethod(), requestUrl, token ) )
         {
             case DpopProofs.Absent _ -> "The access token is bound to a key: send a DPoP proof";
             case DpopProofs.Refused( String reason ) -> reason;
-            case DpopProofs.Proven( String keyThumbprint ) ->
-                boundTo.equals( keyThumbprint ) ? null : "The DPoP proof is signed by another key than the access token is bound to";
+            case DpopProofs.Valid proof when !boundTo.equals( proof.keyThumbprint() ) ->
+                "The DPoP proof is signed by another key than the access token is bound to";
+            case DpopProofs.Valid proof -> proofs.take( proof ) ? null : PROOF_USED_BEFORE;
         };
     }
 
