@@ -6,7 +6,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import com.enonic.xp.exception.ThrottlingException;
 
@@ -14,8 +17,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@Timeout(10)
 class ConcurrencyLimiterTest
 {
+    private ExecutorService executor;
+
+    @BeforeEach
+    void setUp()
+    {
+        executor = Executors.newCachedThreadPool();
+    }
+
+    @AfterEach
+    void tearDown()
+    {
+        executor.shutdownNow();
+    }
+
     @Test
     void invalidLimits()
     {
@@ -30,33 +48,21 @@ class ConcurrencyLimiterTest
         final ConcurrencyLimiter limiter = new ConcurrencyLimiter( 1, 2 );
         limiter.acquire();
 
-        final ExecutorService executor = Executors.newSingleThreadExecutor();
-        try
-        {
-            final CountDownLatch started = new CountDownLatch( 1 );
-            final Future<?> waiting = executor.submit( () -> {
-                started.countDown();
-                limiter.acquire();
-                limiter.release();
-            } );
-            started.await();
-
-            // second caller is waiting for a slot; give it time to get admitted
-            assertWaitingBlocked( waiting );
-
-            assertThrows( ThrottlingException.class, limiter::acquire );
-
-            limiter.release();
-            waiting.get( 5, TimeUnit.SECONDS );
-
-            // everything released: can acquire again
+        final Future<?> waiting = executor.submit( () -> {
             limiter.acquire();
             limiter.release();
-        }
-        finally
-        {
-            executor.shutdownNow();
-        }
+        } );
+        awaitWaiting( limiter, 1 );
+
+        // one running, one waiting: rejected right away, without blocking
+        assertThrows( ThrottlingException.class, limiter::acquire );
+
+        limiter.release();
+        waiting.get( 5, TimeUnit.SECONDS );
+
+        // everything released: can acquire again
+        limiter.acquire();
+        limiter.release();
     }
 
     @Test
@@ -66,23 +72,15 @@ class ConcurrencyLimiterTest
         final ConcurrencyLimiter limiter = new ConcurrencyLimiter( 1, 2 );
         limiter.acquire();
 
-        final ExecutorService executor = Executors.newSingleThreadExecutor();
-        try
-        {
-            final Future<?> waiting = executor.submit( () -> {
-                limiter.acquire();
-                limiter.release();
-            } );
-
-            assertWaitingBlocked( waiting );
+        final Future<?> waiting = executor.submit( () -> {
+            limiter.acquire();
             limiter.release();
-            waiting.get( 5, TimeUnit.SECONDS );
-            assertTrue( waiting.isDone() );
-        }
-        finally
-        {
-            executor.shutdownNow();
-        }
+        } );
+        awaitWaiting( limiter, 1 );
+        assertFalse( waiting.isDone() );
+
+        limiter.release();
+        waiting.get( 5, TimeUnit.SECONDS );
     }
 
     @Test
@@ -92,34 +90,39 @@ class ConcurrencyLimiterTest
         final ConcurrencyLimiter limiter = new ConcurrencyLimiter( 1, 2 );
         limiter.acquire();
 
-        final ExecutorService executor = Executors.newSingleThreadExecutor();
-        final Future<?> waiting = executor.submit( limiter::acquire );
-        assertWaitingBlocked( waiting );
-        executor.shutdownNow();
-        assertTrue( executor.awaitTermination( 5, TimeUnit.SECONDS ) );
+        final CountDownLatch interruptedDone = new CountDownLatch( 1 );
+        final Future<?> interrupted = executor.submit( () -> {
+            try
+            {
+                assertThrows( ThrottlingException.class, limiter::acquire );
+            }
+            finally
+            {
+                interruptedDone.countDown();
+            }
+        } );
+        awaitWaiting( limiter, 1 );
+        interrupted.cancel( true );
+        interruptedDone.await();
 
         // interrupted waiter gave its admission back: one more caller may wait
-        final ExecutorService executor2 = Executors.newSingleThreadExecutor();
-        try
-        {
-            final Future<?> waiting2 = executor2.submit( () -> {
-                limiter.acquire();
-                limiter.release();
-            } );
-            assertWaitingBlocked( waiting2 );
+        final Future<?> waiting = executor.submit( () -> {
+            limiter.acquire();
             limiter.release();
-            waiting2.get( 5, TimeUnit.SECONDS );
-        }
-        finally
-        {
-            executor2.shutdownNow();
-        }
+        } );
+        awaitWaiting( limiter, 1 );
+
+        limiter.release();
+        waiting.get( 5, TimeUnit.SECONDS );
+        assertTrue( waiting.isDone() );
     }
 
-    private static void assertWaitingBlocked( final Future<?> waiting )
+    private static void awaitWaiting( final ConcurrencyLimiter limiter, final int expected )
         throws InterruptedException
     {
-        Thread.sleep( 200 );
-        assertFalse( waiting.isDone() );
+        while ( limiter.waitingCount() != expected )
+        {
+            Thread.sleep( 5 );
+        }
     }
 }

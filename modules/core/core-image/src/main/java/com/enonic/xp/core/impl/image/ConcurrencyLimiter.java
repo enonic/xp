@@ -54,4 +54,9 @@ public class ConcurrencyLimiter
         running.release();
         admitted.decrementAndGet();
     }
+
+    int waitingCount()
+    {
+        return running.getQueueLength();
+    }
 }
