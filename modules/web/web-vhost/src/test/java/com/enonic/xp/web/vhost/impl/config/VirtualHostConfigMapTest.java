@@ -645,4 +645,14 @@ class VirtualHostConfigMapTest
         assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).isInstanceOf( IllegalArgumentException.class )
             .hasMessageContaining( "mapping.myapp1.deniedStatus.anonymous" );
     }
+
+    @Test
+    void testDeniedStatus_empty()
+    {
+        map.put( "mapping.myapp1.host", "example.com" );
+        map.put( "mapping.myapp1.deniedStatus.anonymous", " " );
+
+        assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).isInstanceOf( IllegalArgumentException.class )
+            .hasMessageContaining( "mapping.myapp1.deniedStatus.anonymous" );
+    }
 }

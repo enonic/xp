@@ -116,11 +116,12 @@ final class VirtualHostConfigMap
 
     private HttpStatus getDeniedStatus( final String key, final HttpStatus defaultStatus )
     {
-        final String value = getString( key );
-        if ( value == null )
+        final String rawValue = this.map.get( key );
+        if ( rawValue == null )
         {
             return defaultStatus;
         }
+        final String value = rawValue.trim();
         return DENIED_STATUSES.stream()
             .filter( status -> Integer.toString( status.value() ).equals( value ) )
             .findFirst()

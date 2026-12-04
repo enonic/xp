@@ -207,6 +207,26 @@ class SiteHandlerTest
     }
 
     @Test
+    void createPortalRequestKeepsUnreadableContentForEndpoint()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Content content = Content.create( newContent() ).permissions( adminOnly() ).build();
+        when( contentService.getByPath( eq( ContentPath.from( "/mysite/landing-page" ) ) ) ).thenReturn( content );
+
+        final Site site = Site.create( newSite() ).permissions( adminOnly() ).build();
+        when( this.contentService.findNearestSiteByPath( eq( content.getPath() ) ) ).thenReturn( site );
+
+        this.request.setRawPath( "/site/myrepo/master/mysite/landing-page/_/service/myapp/myservice" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertEquals( content, portalRequest.getContent() );
+        assertEquals( site, portalRequest.getSite() );
+    }
+
+    @Test
     void createPortalRequestKeepsUnreadableSiteOfReadableContent()
     {
         when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );

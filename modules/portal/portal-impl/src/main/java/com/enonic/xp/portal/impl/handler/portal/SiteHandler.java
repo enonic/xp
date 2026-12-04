@@ -96,7 +96,7 @@ public class SiteHandler
             return portalRequest;
         }
 
-        final boolean hidesDenied = PortalRequestHelper.hidesDenied( portalRequest );
+        final boolean hidesDenied = portalRequest.getEndpointPath() == null && PortalRequestHelper.hidesDenied( portalRequest );
         final Content found = callAsContentAdmin( repositoryId, branch, () -> getContentByPath( contentPath ) );
         final Content content = found != null && hidesDenied && !PortalRequestHelper.isReadable( found ) ? null : found;
 
