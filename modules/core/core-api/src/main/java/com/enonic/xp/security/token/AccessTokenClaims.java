@@ -43,6 +43,8 @@ public final class AccessTokenClaims
 
     private final String tokenId;
 
+    private final @Nullable String keyThumbprint;
+
     private AccessTokenClaims( final Builder builder )
     {
         this.issuer = requireNonNull( builder.issuer, "issuer is required" );
@@ -58,6 +60,8 @@ public final class AccessTokenClaims
         this.issuedAt = requireNonNull( builder.issuedAt, "issuedAt is required" );
         this.expiresAt = requireNonNull( builder.expiresAt, "expiresAt is required" );
         this.tokenId = requireNonNull( builder.tokenId, "tokenId is required" );
+        this.keyThumbprint = builder.keyThumbprint;
+        checkArgument( this.keyThumbprint == null || !this.keyThumbprint.isBlank(), "keyThumbprint must not be blank" );
     }
 
     /**
@@ -141,6 +145,15 @@ public final class AccessTokenClaims
     }
 
     /**
+     * The JWK SHA-256 thumbprint of the key the token is bound to ({@code cnf.jkt}, RFC 9449), or
+     * null for a bearer token. A bound token is accepted only with a DPoP proof signed by that key.
+     */
+    public @Nullable String getKeyThumbprint()
+    {
+        return keyThumbprint;
+    }
+
+    /**
      * A builder; the issuer, subject, timestamps and token id are required.
      */
     public static Builder create()
@@ -154,13 +167,14 @@ public final class AccessTokenClaims
         return this == o || o instanceof AccessTokenClaims that && issuer.equals( that.issuer ) && subject.equals( that.subject ) &&
             audience.equals( that.audience ) && scope.equals( that.scope ) &&
             Objects.equals( actor, that.actor ) && clientId.equals( that.clientId ) && Objects.equals( grantId, that.grantId ) &&
-            issuedAt.equals( that.issuedAt ) && expiresAt.equals( that.expiresAt ) && tokenId.equals( that.tokenId );
+            issuedAt.equals( that.issuedAt ) && expiresAt.equals( that.expiresAt ) && tokenId.equals( that.tokenId ) &&
+            Objects.equals( keyThumbprint, that.keyThumbprint );
     }
 
     @Override
     public int hashCode()
     {
-        return Objects.hash( issuer, subject, audience, scope, actor, clientId, grantId, issuedAt, expiresAt, tokenId );
+        return Objects.hash( issuer, subject, audience, scope, actor, clientId, grantId, issuedAt, expiresAt, tokenId, keyThumbprint );
     }
 
     @Override
@@ -168,7 +182,7 @@ public final class AccessTokenClaims
     {
         return "AccessTokenClaims{" + "issuer=" + issuer + ", subject=" + subject + ", audience=" + audience + ", scope=" + scope +
             ", actor=" + actor + ", clientId=" + clientId + ", grantId=" + grantId + ", issuedAt=" +
-            issuedAt + ", expiresAt=" + expiresAt + ", tokenId=" + tokenId + '}';
+            issuedAt + ", expiresAt=" + expiresAt + ", tokenId=" + tokenId + ", keyThumbprint=" + keyThumbprint + '}';
     }
 
     public static final class Builder
@@ -192,6 +206,8 @@ public final class AccessTokenClaims
         private @Nullable Instant expiresAt;
 
         private @Nullable String tokenId;
+
+        private @Nullable String keyThumbprint;
 
         private Builder()
         {
@@ -286,6 +302,15 @@ public final class AccessTokenClaims
         public Builder tokenId( final String tokenId )
         {
             this.tokenId = tokenId;
+            return this;
+        }
+
+        /**
+         * The JWK SHA-256 thumbprint of the key the token is bound to; null for a bearer token.
+         */
+        public Builder keyThumbprint( final @Nullable String keyThumbprint )
+        {
+            this.keyThumbprint = keyThumbprint;
             return this;
         }
 

@@ -52,6 +52,7 @@ class OAuthMetadataTest
         assertThat( root ).containsEntry( "resource", "https://h" )
             .containsEntry( "authorization_servers", List.of( "https://h/_/idprovider/system", "https://tenant.auth0.com/" ) )
             .containsEntry( "bearer_methods_supported", List.of( "header" ) )
+            .containsEntry( "dpop_signing_alg_values_supported", List.of( "ES256" ) )
             .containsEntry( "scopes_supported", List.of( "content:read" ) );
 
         final Map<String, Object> mcp = OAuthMetadata.protectedResource( "https://h", "/api/mcp", List.of( "https://h/_/idprovider/system" ), List.of() );
@@ -93,6 +94,7 @@ class OAuthMetadataTest
             .containsEntry( "grant_types_supported", List.of( GrantTypes.AUTHORIZATION_CODE, GrantTypes.DEVICE_CODE, GrantTypes.REFRESH_TOKEN ) )
             .containsEntry( "token_endpoint_auth_methods_supported", List.of( "none" ) )
             .containsEntry( "code_challenge_methods_supported", List.of( "S256" ) )
+            .containsEntry( "dpop_signing_alg_values_supported", List.of( "ES256" ) )
             .doesNotContainKey( "scopes_supported" );
 
         final Map<String, Object> deviceOnly =
@@ -103,7 +105,8 @@ class OAuthMetadataTest
             .containsEntry( "token_endpoint", "https://h/admin/_/idprovider/system/token" )
             .doesNotContainKey( "registration_endpoint" )
             .containsEntry( "response_types_supported", List.of() )
-            .containsEntry( "grant_types_supported", List.of( GrantTypes.DEVICE_CODE, GrantTypes.REFRESH_TOKEN ) );
+            .containsEntry( "grant_types_supported", List.of( GrantTypes.DEVICE_CODE, GrantTypes.REFRESH_TOKEN ) )
+            .containsEntry( "dpop_signing_alg_values_supported", List.of( "ES256" ) );
 
         final Map<String, Object> registering = OAuthMetadata.authorizationServer(
             "https://h", mapping( "/", IDP, IdProviderFlow.CODE, IdProviderFlow.REGISTER ), IDP, Scopes.empty() );
@@ -111,7 +114,8 @@ class OAuthMetadataTest
             .doesNotContainKey( "device_authorization_endpoint" );
 
         final Map<String, Object> none = OAuthMetadata.authorizationServer( "https://h", mapping( "/", IDP, IdProviderFlow.LOGIN ), IDP, Scopes.empty() );
-        assertThat( none ).doesNotContainKey( "token_endpoint" ).doesNotContainKey( "revocation_endpoint" ).containsEntry( "grant_types_supported", List.of() );
+        assertThat( none ).doesNotContainKey( "token_endpoint" ).doesNotContainKey( "revocation_endpoint" ).containsEntry( "grant_types_supported", List.of() )
+            .as( "no token endpoint takes a proof" ).doesNotContainKey( "dpop_signing_alg_values_supported" );
     }
 
     @Test

@@ -89,6 +89,7 @@ final class OAuthMetadata
         document.put( "resource", origin + ( "/".equals( resourcePath ) ? "" : resourcePath ) );
         document.put( "authorization_servers", List.copyOf( authorizationServers ) );
         document.put( "bearer_methods_supported", List.of( "header" ) );
+        document.put( "dpop_signing_alg_values_supported", List.of( DpopProofs.ALGORITHM ) );
         if ( !scopes.isEmpty() )
         {
             document.put( "scopes_supported", List.copyOf( scopes ) );
@@ -98,7 +99,8 @@ final class OAuthMetadata
 
     /**
      * The authorization server metadata of an id provider on the mapping: the endpoints XP serves
-     * for it there, for the flows the mapping enables. The revocation endpoint is named at an HTTPS
+     * for it there, for the flows the mapping enables, and the DPoP proof algorithm its token
+     * endpoint takes (RFC 9449). The revocation endpoint is named at an HTTPS
      * origin only (RFC 7009); it answers at any origin the token endpoint does.
      */
     static Map<String, Object> authorizationServer( final String origin, final VirtualHost mapping, final IdProviderKey idProvider,
@@ -141,6 +143,10 @@ final class OAuthMetadata
         document.put( "grant_types_supported", grantTypes );
         document.put( "token_endpoint_auth_methods_supported", List.of( "none" ) );
         document.put( "code_challenge_methods_supported", List.of( "S256" ) );
+        if ( code || device )
+        {
+            document.put( "dpop_signing_alg_values_supported", List.of( DpopProofs.ALGORITHM ) );
+        }
         if ( !scopes.isEmpty() )
         {
             document.put( "scopes_supported", scopes.stream().map( Scope::getId ).toList() );

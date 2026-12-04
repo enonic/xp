@@ -7,6 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
@@ -147,6 +153,113 @@ class DeviceCodeStoreTest
 
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Approved.class );
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).as( "consumed by the right client" ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
+    }
+
+    private DeviceCodeStore.Pending approved()
+    {
+        final DeviceCodeStore.Pending pending = store.create( IDP, "cli", Set.of(), Set.of( "api" ) );
+        assertThat( store.show( IDP, pending.userCode(), ALICE ) ).isTrue();
+        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() ) ).isEqualTo(
+            DeviceCodeStore.Resolution.RESOLVED );
+        return pending;
+    }
+
+    @Test
+    void a_polls_condition_is_asked_only_to_take_an_approval()
+    {
+        final DeviceCodeStore.Pending pending = store.create( IDP, "cli", Set.of(), Set.of( "api" ) );
+        final List<String> asked = new ArrayList<>();
+        assertThat( store.poll( IDP, pending.deviceCode(), "cli", () -> asked.add( "pending" ) ) ).isInstanceOf(
+            DeviceCodeStore.Outcome.Waiting.class );
+        assertThat( store.poll( IDP, "no-such-code", "cli", () -> asked.add( "unknown" ) ) ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
+
+        assertThat( store.show( IDP, pending.userCode(), ALICE ) ).isTrue();
+        store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() );
+        assertThat( store.poll( IDP, pending.deviceCode(), "another-client", () -> asked.add( "another client" ) ) ).isInstanceOf(
+            DeviceCodeStore.Outcome.ClientMismatch.class );
+        assertThat( asked ).isEmpty();
+
+        assertThat( store.poll( IDP, pending.deviceCode(), "cli", () -> asked.add( "approved" ) ) ).isInstanceOf(
+            DeviceCodeStore.Outcome.Approved.class );
+        assertThat( asked ).containsExactly( "approved" );
+    }
+
+    @Test
+    void an_approval_stays_when_the_polls_condition_does_not_hold()
+    {
+        final DeviceCodeStore.Pending pending = approved();
+
+        assertThat( store.poll( IDP, pending.deviceCode(), "cli", () -> false ) ).isEqualTo( new DeviceCodeStore.Outcome.Withheld() );
+        assertThat( store.poll( IDP, pending.deviceCode(), "cli", () -> false ) ).as( "still there" )
+            .isEqualTo( new DeviceCodeStore.Outcome.Withheld() );
+        assertThat( store.findByUserCode( IDP, pending.userCode() ) ).isPresent();
+
+        assertThat( store.poll( IDP, pending.deviceCode(), "cli", () -> true ) ).isInstanceOf( DeviceCodeStore.Outcome.Approved.class );
+        assertThat( store.poll( IDP, pending.deviceCode(), "cli", () -> true ) ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
+    }
+
+    /**
+     * Two polls arrive together for one approval. The first is inside its condition, which will not
+     * hold, when the second arrives: the second waits, and then takes the approval the first left.
+     */
+    @Test
+    void a_poll_whose_condition_fails_leaves_the_approval_to_a_poll_that_arrived_meanwhile()
+        throws Exception
+    {
+        final DeviceCodeStore.Pending pending = approved();
+        final CountDownLatch firstAsked = new CountDownLatch( 1 );
+        final CountDownLatch secondStarted = new CountDownLatch( 1 );
+        final AtomicBoolean secondAskedWhileFirstWasAsked = new AtomicBoolean();
+        final AtomicBoolean secondAsked = new AtomicBoolean();
+
+        try (ExecutorService polls = Executors.newFixedThreadPool( 2 ))
+        {
+            final Future<DeviceCodeStore.Outcome> first = polls.submit( () -> store.poll( IDP, pending.deviceCode(), "cli", () -> {
+                firstAsked.countDown();
+                await( secondStarted );
+                pause();
+                secondAskedWhileFirstWasAsked.set( secondAsked.get() );
+                return false;
+            } ) );
+            final Future<DeviceCodeStore.Outcome> second = polls.submit( () -> {
+                await( firstAsked );
+                secondStarted.countDown();
+                return store.poll( IDP, pending.deviceCode(), "cli", () -> {
+                    secondAsked.set( true );
+                    return true;
+                } );
+            } );
+
+            assertThat( first.get( 10, TimeUnit.SECONDS ) ).isEqualTo( new DeviceCodeStore.Outcome.Withheld() );
+            assertThat( second.get( 10, TimeUnit.SECONDS ) ).isInstanceOf( DeviceCodeStore.Outcome.Approved.class );
+        }
+        assertThat( secondAskedWhileFirstWasAsked ).as( "one poll at a time decides on an approval" ).isFalse();
+    }
+
+    private static void await( final CountDownLatch latch )
+    {
+        try
+        {
+            assertThat( latch.await( 10, TimeUnit.SECONDS ) ).isTrue();
+        }
+        catch ( InterruptedException e )
+        {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException( e );
+        }
+    }
+
+    private static void pause()
+    {
+        try
+        {
+            Thread.sleep( 200 );
+        }
+        catch ( InterruptedException e )
+        {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException( e );
+        }
     }
 
     @Test

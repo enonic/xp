@@ -1,10 +1,12 @@
 package com.enonic.xp.portal.impl.idprovider;
 
 import java.io.IOException;
-
+import java.time.Clock;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -30,6 +32,7 @@ import com.enonic.xp.security.token.AccessTokenVerification;
 import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
 import com.enonic.xp.security.token.VerifyAccessTokenParams;
+import com.enonic.xp.shared.SharedMapService;
 import com.enonic.xp.web.filter.OncePerRequestFilter;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
@@ -37,8 +40,9 @@ import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 
 /**
- * Accepts XP's own access tokens as bearer tokens, before the id providers' auto-login. Bearer
- * tokens of other issuers are left to the id provider's {@code autoLogin}.
+ * Accepts XP's own access tokens, before the id providers' auto-login: bearer tokens, and tokens
+ * bound to a key (RFC 9449), which come under the {@code DPoP} scheme with a proof signed by that
+ * key for the request. Tokens of other issuers are left to the id provider's {@code autoLogin}.
  * <p>
  * A token is accepted on a vhost if the user's id provider is enabled there with the
  * {@link IdProviderFlow#AUTOLOGIN autologin} flow (or no flow restriction), the vhost accepts its
@@ -48,7 +52,9 @@ import com.enonic.xp.web.vhost.VirtualHostIdProvider;
  * <p>
  * An XP token that fails a check gets 401 with {@code WWW-Authenticate: Bearer error="invalid_token"}
  * and the URL of the resource's metadata, written before the id provider filter runs, so a client
- * with an expired or revoked token gets the header and not a login page.
+ * with an expired or revoked token gets the header and not a login page. A token bound to a key, or
+ * sent under the {@code DPoP} scheme, gets a {@code DPoP} challenge: {@code invalid_token} for the
+ * token, {@code invalid_dpop_proof} for the proof.
  */
 @Component(immediate = true, service = Filter.class, property = {"connector=xp", "connector=api", "connector=status"})
 @Order(-31)
@@ -59,6 +65,14 @@ public final class AccessTokenFilter
 
     private static final String BEARER_PREFIX = "Bearer ";
 
+    private static final String DPOP_PREFIX = "DPoP ";
+
+    private static final String INVALID_TOKEN = "invalid_token";
+
+    private static final String INVALID_PROOF = "invalid_dpop_proof";
+
+    private static final String PROOF_USED_BEFORE = "The DPoP proof was used before";
+
     private static final Logger LOG = LoggerFactory.getLogger( AccessTokenFilter.class );
 
     private final AccessTokenService accessTokenService;
@@ -67,13 +81,22 @@ public final class AccessTokenFilter
 
     private final SecurityService securityService;
 
+    private final DpopProofs proofs;
+
     @Activate
     public AccessTokenFilter( @Reference final AccessTokenService accessTokenService, @Reference final GrantService grantService,
-                              @Reference final SecurityService securityService )
+                              @Reference final SecurityService securityService, @Reference final SharedMapService sharedMapService )
+    {
+        this( accessTokenService, grantService, securityService, sharedMapService, Clock.systemUTC() );
+    }
+
+    AccessTokenFilter( final AccessTokenService accessTokenService, final GrantService grantService, final SecurityService securityService,
+                       final SharedMapService sharedMapService, final Clock clock )
     {
         this.accessTokenService = accessTokenService;
         this.grantService = grantService;
         this.securityService = securityService;
+        this.proofs = new DpopProofs( sharedMapService, clock );
     }
 
     @Override
@@ -86,24 +109,34 @@ public final class AccessTokenFilter
             return;
         }
         final String header = req.getHeader( "Authorization" );
-        if ( header == null || !header.regionMatches( true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length() ) )
+        final boolean dpop = hasScheme( header, DPOP_PREFIX );
+        if ( !dpop && !hasScheme( header, BEARER_PREFIX ) )
         {
             chain.doFilter( req, res );
             return;
         }
-        final String token = header.substring( BEARER_PREFIX.length() ).trim();
+        final String token = header.substring( ( dpop ? DPOP_PREFIX : BEARER_PREFIX ).length() ).trim();
         switch ( accessTokenService.verify( VerifyAccessTokenParams.create().token( token ).build() ) )
         {
             case AccessTokenVerification.InvalidIssuer _ -> chain.doFilter( req, res );
-            case AccessTokenVerification.Invalid _ -> reject( req, res, "The access token is invalid or expired" );
-            case AccessTokenVerification.Verified( AccessTokenClaims claims ) -> accept( claims, req, res, chain );
+            case AccessTokenVerification.Invalid _ -> reject( req, res, dpop, INVALID_TOKEN, "The access token is invalid or expired" );
+            case AccessTokenVerification.Verified( AccessTokenClaims claims ) -> accept( claims, token, dpop, req, res, chain );
         }
     }
 
-    private void accept( final AccessTokenClaims claims, final HttpServletRequest req, final HttpServletResponse res,
-                         final FilterChain chain )
+    private static boolean hasScheme( final String header, final String prefix )
+    {
+        return header != null && header.regionMatches( true, 0, prefix, 0, prefix.length() );
+    }
+
+    /**
+     * @param dpop whether the token came under the {@code DPoP} scheme
+     */
+    private void accept( final AccessTokenClaims claims, final String token, final boolean dpop, final HttpServletRequest req,
+                         final HttpServletResponse res, final FilterChain chain )
         throws Exception
     {
+        final boolean challengeDpop = dpop || claims.getKeyThumbprint() != null;
         final VirtualHost virtualHost = VirtualHostHelper.getVirtualHost( req );
         final String path = VirtualHostHelper.getRequestedPath( req );
         final String requestUrl =
@@ -115,7 +148,7 @@ public final class AccessTokenFilter
         {
             LOG.debug( "Token [{}] not accepted on vhost [{}]: {}", claims.getTokenId(), virtualHost == null ? null : virtualHost.getName(),
                        refusal );
-            reject( req, res, "The access token is not accepted here" );
+            reject( req, res, challengeDpop, INVALID_TOKEN, "The access token is not accepted here" );
             return;
         }
         final Optional<Grant> grant =
@@ -123,15 +156,39 @@ public final class AccessTokenFilter
         if ( grant.isEmpty() )
         {
             LOG.debug( "Token [{}] rejected: no live grant [{}]", claims.getTokenId(), claims.getGrantId() );
-            reject( req, res, "The access token has been revoked" );
+            reject( req, res, challengeDpop, INVALID_TOKEN, "The access token has been revoked" );
             return;
         }
         if ( !virtualHost.acceptsAudience( grant.get().getAudience(), claims.getIssuer(), requestUrl ) )
         {
             LOG.debug( "Token [{}] not accepted on vhost [{}]: the grant's audience {} no longer names it", claims.getTokenId(),
                        virtualHost.getName(), grant.get().getAudience() );
-            reject( req, res, "The access token is not accepted here" );
+            reject( req, res, challengeDpop, INVALID_TOKEN, "The access token is not accepted here" );
             return;
+        }
+        final String boundTo = claims.getKeyThumbprint();
+        if ( !Objects.equals( boundTo, grant.get().getKeyThumbprint() ) )
+        {
+            LOG.debug( "Token [{}] rejected: its key is not the one grant [{}] is bound to", claims.getTokenId(), claims.getGrantId() );
+            reject( req, res, challengeDpop, INVALID_TOKEN, "The access token is invalid or expired" );
+            return;
+        }
+        if ( boundTo == null && dpop )
+        {
+            reject( req, res, true, INVALID_TOKEN, "The access token is not bound to a key: send it under the Bearer scheme" );
+            return;
+        }
+        if ( boundTo != null )
+        {
+            final String refused = dpop
+                ? proofRefusal( boundTo, token, req, requestUrl )
+                : "The access token is bound to a key: send it under the DPoP scheme with a proof";
+            if ( refused != null )
+            {
+                LOG.debug( "Token [{}] rejected: {}", claims.getTokenId(), refused );
+                reject( req, res, true, dpop ? INVALID_PROOF : INVALID_TOKEN, refused );
+                return;
+            }
         }
 
         final AuthenticationInfo authInfo =
@@ -139,7 +196,7 @@ public final class AccessTokenFilter
         if ( !authInfo.isAuthenticated() )
         {
             LOG.debug( "Token [{}] rejected: user [{}] cannot be authenticated", claims.getTokenId(), claims.getSubject() );
-            reject( req, res, "The access token is invalid or expired" );
+            reject( req, res, challengeDpop, INVALID_TOKEN, "The access token is invalid or expired" );
             return;
         }
 
@@ -185,10 +242,30 @@ public final class AccessTokenFilter
             : "audience " + claims.getAudience() + " is not served, vhost serves " + served;
     }
 
-    private static void reject( final HttpServletRequest req, final HttpServletResponse res, final String description )
+    /**
+     * Why the request's proof does not prove the key the token is bound to, or null if it does.
+     */
+    private @Nullable String proofRefusal( final String boundTo, final String token, final HttpServletRequest req, final String requestUrl )
+    {
+        return switch ( proofs.check( DpopProofs.headers( req ), req.getMethod(), requestUrl, token ) )
+        {
+            case DpopProofs.Absent _ -> "The access token is bound to a key: send a DPoP proof";
+            case DpopProofs.Refused( String reason ) -> reason;
+            case DpopProofs.Valid proof when !boundTo.equals( proof.keyThumbprint() ) ->
+                "The DPoP proof is signed by another key than the access token is bound to";
+            case DpopProofs.Valid proof -> proofs.take( proof ) ? null : PROOF_USED_BEFORE;
+        };
+    }
+
+    /**
+     * @param dpop whether to challenge for a key-bound token, with the proof algorithm XP takes
+     */
+    private static void reject( final HttpServletRequest req, final HttpServletResponse res, final boolean dpop, final String error,
+                                final String description )
         throws IOException
     {
-        final String challenge = "Bearer error=\"invalid_token\", error_description=\"" + description + "\"";
+        final String challenge = ( dpop ? "DPoP" : "Bearer" ) + " error=\"" + error + "\", error_description=\"" + description + "\"" +
+            ( dpop ? ", algs=\"" + DpopProofs.ALGORITHM + "\"" : "" );
         res.setHeader( BearerChallenge.HEADER, BearerChallenge.withResourceMetadata( challenge, req ) );
         res.sendError( HttpServletResponse.SC_UNAUTHORIZED );
     }

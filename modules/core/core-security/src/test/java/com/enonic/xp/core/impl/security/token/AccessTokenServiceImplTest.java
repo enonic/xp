@@ -323,6 +323,27 @@ class AccessTokenServiceImplTest
         assertThat( verify( service, signed( key, ",\"client_id\":1" ) ) ).isInstanceOf( AccessTokenVerification.Invalid.class );
         assertThat( verify( service, signed( key, ",\"act\":\"user:system:x\"" ) ) ).isInstanceOf( AccessTokenVerification.Invalid.class );
         assertThat( verify( service, signed( key, ",\"grant\":[]" ) ) ).isInstanceOf( AccessTokenVerification.Invalid.class );
+        assertThat( verify( service, signed( key, ",\"cnf\":\"jkt\"" ) ) ).isInstanceOf( AccessTokenVerification.Invalid.class );
+        assertThat( verify( service, signed( key, ",\"cnf\":{}" ) ) ).as( "a confirmation XP does not know binds to nothing XP can check" )
+            .isInstanceOf( AccessTokenVerification.Invalid.class );
+    }
+
+    @Test
+    void a_token_bound_to_a_key_names_it_in_cnf()
+    {
+        final AccessTokenServiceImpl service = service( Map.of(), now );
+        final String thumbprint = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
+
+        final AccessToken bound = service.issue( minimal().keyThumbprint( thumbprint ).build() );
+        assertThat( bound.claims().getKeyThumbprint() ).isEqualTo( thumbprint );
+        assertThat( JwsHs512.parse( bound.value() ).orElseThrow().payload().get( "cnf" ).get( "jkt" ).asText() ).isEqualTo( thumbprint );
+        assertThat( verified( verify( service, bound.value() ) ) ).isEqualTo( bound.claims() );
+
+        final AccessToken bearer = service.issue( minimal().build() );
+        assertThat( bearer.claims().getKeyThumbprint() ).isNull();
+        assertThat( JwsHs512.parse( bearer.value() ).orElseThrow().payload().has( "cnf" ) ).isFalse();
+        assertThat( verified( verify( service, bearer.value() ) ).getKeyThumbprint() ).isNull();
+        assertThatThrownBy( () -> minimal().keyThumbprint( " " ).build() ).isInstanceOf( IllegalArgumentException.class );
     }
 
     @Test
