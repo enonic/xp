@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
@@ -50,6 +51,8 @@ public class ImageServiceImpl
 {
     private static final Logger LOG = LoggerFactory.getLogger( ImageServiceImpl.class );
 
+    private static final Duration MAX_WAIT_FOR_PROCESSING = Duration.ofSeconds( 10 );
+
     // Scaled, filtered and background-filled images are TYPE_INT_RGB/ARGB, regardless of the source pixel size
     private static final int INT_PIXEL_BYTES = 4;
 
@@ -85,9 +88,8 @@ public class ImageServiceImpl
 
         this.circuitBreaker = new MemoryCircuitBreaker( toMegaBytes( MemoryLimitParser.maxHeap().parse( config.memoryLimit() ) ) );
 
-        // Image processing is CPU bound: run at most one operation per CPU, queue as many again, throttle the rest
-        final int processors = Runtime.getRuntime().availableProcessors();
-        this.concurrencyLimiter = new ConcurrencyLimiter( processors, processors * 2 );
+        // Image processing is CPU bound: run at most one operation per CPU, others wait for a slot, throttle if it takes too long
+        this.concurrencyLimiter = new ConcurrencyLimiter( Runtime.getRuntime().availableProcessors(), MAX_WAIT_FOR_PROCESSING );
 
         this.progressiveOnFormats = SimpleCsvParser.parseLine( config.progressive() )
             .stream()

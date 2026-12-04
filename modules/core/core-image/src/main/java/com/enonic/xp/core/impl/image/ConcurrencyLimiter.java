@@ -1,7 +1,8 @@
 package com.enonic.xp.core.impl.image;
 
+import java.time.Duration;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeUnit;
 
 import com.enonic.xp.exception.ThrottlingException;
 
@@ -9,50 +10,46 @@ import com.enonic.xp.exception.ThrottlingException;
  * Bounds the number of image operations running at once.
  * <p>
  * Up to {@code maxRunning} operations run concurrently, further callers wait for a free slot.
- * Once {@code maxAdmitted} operations are running or waiting, new callers are rejected with {@link ThrottlingException}.
+ * Callers that don't get a slot within {@code maxWait} are rejected with {@link ThrottlingException}.
  */
 public class ConcurrencyLimiter
 {
     private final Semaphore running;
 
-    private final AtomicInteger admitted = new AtomicInteger();
+    private final long maxWaitNanos;
 
-    private final int maxAdmitted;
-
-    public ConcurrencyLimiter( final int maxRunning, final int maxAdmitted )
+    public ConcurrencyLimiter( final int maxRunning, final Duration maxWait )
     {
-        if ( maxRunning < 1 || maxAdmitted < maxRunning )
+        if ( maxRunning < 1 || maxWait.isNegative() )
         {
-            throw new IllegalArgumentException( "Invalid limits: maxRunning " + maxRunning + ", maxAdmitted " + maxAdmitted );
+            throw new IllegalArgumentException( "Invalid limits: maxRunning " + maxRunning + ", maxWait " + maxWait );
         }
         this.running = new Semaphore( maxRunning, true );
-        this.maxAdmitted = maxAdmitted;
+        this.maxWaitNanos = maxWait.toNanos();
     }
 
     public void acquire()
     {
-        if ( admitted.incrementAndGet() > maxAdmitted )
-        {
-            admitted.decrementAndGet();
-            throw new ThrottlingException( "Too many concurrent image operations" );
-        }
-
+        final boolean acquired;
         try
         {
-            running.acquire();
+            acquired = running.tryAcquire( maxWaitNanos, TimeUnit.NANOSECONDS );
         }
         catch ( InterruptedException e )
         {
-            admitted.decrementAndGet();
             Thread.currentThread().interrupt();
             throw new ThrottlingException( "Interrupted while waiting for image operation slot" );
+        }
+
+        if ( !acquired )
+        {
+            throw new ThrottlingException( "Too many concurrent image operations" );
         }
     }
 
     public void release()
     {
         running.release();
-        admitted.decrementAndGet();
     }
 
     int waitingCount()
