@@ -107,7 +107,6 @@ public class ImmutableFilesHelperTest
             } ) );
             slowStarted.await();
 
-            // slow file is locked while being computed, another file is not blocked by it
             final ByteSource fast = ImmutableFilesHelper.computeIfAbsent( fastPath, sink -> {
                 try
                 {

@@ -16,7 +16,6 @@ import com.google.common.io.MoreFiles;
 
 public class ImmutableFilesHelper
 {
-    // One lock per file: only requests for the same file wait for each other
     private static final ConcurrentMap<Path, FileLock> FILE_LOCKS = new ConcurrentHashMap<>();
 
     public static ByteSource computeIfAbsent( Path path, Function<ByteSink, Boolean> consumer )
@@ -77,7 +76,6 @@ public class ImmutableFilesHelper
     private static final class FileLock
         extends ReentrantLock
     {
-        // guarded by FILE_LOCKS map compute
         int users;
     }
 }

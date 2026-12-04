@@ -53,14 +53,10 @@ public class ImageServiceImpl
 
     private static final Duration MAX_WAIT_FOR_PROCESSING = Duration.ofSeconds( 10 );
 
-    // Scaled, filtered and background-filled images are TYPE_INT_RGB/ARGB, regardless of the source pixel size
     private static final int INT_PIXEL_BYTES = 4;
 
-    // ImageHelper.getScaledInstance: AWT AreaAveragingScaleFilter buffers the whole result in an int raster,
-    // which is then drawn onto the target image of the same size
     private static final int SCALE_BYTES_PER_PIXEL = 2 * INT_PIXEL_BYTES;
 
-    // Some filters also go through an AWT image producer before being drawn onto the target image
     private static final int FILTER_BYTES_PER_PIXEL = 2 * INT_PIXEL_BYTES;
 
     private final Path cacheFolder = HomeDir.get().toPath().resolve( "work" ).resolve( "cache" ).resolve( "img" );
@@ -88,7 +84,6 @@ public class ImageServiceImpl
 
         this.circuitBreaker = new MemoryCircuitBreaker( toMegaBytes( MemoryLimitParser.maxHeap().parse( config.memoryLimit() ) ) );
 
-        // Image processing is CPU bound: run at most one operation per CPU, others wait for a slot, throttle if it takes too long
         this.concurrencyLimiter = new ConcurrencyLimiter( Runtime.getRuntime().availableProcessors(), MAX_WAIT_FOR_PROCESSING );
 
         this.progressiveOnFormats = SimpleCsvParser.parseLine( config.progressive() )
@@ -296,7 +291,6 @@ public class ImageServiceImpl
     static int estimateMemoryRequirements( final long sourcePixels, final int pixelSize, final boolean toRotate, final long scaledPixels,
                                            final boolean toApplyFilters, final boolean toAddBackground )
     {
-        // decoded source, plus a copy of the same type when rotating
         long bytes = sourcePixels * pixelSize * ( toRotate ? 2 : 1 );
 
         final long processedPixels;

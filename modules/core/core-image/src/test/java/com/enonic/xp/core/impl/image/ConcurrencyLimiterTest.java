@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Timeout;
 
 import com.enonic.xp.exception.ThrottlingException;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Timeout(10)
@@ -39,8 +39,8 @@ class ConcurrencyLimiterTest
     @Test
     void invalidLimits()
     {
-        assertThrows( IllegalArgumentException.class, () -> new ConcurrencyLimiter( 0, Duration.ZERO ) );
-        assertThrows( IllegalArgumentException.class, () -> new ConcurrencyLimiter( 1, Duration.ofSeconds( -1 ) ) );
+        assertThatThrownBy( () -> new ConcurrencyLimiter( 0, Duration.ZERO ) ).isInstanceOf( IllegalArgumentException.class );
+        assertThatThrownBy( () -> new ConcurrencyLimiter( 1, Duration.ofSeconds( -1 ) ) ).isInstanceOf( IllegalArgumentException.class );
     }
 
     @Test
@@ -49,7 +49,7 @@ class ConcurrencyLimiterTest
         final ConcurrencyLimiter limiter = new ConcurrencyLimiter( 1, Duration.ofMillis( 50 ) );
         limiter.acquire();
 
-        assertThrows( ThrottlingException.class, limiter::acquire );
+        assertThatThrownBy( limiter::acquire ).isInstanceOf( ThrottlingException.class );
 
         limiter.release();
         limiter.acquire();
@@ -116,7 +116,6 @@ class ConcurrencyLimiterTest
         assertTrue( throttled[0] );
         assertEquals( 0, limiter.waitingCount() );
 
-        // slot is still held by this thread only
         limiter.release();
         limiter.acquire();
         limiter.release();
