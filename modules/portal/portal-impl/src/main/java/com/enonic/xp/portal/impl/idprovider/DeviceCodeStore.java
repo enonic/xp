@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 
 import com.google.common.collect.ImmutableSet;
@@ -143,7 +144,8 @@ final class DeviceCodeStore
      * exactly once.
      */
     sealed interface Outcome
-        permits Outcome.Waiting, Outcome.SlowDown, Outcome.Approved, Outcome.Denied, Outcome.Expired, Outcome.ClientMismatch
+        permits Outcome.Waiting, Outcome.SlowDown, Outcome.Approved, Outcome.Withheld, Outcome.Denied, Outcome.Expired,
+        Outcome.ClientMismatch
     {
         /**
          * The user has not decided yet.
@@ -165,6 +167,15 @@ final class DeviceCodeStore
          * Approved by {@link Pending#subject()}: the request is consumed and returned.
          */
         record Approved(Pending request)
+            implements Outcome
+        {
+        }
+
+        /**
+         * Approved, and the poll's own condition for taking the approval did not hold. The request is
+         * left for a poll that meets it.
+         */
+        record Withheld()
             implements Outcome
         {
         }
@@ -318,26 +329,24 @@ final class DeviceCodeStore
     }
 
     /**
-     * Whether a poll by the client would take an approval now. Changes nothing.
-     */
-    boolean isApprovedFor( final IdProviderKey idProvider, final String deviceCode, final String clientId )
-    {
-        final Map<String, Object> current = map.get( key( idProvider, deviceCode ) );
-        if ( current == null )
-        {
-            return false;
-        }
-        final Pending pending = Pending.fromMap( current );
-        return !pending.isExpired( clock.millis() ) && pending.status() == Status.APPROVED && clientId.equals( pending.clientId() );
-    }
-
-    /**
      * The client's poll. Polling faster than the interval answers slow-down. A request past its
      * deadline is expired whatever its status; polling never moves the deadline. An approval is
      * consumed only by the client the request was made for, checked under the same lock, so a wrong
      * client's poll cannot destroy it.
      */
     Outcome poll( final IdProviderKey idProvider, final String deviceCode, final String clientId )
+    {
+        return poll( idProvider, deviceCode, clientId, () -> true );
+    }
+
+    /**
+     * The client's poll, with a condition of its own for taking an approval. The condition is asked
+     * once, under the request's lock, when the request is approved for the client and about to be
+     * consumed: if it holds the approval is consumed, and if it does not the approval stays. Whatever
+     * the condition does, such as taking a proof as used, happens together with consuming the
+     * approval or not at all.
+     */
+    Outcome poll( final IdProviderKey idProvider, final String deviceCode, final String clientId, final BooleanSupplier taking )
     {
         final Map<String, Object> current = map.get( key( idProvider, deviceCode ) );
         if ( current == null )
@@ -364,6 +373,11 @@ final class DeviceCodeStore
                     if ( !clientId.equals( pending.clientId() ) )
                     {
                         result[0] = new Outcome.ClientMismatch();
+                        return value;
+                    }
+                    if ( !taking.getAsBoolean() )
+                    {
+                        result[0] = new Outcome.Withheld();
                         return value;
                     }
                     result[0] = new Outcome.Approved( pending );

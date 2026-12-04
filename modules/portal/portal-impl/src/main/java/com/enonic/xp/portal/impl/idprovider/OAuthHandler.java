@@ -1069,24 +1069,16 @@ public class OAuthHandler
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_request", "Missing client_id" );
         }
-        final boolean taken = proof != null && store.isApprovedFor( idProvider, deviceCode, clientId );
-        if ( taken && !proofs.take( proof ) )
-        {
-            return proofUsedBefore();
-        }
-        return switch ( store.poll( idProvider, deviceCode, clientId ) )
+        return switch ( store.poll( idProvider, deviceCode, clientId, () -> proof == null || proofs.take( proof ) ) )
         {
             case DeviceCodeStore.Outcome.Waiting _ -> oauthError( HttpStatus.BAD_REQUEST, "authorization_pending", null );
             case DeviceCodeStore.Outcome.SlowDown _ -> oauthError( HttpStatus.BAD_REQUEST, "slow_down", null );
             case DeviceCodeStore.Outcome.Denied _ -> oauthError( HttpStatus.BAD_REQUEST, "access_denied", null );
             case DeviceCodeStore.Outcome.Expired _ -> oauthError( HttpStatus.BAD_REQUEST, "expired_token", null );
             case DeviceCodeStore.Outcome.ClientMismatch _ -> oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "client_id mismatch" );
+            case DeviceCodeStore.Outcome.Withheld _ -> proofUsedBefore();
             case DeviceCodeStore.Outcome.Approved( var pending ) ->
             {
-                if ( proof != null && !taken && !proofs.take( proof ) )
-                {
-                    yield proofUsedBefore();
-                }
                 final Optional<Client> client = client( idProvider, clientId );
                 final PortalResponse refused = Optional.ofNullable( refusal( clientId, client, GrantTypes.DEVICE_CODE ) )
                     .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope(), pending.audience() ) ) )
@@ -1147,10 +1139,6 @@ public class OAuthHandler
         final Optional<Grant> found = grantService.lookup( params );
         if ( found.isPresent() )
         {
-            if ( !maySignIn( found.get().getSubject() ) )
-            {
-                return userRefused();
-            }
             final String boundTo = found.get().getKeyThumbprint();
             if ( boundTo != null && keyThumbprint == null )
             {
@@ -1165,15 +1153,23 @@ public class OAuthHandler
                 return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant",
                                    "The refresh token is bound to no key: authorize again with a DPoP proof to get one that is" );
             }
+            if ( proof != null && !proofs.take( proof ) )
+            {
+                return proofUsedBefore();
+            }
+            if ( !maySignIn( found.get().getSubject() ) )
+            {
+                return userRefused();
+            }
             final PortalResponse refusedBefore = refusedAtRefresh( request, client.get(), found.get() );
             if ( refusedBefore != null )
             {
                 return refusedBefore;
             }
-            if ( proof != null && !proofs.take( proof ) )
-            {
-                return proofUsedBefore();
-            }
+        }
+        else if ( proof != null && proofs.isTaken( proof ) )
+        {
+            return proofUsedBefore();
         }
         final Optional<GrantWithRefreshToken> redeemed = grantService.redeem( params );
         if ( redeemed.isEmpty() )

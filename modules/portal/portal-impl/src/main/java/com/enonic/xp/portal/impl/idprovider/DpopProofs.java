@@ -47,9 +47,9 @@ import com.enonic.xp.shared.SharedMapService;
  * the token's hash ({@code ath}). XP sends no nonce.
  * <p>
  * A proof counts once. Checking one keeps nothing, so a request is checked for the credentials it
- * came with first, and its proof is taken right before they are acted on: taking keeps the proof's
- * {@code jti} in a shared map for as long as the proof could be presented again, on any node. A
- * request without credentials that hold leaves nothing behind.
+ * came with first, and its proof is taken as they are acted on, in the same step where a credential
+ * is consumed: taking keeps the proof's {@code jti} in a shared map for as long as the proof could be
+ * presented again, on any node. A request without credentials that hold leaves nothing behind.
  */
 @NullMarked
 final class DpopProofs
@@ -163,7 +163,7 @@ final class DpopProofs
     boolean take( final Valid proof )
     {
         final List<Boolean> first = new ArrayList<>( 1 );
-        seen.modify( proof.keyThumbprint() + ":" + proof.id(), value -> {
+        seen.modify( seenKey( proof ), value -> {
             if ( value == null )
             {
                 first.add( Boolean.TRUE );
@@ -171,6 +171,19 @@ final class DpopProofs
             return Boolean.TRUE;
         }, SEEN_TTL_SECONDS );
         return !first.isEmpty();
+    }
+
+    /**
+     * Whether the proof was taken before. Keeps nothing.
+     */
+    boolean isTaken( final Valid proof )
+    {
+        return seen.get( seenKey( proof ) ) != null;
+    }
+
+    private static String seenKey( final Valid proof )
+    {
+        return proof.keyThumbprint() + ":" + proof.id();
     }
 
     private Result check( final List<String> proofs, final String method, final String url, final Optional<String> accessToken )
