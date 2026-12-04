@@ -27,8 +27,10 @@ import com.enonic.xp.security.acl.AccessControlEntry;
 import com.enonic.xp.security.acl.AccessControlList;
 import com.enonic.xp.security.acl.Permission;
 import com.enonic.xp.site.Site;
+import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
+import com.enonic.xp.web.vhost.VirtualHost;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -164,6 +166,173 @@ class SiteHandlerTest
         assertEquals( project, portalRequest.getProject() );
         assertNull( portalRequest.getContent() );
         assertNull( portalRequest.getSite() );
+    }
+
+    @Test
+    void createPortalRequestHidesUnreadableContentAsMissing()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Content content = Content.create( newContent() ).permissions( adminOnly() ).build();
+        when( contentService.getByPath( eq( ContentPath.from( "/mysite/landing-page" ) ) ) ).thenReturn( content );
+
+        final Site site = newSite();
+        when( this.contentService.findNearestSiteByPath( eq( ContentPath.from( "/mysite/landing-page" ) ) ) ).thenReturn( site );
+
+        this.request.setRawPath( "/site/myrepo/master/mysite/landing-page" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertNull( portalRequest.getContent() );
+        assertEquals( ContentPath.from( "/mysite/landing-page" ), portalRequest.getContentPath() );
+        assertEquals( site, portalRequest.getSite() );
+    }
+
+    @Test
+    void createPortalRequestKeepsUnreadableContentWhenNotHidden()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Content content = Content.create( newContent() ).permissions( adminOnly() ).build();
+        when( contentService.getByPath( eq( ContentPath.from( "/mysite/landing-page" ) ) ) ).thenReturn( content );
+
+        final VirtualHost virtualHost = mock( VirtualHost.class );
+        when( virtualHost.getAnonymousDeniedStatus() ).thenReturn( HttpStatus.UNAUTHORIZED );
+
+        this.request.setRawPath( "/site/myrepo/master/mysite/landing-page" );
+        this.request.setVirtualHost( virtualHost );
+
+        assertEquals( content, handler.createPortalRequest( request, response ).getContent() );
+    }
+
+    @Test
+    void createPortalRequestKeepsUnreadableContentForEndpoint()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Content content = Content.create( newContent() ).permissions( adminOnly() ).build();
+        when( contentService.getByPath( eq( ContentPath.from( "/mysite/landing-page" ) ) ) ).thenReturn( content );
+
+        final Site site = Site.create( newSite() ).permissions( adminOnly() ).build();
+        when( this.contentService.findNearestSiteByPath( eq( content.getPath() ) ) ).thenReturn( site );
+
+        this.request.setRawPath( "/site/myrepo/master/mysite/landing-page/_/service/myapp/myservice" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertEquals( content, portalRequest.getContent() );
+        assertEquals( site, portalRequest.getSite() );
+    }
+
+    @Test
+    void createPortalRequestKeepsUnreadableSiteOfReadableContent()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Content content = newContent();
+        when( contentService.getByPath( eq( ContentPath.from( "/mysite/landing-page" ) ) ) ).thenReturn( content );
+
+        final Site site = Site.create( newSite() ).permissions( adminOnly() ).build();
+        when( this.contentService.findNearestSiteByPath( eq( content.getPath() ) ) ).thenReturn( site );
+
+        this.request.setRawPath( "/site/myrepo/master/mysite/landing-page" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertEquals( content, portalRequest.getContent() );
+        assertEquals( site, portalRequest.getSite() );
+    }
+
+    @Test
+    void createPortalRequestHidesUnreadableNestedSiteAsMissing()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Site outer = site( "outer", ContentPath.ROOT, everyone() );
+        final Site inner = site( "private", outer.getPath(), adminOnly() );
+        when( contentService.getByPath( eq( inner.getPath() ) ) ).thenReturn( inner );
+        when( contentService.findNearestSiteByPath( eq( inner.getPath() ) ) ).thenReturn( inner );
+        when( contentService.findNearestSiteByPath( eq( outer.getPath() ) ) ).thenReturn( outer );
+
+        this.request.setRawPath( "/site/myrepo/master/outer/private" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertNull( portalRequest.getContent() );
+        assertEquals( inner.getPath(), portalRequest.getContentPath() );
+        assertEquals( outer, portalRequest.getSite() );
+    }
+
+    @Test
+    void createPortalRequestResolvesMissingPathUnderUnreadableSiteToOuterSite()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Site outer = site( "outer", ContentPath.ROOT, everyone() );
+        final Site inner = site( "private", outer.getPath(), adminOnly() );
+        final ContentPath missing = ContentPath.from( "/outer/private/missing" );
+        when( contentService.getByPath( eq( missing ) ) ).thenThrow( ContentNotFoundException.class );
+        when( contentService.findNearestSiteByPath( eq( missing ) ) ).thenReturn( inner );
+        when( contentService.findNearestSiteByPath( eq( outer.getPath() ) ) ).thenReturn( outer );
+
+        this.request.setRawPath( "/site/myrepo/master/outer/private/missing" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        assertEquals( outer, handler.createPortalRequest( request, response ).getSite() );
+    }
+
+    @Test
+    void createPortalRequestHidesUnreadableTopLevelSite()
+    {
+        when( projectService.get( eq( ProjectName.from( "myrepo" ) ) ) ).thenReturn( mock( Project.class ) );
+
+        final Site site = Site.create( newSite() ).permissions( adminOnly() ).build();
+        when( contentService.getByPath( eq( ContentPath.from( "/mysite/missing" ) ) ) ).thenThrow( ContentNotFoundException.class );
+        when( this.contentService.findNearestSiteByPath( eq( ContentPath.from( "/mysite/missing" ) ) ) ).thenReturn( site );
+
+        this.request.setRawPath( "/site/myrepo/master/mysite/missing" );
+        this.request.setVirtualHost( hidingVirtualHost() );
+
+        final PortalRequest portalRequest = handler.createPortalRequest( request, response );
+
+        assertNull( portalRequest.getContent() );
+        assertNull( portalRequest.getSite() );
+    }
+
+    private static Site site( final String name, final ContentPath parentPath, final AccessControlList permissions )
+    {
+        return Site.create()
+            .id( ContentId.from( name + "-id" ) )
+            .data( new PropertyTree() )
+            .name( name )
+            .parentPath( parentPath )
+            .permissions( permissions )
+            .build();
+    }
+
+    private static AccessControlList everyone()
+    {
+        return AccessControlList.create()
+            .add( AccessControlEntry.create().allow( Permission.READ ).principal( RoleKeys.EVERYONE ).build() )
+            .build();
+    }
+
+    private static VirtualHost hidingVirtualHost()
+    {
+        final VirtualHost virtualHost = mock( VirtualHost.class );
+        when( virtualHost.getAnonymousDeniedStatus() ).thenReturn( HttpStatus.NOT_FOUND );
+        return virtualHost;
+    }
+
+    private static AccessControlList adminOnly()
+    {
+        return AccessControlList.create()
+            .add( AccessControlEntry.create().allow( Permission.READ ).principal( RoleKeys.ADMIN ).build() )
+            .build();
     }
 
     private Content newContent()

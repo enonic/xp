@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.IdProviderKeys;
 import com.enonic.xp.security.PrincipalKeys;
+import com.enonic.xp.web.HttpStatus;
 
 /**
  * A virtual host mapping, as configured in {@code com.enonic.xp.web.vhost.cfg}.
@@ -142,4 +143,26 @@ public interface VirtualHost
      * it is mounted: requests for it get the same response as requests for an unknown API.
      */
     Optional<VirtualHostApiFilter> getApiFilter();
+
+    /**
+     * The status an anonymous visitor gets for content they may not read (the mapping's
+     * {@code deniedStatus.anonymous} setting): {@code 401 Unauthorized} by default, which asks the
+     * vhost's id provider to log them in. {@code 403 Forbidden} refuses without a login prompt;
+     * on such a vhost no {@code 403} sent to an anonymous visitor brings up the login page.
+     * {@code 402 Payment Required} leaves the response to the site's error handler.
+     * {@code 404 Not Found} handles the request as if the content did not exist: unreadable content
+     * and an unreadable site count as absent, so controller mappings and error handlers answer as they
+     * do for a missing path.
+     */
+    HttpStatus getAnonymousDeniedStatus();
+
+    /**
+     * The status a signed-in visitor gets for content they may not read (the mapping's
+     * {@code deniedStatus.authenticated} setting): {@code 403 Forbidden} by default.
+     * {@code 401 Unauthorized} asks the vhost's id provider to log them in again, for instance as
+     * another user, {@code 402 Payment Required} leaves the response to the site's error handler,
+     * and {@code 404 Not Found} handles the request as if the content did not exist, as described for
+     * {@link #getAnonymousDeniedStatus()}.
+     */
+    HttpStatus getAuthenticatedDeniedStatus();
 }

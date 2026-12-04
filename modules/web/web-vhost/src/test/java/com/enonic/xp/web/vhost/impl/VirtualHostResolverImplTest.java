@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import jakarta.servlet.http.HttpServletRequest;
 
 import com.enonic.xp.security.IdProviderKey;
+import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
@@ -468,5 +469,31 @@ class VirtualHostResolverImplTest
         when( req.getServerName() ).thenReturn( "localhost" );
         when( req.getPathInfo() ).thenReturn( "/metrics" );
         return req;
+    }
+
+    @Test
+    void testMatches_keepsDeniedStatus()
+    {
+        final VirtualHostMapping plain =
+            new VirtualHostMapping( "plain", "foo.no", "/", "/a", VirtualHostIdProvidersMapping.create().build(), 0, Map.of(), null, null,
+                                    null, null, HttpStatus.NOT_FOUND, HttpStatus.PAYMENT_REQUIRED );
+        final VirtualHostMapping pattern =
+            new VirtualHostMapping( "pattern", "~bar\\.no", "/", "/b", VirtualHostIdProvidersMapping.create().build(), 0, Map.of(), null,
+                                    null, null, null, HttpStatus.NOT_FOUND, HttpStatus.PAYMENT_REQUIRED );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( plain, pattern ) );
+
+        final VirtualHostResolver virtualHostResolver = new VirtualHostResolverImpl( virtualHostService );
+
+        for ( final String serverName : List.of( "foo.no", "bar.no" ) )
+        {
+            final HttpServletRequest req = mock( HttpServletRequest.class );
+            when( req.getAttribute( DispatchConstants.CONNECTOR_ATTRIBUTE ) ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+            when( req.getServerName() ).thenReturn( serverName );
+            when( req.getPathInfo() ).thenReturn( "/c" );
+
+            final VirtualHost virtualHost = virtualHostResolver.resolveVirtualHost( req );
+            assertEquals( HttpStatus.NOT_FOUND, virtualHost.getAnonymousDeniedStatus() );
+            assertEquals( HttpStatus.PAYMENT_REQUIRED, virtualHost.getAuthenticatedDeniedStatus() );
+        }
     }
 }
