@@ -218,8 +218,10 @@ final class DpopProofs
         {
             return new Refused( "The DPoP proof is for another URL" );
         }
+        final long now = clock.instant().getEpochSecond();
         final JsonNode issuedAt = claims.get( "iat" );
-        if ( issuedAt == null || !issuedAt.isNumber() || Math.abs( clock.instant().getEpochSecond() - issuedAt.asLong() ) > WINDOW_SECONDS )
+        if ( issuedAt == null || !issuedAt.isNumber() || !issuedAt.canConvertToLong() || issuedAt.asLong() < now - WINDOW_SECONDS ||
+            issuedAt.asLong() > now + WINDOW_SECONDS )
         {
             return new Refused( "The DPoP proof was not issued within " + WINDOW_SECONDS + " seconds of now" );
         }

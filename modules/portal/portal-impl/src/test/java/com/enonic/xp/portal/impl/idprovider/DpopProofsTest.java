@@ -1,5 +1,6 @@
 package com.enonic.xp.portal.impl.idprovider;
 
+import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -221,6 +222,21 @@ class DpopProofsTest
         assertThat( verify( key.proof( "POST", TOKEN_URL, issuedAt + DpopProofs.WINDOW_SECONDS + 1 ) ) ).isInstanceOf( DpopProofs.Refused.class );
         assertThat( withClaims( claims -> claims.remove( "iat" ) ) ).isInstanceOf( DpopProofs.Refused.class );
         assertThat( withClaims( claims -> claims.put( "iat", String.valueOf( issuedAt ) ) ) ).isInstanceOf( DpopProofs.Refused.class );
+    }
+
+    @Test
+    void an_issue_time_far_from_now_is_refused_however_far()
+    {
+        final long issuedAt = now.getEpochSecond();
+        assertThat( verify( key.proof( "POST", TOKEN_URL, Long.MIN_VALUE + issuedAt ) ) ).as( "the difference to now does not fit a long" )
+            .isInstanceOf( DpopProofs.Refused.class );
+        assertThat( verify( key.proof( "POST", TOKEN_URL, Long.MIN_VALUE ) ) ).isInstanceOf( DpopProofs.Refused.class );
+        assertThat( verify( key.proof( "POST", TOKEN_URL, Long.MAX_VALUE ) ) ).isInstanceOf( DpopProofs.Refused.class );
+        assertThat( withClaims( claims -> claims.put( "iat", new BigInteger( "18446744073709551616" ).add( BigInteger.valueOf( issuedAt ) ) ) ) )
+            .as( "a number that wraps around to now as a long" ).isInstanceOf( DpopProofs.Refused.class );
+        assertThat( withClaims( claims -> claims.put( "iat", 1e300 ) ) ).isInstanceOf( DpopProofs.Refused.class );
+        assertThat( withClaims( claims -> claims.put( "iat", issuedAt + 0.5 ) ) ).as( "a time with a fraction of a second, within the window" )
+            .isInstanceOf( DpopProofs.Proven.class );
     }
 
     @Test
