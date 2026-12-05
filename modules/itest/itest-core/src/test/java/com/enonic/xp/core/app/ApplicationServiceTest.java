@@ -29,11 +29,14 @@ import com.google.common.io.ByteSource;
 import com.google.common.io.ByteStreams;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationRepoConstants;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.CreateOrUpdateApplicationDescriptorParams;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
+import com.enonic.xp.app.UninstallApplicationParams;
 import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.exception.ForbiddenAccessException;
 import com.enonic.xp.icon.Icon;
@@ -47,6 +50,7 @@ import com.enonic.xp.core.impl.app.ApplicationAuditLogSupportImpl;
 import com.enonic.xp.core.impl.app.ApplicationBundleException;
 import com.enonic.xp.core.impl.app.ApplicationDescriptorServiceImpl;
 import com.enonic.xp.core.impl.app.ApplicationFactoryServiceImpl;
+import com.enonic.xp.core.impl.app.ApplicationHelper;
 import com.enonic.xp.core.impl.app.ApplicationListenerHub;
 import com.enonic.xp.core.impl.app.ApplicationRegistryImpl;
 import com.enonic.xp.core.impl.app.ApplicationRepoServiceImpl;
@@ -57,6 +61,8 @@ import com.enonic.xp.core.impl.event.EventPublisherImpl;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.RefreshMode;
+import com.enonic.xp.node.UpdateNodeParams;
 import com.enonic.xp.resource.Resource;
 import com.enonic.xp.resource.ResourceKey;
 import com.enonic.xp.resource.ResourceProcessor;
@@ -107,6 +113,7 @@ class ApplicationServiceTest
         AppConfig appConfig = mock( AppConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
 
         ApplicationRepoServiceImpl repoService = new ApplicationRepoServiceImpl( nodeService );
+        deleteApplicationNodes( repoService );
 
         BundleContext bundleContext = felix.getBundleContext();
 
@@ -128,6 +135,13 @@ class ApplicationServiceTest
             applicationAuditLogSupport );
     }
 
+    // the application nodes of the previous test: a codeless application or a modified schema left over takes force to install over
+    static void deleteApplicationNodes( final ApplicationRepoServiceImpl repoService )
+    {
+        ApplicationHelper.runAsAdmin( () -> repoService.getApplications()
+            .forEach( node -> repoService.deleteApplicationNode( ApplicationKey.from( node.name().toString() ) ) ) );
+    }
+
     @AfterEach
     public final void destroy()
         throws Exception
@@ -141,7 +155,7 @@ class ApplicationServiceTest
     {
         String applicationName = "appName";
         adminContext().callWith( () -> {
-            Application application = applicationService.installGlobalApplication( createByteSource( "7.8.0" ) );
+            Application application = applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createByteSource( "7.8.0" ) ).build() );
             assertEquals( "7.8.0", application.getVersion().toString() );
 
             appRepoContext().callWith( () -> {
@@ -152,7 +166,7 @@ class ApplicationServiceTest
                 return null;
             } );
 
-            application = applicationService.installGlobalApplication( createByteSource( "7.8.1" ) );
+            application = applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createByteSource( "7.8.1" ) ).build() );
             assertEquals( "7.8.1", application.getVersion().toString() );
 
             appRepoContext().callWith( () -> {
@@ -172,7 +186,7 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yml", APP_DESCRIPTOR, //
                 "enonic.svg", "<svg>app</svg>", //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
@@ -180,7 +194,7 @@ class ApplicationServiceTest
                 "cms/content-types/mytype/mytype.svg", "<svg/>", //
                 "cms/i18n/phrases/phrases_en.properties", "key=value", //
                 "i18n/phrases_en.properties", "root=value", //
-                "assets/app.js", "console.log()" ) ) );
+                "assets/app.js", "console.log()" ) ) ).build() );
 
             // the application descriptor is persisted on the application node (.yml normalized to .yaml), the icon is attached
             // to it under its file name; neither is a node of its own
@@ -264,10 +278,10 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "legacydescriptorapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "legacydescriptorapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "legacydescriptorapp", "1.0.0", Map.of( //
                 "application.yml", "kind: \"Application\"\ndescription: \"Legacy\"\n", //
                 "application.svg", "<svg>legacy</svg>", //
-                "cms/cms.yaml", CMS_DESCRIPTOR ) ) );
+                "cms/cms.yaml", CMS_DESCRIPTOR ) ) ).build() );
 
             // the legacy application descriptor and icon of an older bundle are persisted under the new names only:
             // the icon binary is attached as enonic.svg, never as application.svg
@@ -302,19 +316,19 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
                 "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"", //
-                "cms/i18n/phrases/phrases_en.properties", "key=value" ) ) );
+                "cms/i18n/phrases/phrases_en.properties", "key=value" ) ) ).build() );
 
             final Node appNode = appNode( "staticapp" );
             assertNotNull( schemaNode( "staticapp", "contenttype:mytype" ) );
 
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/newtype/newtype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/newtype/newtype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertEquals( appNode.id(), appNode( "staticapp" ).id() );
             assertNull( schemaNode( "staticapp", "contenttype:mytype" ) );
@@ -333,20 +347,20 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertNotNull( schemaNode( "staticapp", "contenttype:mytype" ) );
 
             // the new version ships code as well as cms/cms.yaml: it still owns the schema, the persisted one is replaced
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
                 "cms/content-types/newtype/newtype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"", //
                 "cms/parts/mypart/mypart.yaml", "kind: \"Part\"", //
-                "cms/parts/mypart/mypart.js", "exports.get = function() {}" ) ) );
+                "cms/parts/mypart/mypart.js", "exports.get = function() {}" ) ) ).build() );
 
             assertNull( schemaNode( "staticapp", "contenttype:mytype" ) );
             assertNotNull( schemaNode( "staticapp", "CMS" ) );
@@ -370,19 +384,19 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertNotNull( schemaNode( "staticapp", "contenttype:mytype" ) );
 
             // the new version ships logic only (no cms/cms.yaml, hence no schema): the persisted schema is removed while the
             // descriptor is persisted as for any application; controllers, apis, assets and the like are served from the bundle as always
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "lib/util.js", "exports.util = function() {}", //
-                "assets/app.js", "console.log()" ) ) );
+                "assets/app.js", "console.log()" ) ) ).build() );
 
             assertNotNull( appNode( "staticapp" ) );
             assertNull( appChildNode( "staticapp", "cms" ) );
@@ -401,10 +415,10 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", "kind: \"Application\"\ndescription: \"Persisted\"\n", //
                 "enonic.svg", "<svg>app</svg>", //
-                "cms/cms.yaml", CMS_DESCRIPTOR ) ) );
+                "cms/cms.yaml", CMS_DESCRIPTOR ) ) ).build() );
 
             // the descriptor service picks the descriptor and icon up from the nodes persisted before the bundle is installed
             final ApplicationDescriptor descriptor = applicationDescriptorService.get( appKey );
@@ -414,18 +428,18 @@ class ApplicationServiceTest
             assertEquals( "<svg>app</svg>", new String( descriptor.getIcon().toByteArray(), StandardCharsets.UTF_8 ) );
 
             // a new version replaces the persisted descriptor and the service follows
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", "kind: \"Application\"\ndescription: \"Updated\"\n", //
-                "cms/cms.yaml", CMS_DESCRIPTOR ) ) );
+                "cms/cms.yaml", CMS_DESCRIPTOR ) ) ).build() );
 
             final ApplicationDescriptor updated = applicationDescriptorService.get( appKey );
             assertEquals( "Updated", updated.getDescription() );
             assertNull( updated.getIcon() );
 
             // without cms/cms.yaml the schema is gone but the descriptor and icon are persisted all the same
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.2", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.2", Map.of( //
                 "enonic.yaml", "kind: \"Application\"\ndescription: \"Bundled\"\n", //
-                "enonic.svg", "<svg>bundled</svg>" ) ) );
+                "enonic.svg", "<svg>bundled</svg>" ) ) ).build() );
 
             final ApplicationDescriptor bundled = applicationDescriptorService.get( appKey );
             assertEquals( "Bundled", bundled.getDescription() );
@@ -433,7 +447,7 @@ class ApplicationServiceTest
             assertNull( appChildNode( "staticapp", "cms" ) );
             assertEquals( "node", resourceService.getResource( ResourceKey.from( appKey, "/enonic.svg" ) ).getResolverName() );
 
-            applicationService.uninstallApplication( appKey );
+            applicationService.uninstallApplication( UninstallApplicationParams.create().key( appKey ).build() );
             assertNull( applicationDescriptorService.get( appKey ) );
         } );
     }
@@ -446,9 +460,9 @@ class ApplicationServiceTest
         adminContext().runWith( () -> {
             // a codeless application: the descriptor of an application installed from a bundle is never edited
             final Instant before = Instant.now();
-            applicationService.installGlobalApplication( createCodelessAppSource( Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createCodelessAppSource( Map.of( //
                 "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\ntitle: \"Shipped\"\ndescription: \"Persisted\"\n", //
-                "enonic.svg", "<svg>app</svg>" ) ) );
+                "enonic.svg", "<svg>app</svg>" ) ) ).build() );
 
             assertEquals( 0, schemaRevision( "staticapp" ) );
             final Instant installed = applicationService.getInstalledApplication( appKey ).getModifiedTime();
@@ -494,11 +508,15 @@ class ApplicationServiceTest
             final Instant iconRemoved = applicationService.getInstalledApplication( appKey ).getModifiedTime();
             assertThat( iconRemoved ).isAfterOrEqualTo( iconReplaced );
 
-            // a new version of the bundle persists its own descriptor over the edited one
+            // a new version of the bundle persists its own descriptor over the edited one: the edits of the codeless application
+            // are lost, which takes force
             final Instant beforeReinstall = Instant.now();
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            final ByteSource newVersion = createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", "kind: \"Application\"\ntitle: \"Shipped again\"\n", //
-                "enonic.svg", "<svg>again</svg>" ) ) );
+                "enonic.svg", "<svg>again</svg>" ) );
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class );
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).force( true ).build() );
             assertEquals( "Shipped again", applicationDescriptorService.get( appKey ).getTitle() );
             assertEquals( "<svg>again</svg>",
                           new String( applicationDescriptorService.get( appKey ).getIcon().toByteArray(), StandardCharsets.UTF_8 ) );
@@ -522,9 +540,9 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createCodelessAppSource( Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createCodelessAppSource( Map.of( //
                 "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\ntitle: \"Shipped\"\n", //
-                "enonic.svg", "<svg>app</svg>" ) ) );
+                "enonic.svg", "<svg>app</svg>" ) ) ).build() );
 
             final ResourceService otherNode = new ResourceServiceImpl( applicationFactoryService );
             final ApplicationDescriptorServiceImpl otherNodeDescriptors =
@@ -565,8 +583,8 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createCodelessAppSource( Map.of(
-                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\ntitle: \"Shipped\"\n" ) ) );
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createCodelessAppSource( Map.of(
+                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\ntitle: \"Shipped\"\n" ) ) ).build() );
 
             final ApplicationDescriptorServiceImpl otherNodeDescriptors =
                 new ApplicationDescriptorServiceImpl( felix.getBundleContext(), new ResourceServiceImpl( applicationFactoryService ), applicationFactoryService,
@@ -623,7 +641,7 @@ class ApplicationServiceTest
             "cms/content-types/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"\ntitle: \"My type\"\n" ) );
 
         adminContext().runWith( () -> {
-            final Application installed = applicationService.installGlobalApplication( codeless );
+            final Application installed = applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( codeless ).build() );
             assertNull( installed.getClassLoader() );
             assertTrue( installed.isStarted() );
             assertEquals( "1.0.0.SNAPSHOT", installed.getVersion().toString() );
@@ -643,11 +661,18 @@ class ApplicationServiceTest
                 CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).editor( edit -> edit.title = "Edited" ).build() );
             assertEquals( "Edited", applicationDescriptorService.get( appKey ).getTitle() );
 
-            // a bundle installed over it replaces the nodes and brings code: no codeless application any more, its descriptor is
-            // the build's
-            applicationService.installGlobalApplication( createAppSource( "codelessapp", "1.0.1", Map.of( //
+            // a bundle installed over it replaces the nodes and brings code, which takes force: no codeless application any more,
+            // its descriptor is the build's
+            final ByteSource bundle = createAppSource( "codelessapp", "1.0.1", Map.of( //
                 "enonic.yaml", "kind: \"Application\"\ntitle: \"Shipped\"\n", //
-                "lib/util.js", "exports.util = function() {}" ) ) );
+                "lib/util.js", "exports.util = function() {}" ) );
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( bundle ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class )
+                .hasMessage( "Cannot install over codeless application codelessapp without force: its descriptor and schema are replaced" );
+            assertNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
+            assertEquals( "Edited", applicationDescriptorService.get( appKey ).getTitle() );
+
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( bundle ).force( true ).build() );
             assertNotNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
             assertNotNull( appNode( "codelessapp" ).data().getBinaryReference( "applicationFile" ) );
             assertNull( appChildNode( "codelessapp", "cms" ) );
@@ -656,28 +681,50 @@ class ApplicationServiceTest
                 CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).editor( edit -> edit.title = "Hijacked" ).build() ) )
                 .isInstanceOf( IllegalArgumentException.class );
 
-            // locked, the bundle is not replaced by the codeless jar
-            applicationDescriptorService.createOrUpdate(
-                CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).locked( true ).build() );
-            assertThatThrownBy( () -> applicationService.installGlobalApplication( codeless ) )
-                .isInstanceOf( ApplicationBundleException.class )
-                .hasMessage( "Cannot install application codelessapp: it is locked" );
+            // the schema of the bundle application modified after the install: installing over it takes force as well
+            markSchemaChanged( "codelessapp" );
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( codeless ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class )
+                .hasMessage( "Cannot install over application codelessapp without force: its schema was modified after it was installed, " +
+                                 "the modifications are lost" );
             assertNotNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
 
-            // unlocked, the codeless jar replaces the bundle: uninstalled, the nodes are the codeless application again
-            applicationDescriptorService.createOrUpdate(
-                CreateOrUpdateApplicationDescriptorParams.create().key( appKey ).locked( false ).build() );
-            applicationService.installGlobalApplication( codeless );
+            // forced, the codeless jar replaces the bundle: uninstalled, the nodes are the codeless application again
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( codeless ).force( true ).build() );
             assertNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
             assertNull( appNode( "codelessapp" ).data().getBinaryReference( "applicationFile" ) );
             assertNotNull( appChildNode( "codelessapp", "cms" ) );
             assertEquals( "Codeless", applicationDescriptorService.get( appKey ).getTitle() );
 
+            // the schema as the bundle shipped it: the bundle is installed over without force
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( bundle ).force( true ).build() );
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( bundle ).build() );
+            assertNotNull( applicationService.getInstalledApplication( appKey ).getClassLoader() );
+
             // a codeless jar is never a local application
             assertThatThrownBy( () -> applicationService.installLocalApplication( codeless ) )
                 .isInstanceOf( ApplicationBundleException.class )
                 .hasMessageContaining( "locally" );
+
+            // a codeless application is uninstalled with force only: its nodes are all it has
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( codeless ).force( true ).build() );
+            assertThatThrownBy( () -> applicationService.uninstallApplication( UninstallApplicationParams.create().key( appKey ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class )
+                .hasMessage( "Cannot uninstall codeless application codelessapp without force: its descriptor and schema are removed along with it" );
+            assertNotNull( appNode( "codelessapp" ) );
+            applicationService.uninstallApplication( UninstallApplicationParams.create().key( appKey ).force( true ).build() );
+            assertNull( appNode( "codelessapp" ) );
         } );
+    }
+
+    // a modification of the schema through the schema service, as the application node counts it
+    private void markSchemaChanged( final String appName )
+    {
+        appRepoContext().runWith( () -> nodeService.update( UpdateNodeParams.create()
+                                                                .path( NodePath.create( NodePath.ROOT ).addElement( appName ).build() )
+                                                                .editor( node -> node.data.setLong( "schemaRevision", 1L ) )
+                                                                .refresh( RefreshMode.ALL )
+                                                                .build() ) );
     }
 
     @Test
@@ -740,19 +787,18 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "wrongkindapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "wrongkindapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "wrongkindapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             // cms/style/style.yaml is reserved for the Style descriptor: the whole new version is rejected
-            assertThatThrownBy( () -> applicationService.installGlobalApplication(
-                                    createAppSource( "wrongkindapp", "1.0.1", Map.of( //
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "wrongkindapp", "1.0.1", Map.of( //
                                         "enonic.yaml", APP_DESCRIPTOR, //
                                         "cms/cms.yaml", CMS_DESCRIPTOR, //
                                         "cms/style/style.yaml", CMS_DESCRIPTOR, //
                                         "cms/content-types/newtype.yaml",
-                                        "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ) )
+                                        "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() ) )
                 .isInstanceOf( ApplicationBundleException.class )
                 .hasMessageContaining( "cms/style/style.yaml: invalid kind \"CMS\", expected \"Style\"" );
 
@@ -770,21 +816,20 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "brokenschemaapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "brokenschemaapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "brokenschemaapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertNotNull( schemaNode( "brokenschemaapp", "contenttype:mytype" ) );
 
             // "my?type" passes the schema resource pattern but is not a valid schema name: the new version is rejected before
             // anything is written, the installed version and its schema are untouched
-            assertThatThrownBy( () -> applicationService.installGlobalApplication(
-                                    createAppSource( "brokenschemaapp", "1.0.1", Map.of( //
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "brokenschemaapp", "1.0.1", Map.of( //
                                         "enonic.yaml", APP_DESCRIPTOR, //
                                         "cms/cms.yaml", CMS_DESCRIPTOR, //
                                         "cms/content-types/my?type/my?type.yaml",
-                                        "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ) )
+                                        "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() ) )
                 .isInstanceOf( ApplicationBundleException.class )
                 .hasMessageContaining( "cms/content-types/my?type.yaml: " );
 
@@ -792,10 +837,10 @@ class ApplicationServiceTest
             assertNotNull( schemaNode( "brokenschemaapp", "contenttype:mytype" ) );
 
             // a fixed version replaces the schema
-            applicationService.installGlobalApplication( createAppSource( "brokenschemaapp", "1.0.2", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "brokenschemaapp", "1.0.2", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/newtype/newtype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/newtype/newtype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertNull( schemaNode( "brokenschemaapp", "contenttype:mytype" ) );
             assertNotNull( schemaNode( "brokenschemaapp", "contenttype:newtype" ) );
@@ -810,12 +855,12 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "schemabundleapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "schemabundleapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "schemabundleapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
                 "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"", //
                 "cms/parts/mypart/mypart.yaml", "kind: \"Part\"", //
-                "cms/parts/mypart/mypart.js", "exports.get = function() {}" ) ) );
+                "cms/parts/mypart/mypart.js", "exports.get = function() {}" ) ) ).build() );
 
             assertNotNull( appNode( "schemabundleapp" ) );
             assertNotNull( schemaNode( "schemabundleapp", "CMS" ) );
@@ -838,14 +883,14 @@ class ApplicationServiceTest
     void uninstallApplicationRemovesPersistedSchema()
     {
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertNotNull( schemaNode( "staticapp", "contenttype:mytype" ) );
 
-            applicationService.uninstallApplication( ApplicationKey.from( "staticapp" ) );
+            applicationService.uninstallApplication( UninstallApplicationParams.create().key( ApplicationKey.from( "staticapp" ) ).build() );
 
             assertNull( appNode( "staticapp" ) );
             assertNull( schemaNode( "staticapp", "contenttype:mytype" ) );
@@ -858,9 +903,9 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "bundleapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "bundleapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "bundleapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
-                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertNotNull( appNode( "bundleapp" ) );
             assertNull( appChildNode( "bundleapp", "cms" ) );
@@ -883,10 +928,10 @@ class ApplicationServiceTest
         final ApplicationKey appKey = ApplicationKey.from( "overriddenapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "overriddenapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "overriddenapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", CMS_DESCRIPTOR, //
-                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) );
+                "cms/content-types/mytype/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() );
 
             assertNotNull( schemaNode( "overriddenapp", "contenttype:mytype" ) );
             assertEquals( "node", resourceService.getResource( ResourceKey.from( appKey, "/cms/content-types/mytype.yaml" ) )

@@ -36,9 +36,8 @@ public final class ApplicationFactory
     {
         final boolean persisted = isPersisted( bundle );
         final ApplicationKey appKey = ApplicationHelper.getApplicationKey( bundle );
-        // both are kept on the application node, read anew on every call: they change while the bundle stays installed
+        // kept on the application node, read anew on every call: it changes while the bundle stays installed
         return new ApplicationImpl( bundle, createUrlResolver( bundle, null ), null, persisted,
-                                    () -> persisted && readNode( appKey, ApplicationHelper::isLocked ),
                                     () -> persisted ? readNode( appKey, ApplicationHelper::modifiedTime ) : Optional.empty() );
     }
 

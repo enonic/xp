@@ -31,6 +31,7 @@ import com.enonic.xp.exception.ForbiddenAccessException;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.resource.Resource;
 import com.enonic.xp.security.RoleKeys;
+import com.enonic.xp.server.RunMode;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
 import static com.enonic.xp.core.impl.app.ApplicationManifestConstants.X_CAPABILITY;
@@ -467,16 +468,6 @@ public final class ApplicationHelper
     }
 
     /**
-     * {@code true} when the application node holds the flag preventing the application from being installed over and
-     * uninstalled.
-     */
-    static boolean isLocked( final Node applicationNode )
-    {
-        return applicationNode != null && applicationNode.data() != null &&
-            Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.LOCKED ) );
-    }
-
-    /**
      * The time the application was last installed or created, or its schema, descriptor or icon last changed, whichever is
      * later: kept on the application node, the node's own timestamp standing in for a node written without it. Empty for no node.
      */
@@ -491,27 +482,38 @@ public final class ApplicationHelper
     }
 
     /**
-     * A locked application is neither installed over nor uninstalled until the flag on its node is reset through the
-     * application descriptor service.
-     *
-     * @param key             the application
-     * @param applicationNode the node of the application, {@code null} when it has none
-     * @param action          what is refused, as a verb: {@code install} or {@code uninstall}
+     * An application node holding the bundle binary belongs to an application installed from a bundle. A node without it is a
+     * codeless application, installed from a jar without a manifest or created through
+     * {@link com.enonic.xp.app.ApplicationDescriptorService#createOrUpdate}: there is no bundle to install. The node is read from
+     * the storage shared by the cluster, so it tells the same on every cluster node, whether or not the bundle is installed on it.
      */
-    static void requireNotLocked( final ApplicationKey key, final Node applicationNode, final String action )
+    static boolean hasBundle( final Node applicationNode )
     {
-        if ( isLocked( applicationNode ) )
+        return applicationNode.data().getBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF ) != null;
+    }
+
+    /**
+     * The schema of an application installed from a bundle is written in DEV mode only: in PROD it is replaced by a new
+     * installation of the application. The schema of a codeless application, which has no bundle, is written in every mode.
+     *
+     * @param bundle {@code true} when the schema of an application installed from a bundle is about to be written, see
+     *               {@link #hasBundle}
+     */
+    static void requireDevModeForBundle( final ApplicationKey key, final boolean bundle )
+    {
+        if ( bundle && !RunMode.isDev() )
         {
-            throw new ApplicationBundleException(
-                String.format( "Cannot %s application %s: it is locked", action, key ) );
+            throw new IllegalArgumentException(
+                "Cannot modify schema of application " + key + ": it is installed from a bundle and the server runs in PROD mode" );
         }
     }
 
     /**
      * The descriptor of an application installed from a bundle is never written: it is owned by the build of the bundle. The
-     * flag kept on its node alone is set and reset. The descriptor of a codeless application, which has no bundle, is.
+     * descriptor of a codeless application, which has no bundle, is.
      *
-     * @param bundle {@code true} when the descriptor of an application installed from a bundle is about to be edited
+     * @param bundle {@code true} when the descriptor of an application installed from a bundle is about to be edited, see
+     *               {@link #hasBundle}
      */
     static void requireNoBundle( final ApplicationKey key, final boolean bundle )
     {

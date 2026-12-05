@@ -38,13 +38,10 @@ final class PersistedApplication
 
     private final VersionRange systemVersion;
 
-    private final boolean locked;
-
     PersistedApplication( final Node applicationNode )
     {
         this.key = ApplicationKey.from( applicationNode.name().toString() );
         this.modifiedTime = ApplicationHelper.modifiedTime( applicationNode ).orElseThrow();
-        this.locked = ApplicationHelper.isLocked( applicationNode );
 
         final ApplicationDescriptor descriptor = readDescriptor( applicationNode, this.key );
         this.version = descriptor != null
@@ -147,11 +144,5 @@ final class PersistedApplication
     public boolean isLocal()
     {
         return false;
-    }
-
-    @Override
-    public boolean isLocked()
-    {
-        return this.locked;
     }
 }

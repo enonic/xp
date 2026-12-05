@@ -84,6 +84,8 @@ public class DynamicSchemaServiceImpl
 
     private final ApplicationRegistry applicationRegistry;
 
+    private final NodeService nodeService;
+
     @Activate
     public DynamicSchemaServiceImpl( @Reference final NodeService nodeService,
                                      @Reference final DynamicSchemaAuditLogSupport auditLogSupport,
@@ -95,6 +97,7 @@ public class DynamicSchemaServiceImpl
         this.auditLogSupport = auditLogSupport;
         this.eventPublisher = eventPublisher;
         this.applicationRegistry = applicationRegistry;
+        this.nodeService = nodeService;
     }
 
     // the generic methods of the 8.1 API dispatch by the type of the params to the method of the kind
@@ -480,13 +483,6 @@ public class DynamicSchemaServiceImpl
         requireApplicationNode( params.getKey() );
 
         final CmsDescriptor cmsDescriptor = dynamicResourceParser.parseCms( params.getKey(), params.getResource() );
-        // the flag is declared by the descriptor the application ships and changes with a new installation of it only
-        if ( cmsDescriptor.isProtected() )
-        {
-            throw new IllegalArgumentException(
-                String.format( "Application [%s] cannot be protected through the schema service: [protected] is declared by the CMS " +
-                                   "descriptor the application ships", params.getKey() ) );
-        }
 
         final boolean update = dynamicResourceManager.nodeExists( ApplicationRepoServiceImpl.cmsDescriptorNodePath( params.getKey() ) );
         final Node node = update
@@ -904,41 +900,19 @@ public class DynamicSchemaServiceImpl
 
     /**
      * The schema of a system application is never written, see {@link ApplicationHelper#requireNonSystemApplication}, nor is the
-     * schema of a local application or of an application whose cms descriptor protects it.
+     * schema of a local application. The schema of an application installed from a bundle is written in DEV mode only, see
+     * {@link ApplicationHelper#requireDevModeForBundle}. The bundle is read from the application node, see
+     * {@link ApplicationHelper#hasBundle}: a cluster node whose application filter keeps the bundle out of its registry still
+     * writes the schema the other cluster nodes run. The schema of a codeless application is written in every mode.
      */
     private void requireWritableApplication( final ApplicationKey key )
     {
         final Application application = applicationRegistry.get( key );
         ApplicationHelper.requireNonSystemApplication( key, application != null && application.isSystem() );
         ApplicationHelper.requireNonLocalApplication( key, application != null && application.isLocal() );
-        requireUnprotectedSchema( key );
-    }
-
-    /**
-     * The schema of an application whose persisted cms descriptor ({@code cms/cms.yaml}) declares {@code protected: true} is
-     * never written, the cms descriptor included: the flag changes with a new installation of the application only.
-     */
-    private void requireUnprotectedSchema( final ApplicationKey key )
-    {
-        final Node node = dynamicResourceManager.get( key, Kind.CMS, null );
-        if ( node == null )
-        {
-            return;
-        }
-        final CmsDescriptor cmsDescriptor;
-        try
-        {
-            cmsDescriptor = dynamicResourceParser.parseCms( key, DynamicResourceManager.toResource( key, node ).readString() );
-        }
-        catch ( final Exception e )
-        {
-            // a descriptor that cannot be parsed declares nothing: it is there to be written over
-            return;
-        }
-        if ( cmsDescriptor.isProtected() )
-        {
-            throw new IllegalArgumentException( "Cannot modify schema of protected application: " + key );
-        }
+        final Node applicationNode =
+            ApplicationHelper.runAsAdmin( () -> nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( key ) ) );
+        ApplicationHelper.requireDevModeForBundle( key, application != null || applicationNode != null && ApplicationHelper.hasBundle( applicationNode ) );
     }
 
     /**
