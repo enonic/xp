@@ -4,19 +4,18 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
 
 import com.google.common.base.Preconditions;
 import com.google.common.io.ByteSink;
 import com.google.common.io.ByteSource;
 import com.google.common.io.MoreFiles;
+import com.google.common.util.concurrent.Striped;
 
 public class ImmutableFilesHelper
 {
-    private static final ConcurrentMap<Path, FileLock> FILE_LOCKS = new ConcurrentHashMap<>();
+    private static final Striped<Lock> FILE_LOCKS = Striped.lazyWeakLock( 100 );
 
     public static ByteSource computeIfAbsent( Path path, Function<ByteSink, Boolean> consumer )
         throws IOException
@@ -24,11 +23,7 @@ public class ImmutableFilesHelper
         Preconditions.checkNotNull( path, "path is required" );
         Preconditions.checkNotNull( consumer, "consumer is required" );
 
-        final FileLock lock = FILE_LOCKS.compute( path, ( key, existing ) -> {
-            final FileLock fileLock = existing != null ? existing : new FileLock();
-            fileLock.users++;
-            return fileLock;
-        } );
+        final Lock lock = FILE_LOCKS.get( path );
         lock.lock();
 
         try
@@ -62,20 +57,8 @@ public class ImmutableFilesHelper
         finally
         {
             lock.unlock();
-            FILE_LOCKS.computeIfPresent( path, ( key, fileLock ) -> --fileLock.users == 0 ? null : fileLock );
         }
 
         return MoreFiles.asByteSource( path );
-    }
-
-    static int lockCount()
-    {
-        return FILE_LOCKS.size();
-    }
-
-    private static final class FileLock
-        extends ReentrantLock
-    {
-        int users;
     }
 }

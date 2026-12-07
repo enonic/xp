@@ -3,15 +3,9 @@ package com.enonic.xp.core.impl.image;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.google.common.io.ByteSink;
@@ -70,63 +64,5 @@ public class ImmutableFilesHelperTest
 
         ByteSource byteSource = ImmutableFilesHelper.computeIfAbsent( path, consumer );
         assertNull( byteSource );
-        assertEquals( 0, ImmutableFilesHelper.lockCount() );
-    }
-
-    @Test
-    @Timeout(10)
-    void differentFilesDoNotBlockEachOther()
-        throws Exception
-    {
-        final Path slowPath = temporaryFolder.resolve( "slow.txt" );
-        final Path fastPath = temporaryFolder.resolve( "fast.txt" );
-
-        final CountDownLatch slowStarted = new CountDownLatch( 1 );
-        final CountDownLatch slowCanFinish = new CountDownLatch( 1 );
-
-        final ExecutorService executor = Executors.newSingleThreadExecutor();
-        try
-        {
-            final Future<ByteSource> slow = executor.submit( () -> ImmutableFilesHelper.computeIfAbsent( slowPath, sink -> {
-                slowStarted.countDown();
-                try
-                {
-                    slowCanFinish.await();
-                    sink.write( new byte[]{1} );
-                }
-                catch ( InterruptedException e )
-                {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-                catch ( IOException e )
-                {
-                    throw new UncheckedIOException( e );
-                }
-                return true;
-            } ) );
-            slowStarted.await();
-
-            final ByteSource fast = ImmutableFilesHelper.computeIfAbsent( fastPath, sink -> {
-                try
-                {
-                    sink.write( new byte[]{2} );
-                }
-                catch ( IOException e )
-                {
-                    throw new UncheckedIOException( e );
-                }
-                return true;
-            } );
-            assertTrue( fast.contentEquals( ByteSource.wrap( new byte[]{2} ) ) );
-
-            slowCanFinish.countDown();
-            assertTrue( slow.get( 5, TimeUnit.SECONDS ).contentEquals( ByteSource.wrap( new byte[]{1} ) ) );
-            assertEquals( 0, ImmutableFilesHelper.lockCount() );
-        }
-        finally
-        {
-            executor.shutdownNow();
-        }
     }
 }

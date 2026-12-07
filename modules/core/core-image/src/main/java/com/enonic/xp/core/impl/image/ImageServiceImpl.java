@@ -10,7 +10,6 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
@@ -51,8 +50,6 @@ public class ImageServiceImpl
 {
     private static final Logger LOG = LoggerFactory.getLogger( ImageServiceImpl.class );
 
-    private static final Duration MAX_WAIT_FOR_PROCESSING = Duration.ofSeconds( 10 );
-
     private static final int INT_PIXEL_BYTES = 4;
 
     private static final int SCALE_BYTES_PER_PIXEL = 2 * INT_PIXEL_BYTES;
@@ -69,8 +66,6 @@ public class ImageServiceImpl
 
     private final MemoryCircuitBreaker circuitBreaker;
 
-    private final ConcurrencyLimiter concurrencyLimiter;
-
     private final Set<String> progressiveOnFormats;
 
     @Activate
@@ -83,8 +78,6 @@ public class ImageServiceImpl
         this.imageFilterBuilder = imageFilterBuilder;
 
         this.circuitBreaker = new MemoryCircuitBreaker( toMegaBytes( MemoryLimitParser.maxHeap().parse( config.memoryLimit() ) ) );
-
-        this.concurrencyLimiter = new ConcurrencyLimiter( Runtime.getRuntime().availableProcessors(), MAX_WAIT_FOR_PROCESSING );
 
         this.progressiveOnFormats = SimpleCsvParser.parseLine( config.progressive() )
             .stream()
@@ -212,17 +205,7 @@ public class ImageServiceImpl
 
                     LOG.debug( "Estimated {} MB memory requirements. With pixelSize {}", totalMemoryRequirementsEstimate, pixelSize );
 
-                    concurrencyLimiter.acquire();
-                    final int permitted;
-                    try
-                    {
-                        permitted = circuitBreaker.softTryAcquire( totalMemoryRequirementsEstimate );
-                    }
-                    catch ( RuntimeException e )
-                    {
-                        concurrencyLimiter.release();
-                        throw e;
-                    }
+                    final int permitted = circuitBreaker.softTryAcquire( totalMemoryRequirementsEstimate );
                     try
                     {
                         BufferedImage bufferedImage = imageReader.read( 0, imageReader.getDefaultReadParam() );
@@ -275,7 +258,6 @@ public class ImageServiceImpl
                     finally
                     {
                         circuitBreaker.release( permitted );
-                        concurrencyLimiter.release();
                     }
                 }
                 finally
