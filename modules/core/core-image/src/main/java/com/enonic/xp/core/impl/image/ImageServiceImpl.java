@@ -50,6 +50,12 @@ public class ImageServiceImpl
 {
     private static final Logger LOG = LoggerFactory.getLogger( ImageServiceImpl.class );
 
+    private static final int INT_PIXEL_BYTES = 4;
+
+    private static final int SCALE_BYTES_PER_PIXEL = 2 * INT_PIXEL_BYTES;
+
+    private static final int FILTER_BYTES_PER_PIXEL = 2 * INT_PIXEL_BYTES;
+
     private final Path cacheFolder = HomeDir.get().toPath().resolve( "work" ).resolve( "cache" ).resolve( "img" );
 
     private final ContentService contentService;
@@ -188,32 +194,16 @@ public class ImageServiceImpl
                     final boolean toScale = readImageParams.getScaleParams() != null;
                     final boolean toCrop = readImageParams.getCropping() != null;
 
-                    final int originalMultiplier = 1 + ( toRotate || ( !toScale && ( toApplyFilters || toAddBackground ) ) ? 1 : 0 );
+                    final ImageScaleFunction imageScaleFunction = toScale ? imageScaleFunctionBuilder.build(
+                        readImageParams.getScaleParams(), readImageParams.getFocalPoint() ) : null;
 
-                    final int originalMemoryRequirements =
-                        Math.max( toMegaBytes( (long) width * height * pixelSize * originalMultiplier ), 1 );
+                    final long scaledPixels = toScale ? imageScaleFunction.estimateResolution( width, height ) : 0;
 
-                    final ImageScaleFunction imageScaleFunction;
-                    final int scaledMemoryRequirements;
-                    if ( toScale )
-                    {
-                        imageScaleFunction =
-                            imageScaleFunctionBuilder.build( readImageParams.getScaleParams(), readImageParams.getFocalPoint() );
-                        final int scaledMultiplier = 1 + ( ( toApplyFilters || toAddBackground ) ? 1 : 0 );
-                        scaledMemoryRequirements = Math.max(
-                            toMegaBytes( (long) imageScaleFunction.estimateResolution( width, height ) * pixelSize * scaledMultiplier ),
-                            1 );
-                    }
-                    else
-                    {
-                        imageScaleFunction = null;
-                        scaledMemoryRequirements = 0;
-                    }
+                    final int totalMemoryRequirementsEstimate =
+                        estimateMemoryRequirements( (long) width * height, pixelSize, toRotate, scaledPixels, toApplyFilters,
+                                                    toAddBackground );
 
-                    final int totalMemoryRequirementsEstimate = originalMemoryRequirements + scaledMemoryRequirements;
-
-                    LOG.debug( "Estimated original {} scaled {} total {} requirements. With pixelSize {}", originalMemoryRequirements,
-                               scaledMemoryRequirements, totalMemoryRequirementsEstimate, pixelSize );
+                    LOG.debug( "Estimated {} MB memory requirements. With pixelSize {}", totalMemoryRequirementsEstimate, pixelSize );
 
                     final int permitted = circuitBreaker.softTryAcquire( totalMemoryRequirementsEstimate );
                     try
@@ -278,6 +268,34 @@ public class ImageServiceImpl
             }
         }
         return false;
+    }
+
+    static int estimateMemoryRequirements( final long sourcePixels, final int pixelSize, final boolean toRotate, final long scaledPixels,
+                                           final boolean toApplyFilters, final boolean toAddBackground )
+    {
+        long bytes = sourcePixels * pixelSize * ( toRotate ? 2 : 1 );
+
+        final long processedPixels;
+        if ( scaledPixels > 0 )
+        {
+            bytes += scaledPixels * SCALE_BYTES_PER_PIXEL;
+            processedPixels = scaledPixels;
+        }
+        else
+        {
+            processedPixels = sourcePixels;
+        }
+
+        if ( toApplyFilters )
+        {
+            bytes += processedPixels * FILTER_BYTES_PER_PIXEL;
+        }
+        else if ( toAddBackground )
+        {
+            bytes += processedPixels * INT_PIXEL_BYTES;
+        }
+
+        return Math.max( toMegaBytes( bytes ), 1 );
     }
 
     private static int toMegaBytes( long bytesValue )
