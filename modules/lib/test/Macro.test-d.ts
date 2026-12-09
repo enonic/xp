@@ -79,7 +79,7 @@ interface NumericParams {
     count: number;
 }
 
-// @ts-expect-error number is not a valid macro param value
+// @ts-expect-error macro param values must be strings
 export type NumericMacroContext = MacroContext<NumericParams>;
 
 // ────────────────────────────────────────────────────────────────────────────

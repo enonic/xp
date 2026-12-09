@@ -535,11 +535,12 @@ export type HttpFilterNext<
 
 /**
  * @template Data Shape of `data`. Every property must be a required string. Declare it as an `interface` or a `type`.
+ * To use an `interface` in a response, declare the response as `Response<{webSocket: WebSocketResponse<Data>}>`.
  */
 export interface WebSocketResponse<Data extends Record<keyof Data, string> = Record<string, string>> {
     /**
      * Data attached to the WebSocket session. It is available as `event.data` in `webSocketEvent`.
-     * To type it there, declare the event parameter of the handler as `WebSocketEvent<Data>` with the same `Data`.
+     * Use the same `Data` type in `WebSocketResponse<Data>` and `WebSocketEvent<Data>`.
      */
     data?: Data;
 
