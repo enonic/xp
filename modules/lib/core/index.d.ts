@@ -551,18 +551,14 @@ export interface WebSocketResponse<Data extends Record<keyof Data, string> = Rec
     subProtocols?: string | string[];
 
     /**
-     * Decides whether to accept the WebSocket upgrade, based on the `Origin` header. Return `true` to accept;
-     * any other return value, or a thrown error, rejects the upgrade. It replaces the default same-origin check.
+     * Decides whether to accept the upgrade by its `Origin` header. Return `true` to accept; any other result
+     * or a thrown error rejects it. Runs during the handshake with the header value, or `null` when the header
+     * is absent, so capture any other request data in a closure.
      *
-     * The function is called during the handshake, after the controller has returned, and receives only the
-     * `Origin` header value (`null` when the header is absent, as with non-browser clients). Capture any other
-     * request data it needs in a closure.
-     *
-     * When omitted, XP accepts the upgrade if the origin matches the request's scheme, host and port, or if
-     * there is no `Origin` header. Opaque origins (`"null"`) are rejected. If `websocket.defaultOriginCheck`
-     * is set to `false` in `com.enonic.xp.web.jetty.cfg`, any origin is accepted instead.
+     * When omitted, XP accepts same-origin requests and requests without `Origin`. Setting
+     * `websocket.defaultOriginCheck = false` in `com.enonic.xp.web.jetty.cfg` accepts any origin.
      */
-    checkOrigin?: (origin: string) => boolean;
+    checkOrigin?(origin: string | null): boolean;
 
     /**
      * When `true` (default), the WebSocket is closed with code 1008 when its HTTP session ends — either
