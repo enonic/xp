@@ -1969,6 +1969,10 @@ export interface ContentVersion {
 export interface ContentVersionAction {
     operation: string;
     /**
+     * Names of the content fields the operation changed.
+     */
+    fields?: string[];
+    /**
      * Branch the operation was performed in.
      */
     origin?: string;

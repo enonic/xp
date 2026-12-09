@@ -30,6 +30,12 @@ public final class ContentVersionMapper
             {
                 gen.map();
                 gen.value( "operation", action.operation() );
+                if ( !action.fields().isEmpty() )
+                {
+                    gen.array( "fields" );
+                    action.fields().forEach( gen::value );
+                    gen.end();
+                }
                 gen.value( "origin", action.origin() );
                 gen.value( "editorial", action.editorial() );
                 gen.value( "user", action.user() );
