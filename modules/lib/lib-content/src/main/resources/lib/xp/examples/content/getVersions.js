@@ -43,7 +43,15 @@ let expected = {
             'versionId': 'version2',
             'contentId': 'contentid',
             'path': '/my-content',
-            'timestamp': '2023-12-01T00:00:00Z'
+            'timestamp': '2023-12-01T00:00:00Z',
+            'actions': [
+                {
+                    'operation': 'content.update',
+                    'fields': ['displayName', 'data'],
+                    'user': 'user:system:admin',
+                    'opTime': '2023-12-01T00:00:00Z'
+                }
+            ]
         }
     ]
 };

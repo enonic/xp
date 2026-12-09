@@ -37,6 +37,8 @@ class GetVersionsHandlerTest
             .contentId( ContentId.from( "contentid" ) )
             .path( ContentPath.from( "/my-content" ) )
             .timestamp( Instant.parse( "2023-12-01T00:00:00Z" ) )
+            .addAction( new ContentVersion.Action( "content.update", List.of( "displayName", "data" ), null, null,
+                                                   PrincipalKey.from( "user:system:admin" ), Instant.parse( "2023-12-01T00:00:00Z" ) ) )
             .build();
 
         final GetContentVersionsResult result = GetContentVersionsResult.create()
