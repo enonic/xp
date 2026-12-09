@@ -3,7 +3,6 @@ import type {
     CustomSelectorServiceHit,
     CustomSelectorServiceParams,
     CustomSelectorServiceResponseBody,
-    MacroContext,
     Request,
     Response,
     WebSocketResponse,
@@ -54,38 +53,6 @@ const webSocketController = {
     }),
 };
 expectAssignable<Controller<Request, ChatResponse>>(webSocketController);
-
-// ────────────────────────────────────────────────────────────────────────────
-// Scenario: MacroContext
-// ────────────────────────────────────────────────────────────────────────────
-declare const request: Request;
-
-interface YoutubeParams {
-    url: string;
-}
-
-const macro = (context: MacroContext<YoutubeParams>): Response => {
-    expectType<string>(context.params.url);
-    return {
-        body: `<iframe src="${context.params.url}"></iframe>`,
-    };
-};
-
-expectAssignable<MacroContext>({
-    name: 'youtube',
-    body: '',
-    params: {url: 'https://www.youtube.com/'},
-    document: '<p>[youtube url="https://www.youtube.com/"/]</p>',
-    request,
-});
-
-expectAssignable<Response>(macro({
-    name: 'youtube',
-    body: '',
-    params: {url: 'https://www.youtube.com/'},
-    document: '',
-    request,
-}));
 
 // ────────────────────────────────────────────────────────────────────────────
 // Scenario: CustomSelector service

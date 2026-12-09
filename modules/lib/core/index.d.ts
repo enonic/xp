@@ -654,16 +654,36 @@ export interface Controller<
 }
 
 /**
+ * Parameters of a macro, keyed by attribute name. Only the attributes written in the macro are present.
+ * An attribute written once is a string; an attribute repeated in the macro is an array of its values.
+ */
+export type MacroParams = Record<string, string | string[] | undefined>;
+
+/**
  * Context passed to the `macro` function of a macro controller.
  *
- * @template Params Shape of the macro parameters.
+ * @template Params Shape of the macro parameters. Declare attributes the macro may omit as optional,
+ * and attributes that may be repeated as `string | string[]`.
  */
-export interface MacroContext<Params extends Record<keyof Params, string> = Record<string, string>> {
+export interface MacroContext<
+    Params extends Partial<Record<keyof Params, string | string[]>> = MacroParams,
+> {
     name: string;
     body: string;
     params: Params;
     document: string;
     request: Request;
+}
+
+/**
+ * A macro controller. Its `macro` function renders a macro and returns the response that replaces it.
+ *
+ * @template Params Shape of the macro parameters, as in {@link MacroContext}.
+ */
+export interface MacroController<
+    Params extends Partial<Record<keyof Params, string | string[]>> = MacroParams,
+> {
+    macro: (context: MacroContext<Params>) => Response;
 }
 
 /**
