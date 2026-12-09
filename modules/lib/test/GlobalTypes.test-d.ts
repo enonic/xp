@@ -17,12 +17,10 @@ import {
 // ────────────────────────────────────────────────────────────────────────────
 // Scenario: WebSocketResponse with typed data
 // ────────────────────────────────────────────────────────────────────────────
-// A type alias, since an interface is not assignable to Record<string, string>
-// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
-type ChatData = {
+interface ChatData {
     room: string;
     nickname: string;
-};
+}
 
 expectAssignable<WebSocketResponse>({
     data: {anything: 'value'},
@@ -40,8 +38,17 @@ expectNotAssignable<WebSocketResponse>({
     data: {count: 1},
 });
 
-// @ts-expect-error XP converts data values to strings, so only string values are allowed
+// @ts-expect-error data values must be strings
 type InvalidWebSocketResponse = WebSocketResponse<{count: number}>;
+
+// @ts-expect-error data properties must be required
+type OptionalWebSocketData = WebSocketResponse<{room?: string}>;
+
+expectNotAssignable<Response>({
+    webSocket: {
+        data: {count: 1},
+    },
+});
 
 type ChatResponse = Response<{webSocket: WebSocketResponse<ChatData>}>;
 

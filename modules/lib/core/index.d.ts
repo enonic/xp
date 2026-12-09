@@ -504,7 +504,7 @@ export interface MappedResponse {
 export interface ResponseInterface
     extends Partial<MappedResponse> {
     redirect?: string;
-    webSocket?: WebSocketResponse;
+    webSocket?: WebSocketResponse<object>;
     sse?: SseResponse;
 }
 
@@ -512,6 +512,7 @@ export interface DefaultResponse
     extends ResponseInterface {
     contentType?: LiteralUnion<'text/html' | 'application/json'>;
     headers?: DefaultResponseHeaders;
+    webSocket?: WebSocketResponse;
 }
 
 export type Response<
@@ -533,12 +534,12 @@ export type HttpFilterNext<
 > = (request: RequestToJava) => ResponseToJava;
 
 /**
- * @template Data Shape of `data`. XP converts every value to a string, so all values must be strings.
- * Declare it with `type`, not `interface`, since it must be assignable to `Record<string, string>`.
+ * @template Data Shape of `data`. Every property must be a required string. Declare it as an `interface` or a `type`.
  */
-export interface WebSocketResponse<Data extends Record<string, string> = Record<string, string>> {
+export interface WebSocketResponse<Data extends Record<keyof Data, string> = Record<string, string>> {
     /**
      * Data attached to the WebSocket session. It is available as `event.data` in `webSocketEvent`.
+     * To type it there, declare the event parameter of the handler as `WebSocketEvent<Data>` with the same `Data`.
      */
     data?: Data;
 
