@@ -59,7 +59,7 @@ public class ImageServiceImpl
 
     private static final int INT_PIXEL_BYTES = 4;
 
-    private static final int FILTER_PIXEL_BYTES = 2 * INT_PIXEL_BYTES;
+    private static final int FILTER_PIXEL_BYTES = 4 * INT_PIXEL_BYTES;
 
     private final Path cacheFolder = HomeDir.get().toPath().resolve( "work" ).resolve( "cache" ).resolve( "img" );
 
@@ -220,7 +220,8 @@ public class ImageServiceImpl
                 }
 
                 final boolean toRotate = readImageParams.getOrientation() != ImageOrientation.TopLeft;
-                final boolean toApplyFilters = !readImageParams.getFilterParam().isEmpty();
+                final int filterCount = readImageParams.getFilterParam().getList().size();
+                final boolean toApplyFilters = filterCount > 0;
                 final boolean toAddBackground = !"png".equals( readImageParams.getFormat() ) && ( mayHaveAlpha || toApplyFilters );
                 final boolean toScale = !ScaleParams.NO_SCALE.getName().equals( readImageParams.getScaleParams().getName() );
                 final boolean toCrop = !readImageParams.getCropping().isUnmodified();
@@ -242,7 +243,7 @@ public class ImageServiceImpl
                 final long scaledPixels = toScale ? imageScaleFunction.estimateResolution( width, height ) : 0;
 
                 final int totalMemoryRequirementsEstimate =
-                    estimateMemoryRequirements( (long) width * height, pixelSize, toRotate, scaledPixels, scaledPixelSize, toApplyFilters,
+                    estimateMemoryRequirements( (long) width * height, pixelSize, toRotate, scaledPixels, scaledPixelSize, filterCount,
                                                 toAddBackground );
 
                 LOG.debug( "Estimated {} MB memory requirements. With pixelSize {}", totalMemoryRequirementsEstimate, pixelSize );
@@ -307,7 +308,7 @@ public class ImageServiceImpl
     }
 
     static int estimateMemoryRequirements( final long sourcePixels, final int pixelSize, final boolean toRotate, final long scaledPixels,
-                                           final int scaledPixelSize, final boolean toApplyFilters, final boolean toAddBackground )
+                                           final int scaledPixelSize, final int filterCount, final boolean toAddBackground )
     {
         long bytes = sourcePixels * pixelSize * ( toRotate ? 2 : 1 );
 
@@ -322,13 +323,15 @@ public class ImageServiceImpl
             processedPixels = sourcePixels;
         }
 
-        if ( toApplyFilters )
+        if ( filterCount > 0 )
         {
-            bytes += processedPixels * FILTER_PIXEL_BYTES;
+            final int previousFilterPixelBytes = filterCount > 1 ? INT_PIXEL_BYTES : 0;
+            bytes += processedPixels * ( FILTER_PIXEL_BYTES + previousFilterPixelBytes );
         }
         else if ( toAddBackground )
         {
-            bytes += processedPixels * INT_PIXEL_BYTES;
+            final int backgroundPixelSize = scaledPixels > 0 ? INT_PIXEL_BYTES : 2 * INT_PIXEL_BYTES;
+            bytes += processedPixels * backgroundPixelSize;
         }
 
         return Math.max( toMegaBytes( bytes ), 1 );
