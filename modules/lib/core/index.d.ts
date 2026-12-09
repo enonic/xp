@@ -683,60 +683,6 @@ export interface MacroController<
     macro: (context: MacroContext<Params>) => Response;
 }
 
-/**
- * Parameters that Content Studio sends to the service of a CustomSelector input. Which ones are set depends
- * on the call: resolving already selected options sends only `ids`, while searching and paging sends
- * `start`, `count` and `query` (when the user has typed something). Any `params` from the input config are
- * sent as well, and can be added with an intersection.
- *
- * @example Request<{ params: CustomSelectorServiceParams }>
- */
-// Must be a type alias, not an interface, so it is assignable to RequestParams (which has an index signature).
-// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
-export type CustomSelectorServiceParams = {
-    /**
-     * Maximum number of hits to return.
-     */
-    count?: string;
-    /**
-     * Offset of the first hit to return, used for paging.
-     */
-    start?: string;
-    /**
-     * Comma-separated ids of options that are already selected, and must be resolved.
-     */
-    ids?: string;
-    /**
-     * Search text the user has typed.
-     */
-    query?: string;
-};
-
-/**
- * One option returned by the service of a CustomSelector input.
- */
-export interface CustomSelectorServiceHit {
-    id: string;
-    displayName: string;
-    description?: string;
-    iconUrl?: string;
-    icon?: {
-        data: string;
-        type: string;
-    };
-}
-
-/**
- * Response body that the service of a CustomSelector input must return.
- *
- * @example Response<{ body: CustomSelectorServiceResponseBody }>
- */
-export interface CustomSelectorServiceResponseBody {
-    total: number;
-    count: number;
-    hits: CustomSelectorServiceHit[];
-}
-
 export interface ErrorRequest<T extends RequestInterface = DefaultRequest> {
     exception?: unknown;
     message: string;

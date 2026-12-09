@@ -1,8 +1,5 @@
 import type {
     Controller,
-    CustomSelectorServiceHit,
-    CustomSelectorServiceParams,
-    CustomSelectorServiceResponseBody,
     Request,
     Response,
     WebSocketResponse,
@@ -11,7 +8,6 @@ import type {
 import {
     expectAssignable,
     expectNotAssignable,
-    expectType,
 } from 'tsd';
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -60,66 +56,3 @@ const webSocketController = {
     }),
 };
 expectAssignable<Controller<Request, ChatResponse>>(webSocketController);
-
-// ────────────────────────────────────────────────────────────────────────────
-// Scenario: CustomSelector service
-// ────────────────────────────────────────────────────────────────────────────
-const customSelectorService = {
-    get: (req: Request<{params: CustomSelectorServiceParams}>): Response<{body: CustomSelectorServiceResponseBody}> => {
-        expectType<string | undefined>(req.params.query);
-        return {
-            body: {
-                total: 1,
-                count: 1,
-                hits: [{
-                    id: '1',
-                    displayName: 'First',
-                    icon: {data: '<svg/>', type: 'image/svg+xml'},
-                }],
-            },
-        };
-    },
-};
-expectAssignable<Controller>(customSelectorService);
-
-// Resolving selected options sends only ids
-expectAssignable<CustomSelectorServiceParams>({
-    ids: '1,2',
-});
-
-// Searching sends start and count, and query once the user has typed something
-expectAssignable<CustomSelectorServiceParams>({
-    start: '0',
-    count: '10',
-});
-
-// Params from the input config can be added with an intersection
-type CountrySelectorParams = CustomSelectorServiceParams & {
-    region?: string;
-};
-const countrySelectorService = {
-    get: (req: Request<{params: CountrySelectorParams}>): Response<{body: CustomSelectorServiceResponseBody}> => {
-        expectType<string | undefined>(req.params.region);
-        return {
-            body: {total: 0, count: 0, hits: []},
-        };
-    },
-};
-expectAssignable<Controller<Request<{params: CountrySelectorParams}>>>(countrySelectorService);
-
-expectAssignable<CustomSelectorServiceHit>({
-    id: '2',
-    displayName: 'Second',
-    description: 'With an icon URL',
-    iconUrl: 'https://example.com/icon.png',
-});
-
-expectNotAssignable<CustomSelectorServiceHit>({
-    id: '3',
-});
-
-expectNotAssignable<CustomSelectorServiceResponseBody>({
-    total: 1,
-    count: 1,
-    hits: [{id: '1'}],
-});
