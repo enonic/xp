@@ -249,6 +249,12 @@ public final class ApplicationImpl
     }
 
     @Override
+    public boolean isCodeless()
+    {
+        return false;
+    }
+
+    @Override
     public ServiceRegistration<Application> getRegistration()
     {
         return reference;

@@ -69,7 +69,7 @@ public class ApplicationInfoJson
                                         descriptor != null ? descriptor.getVendorName() : null,
                                         descriptor != null ? descriptor.getVendorUrl() : null, application.getModifiedTime(),
                                         application.isStarted() ? "started" : "stopped", local,
-                                        application.isSystem(), application.getClassLoader() == null,
+                                        application.isSystem(), application.isCodeless(),
                                         icon != null ? IconHash.of( icon ) : null );
     }
 

@@ -47,7 +47,7 @@ class ApplicationServiceSystemAppGuardsTest
         final NodeService nodeService = mock( NodeService.class );
 
         final ApplicationFactoryServiceImpl applicationFactoryService =
-            new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+            new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         applicationFactoryService.activate();
 
         final ApplicationAuditLogSupportImpl auditLogSupport = new ApplicationAuditLogSupportImpl( mock( AuditLogService.class ) );

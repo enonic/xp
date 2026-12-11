@@ -130,7 +130,7 @@ final class SchemaFixture
         felix.start();
 
         // the resolvers read through a node service counting the reads, the schema is written through the plain one
-        applicationFactoryService = new ApplicationFactoryServiceImpl( felix.getBundleContext(), counting( bs.nodeService, "" ) );
+        applicationFactoryService = new ApplicationFactoryServiceImpl( felix.getBundleContext(), counting( bs.nodeService, "" ), key -> true );
         applicationFactoryService.activate();
 
         auditLogSupport = new DynamicSchemaAuditLogSupportImpl( Bootstrap.noOp( AuditLogService.class ) );

@@ -111,7 +111,8 @@ public final class ApplicationServiceImpl
     }
 
     /**
-     * The applications installed from a bundle, and the ones that exist as nodes only (created through the descriptor service).
+     * The applications installed from a bundle, and the ones served from their node on this cluster node: the codeless
+     * applications, existing as nodes only, and the applications the application filter of this cluster node excludes.
      */
     private Applications doList()
     {
@@ -120,7 +121,7 @@ public final class ApplicationServiceImpl
 
         final Stream<Application> persisted = ApplicationHelper.runAsAdmin( this.repoService::getApplications )
             .stream()
-            .filter( ApplicationServiceImpl::isCodeless )
+            .filter( this::isServedFromNode )
             .filter( node -> !installedKeys.contains( ApplicationKey.from( node.name().toString() ) ) )
             .map( this::persistedApplication );
 
@@ -139,13 +140,38 @@ public final class ApplicationServiceImpl
     }
 
     /**
-     * The application existing as nodes only: an application node without a bundle, holding a persisted descriptor.
+     * The application served from its node on this cluster node, see {@link #isServedFromNode}.
      * The application nodes live in the application repository, whatever the context of the caller.
      */
     private Application findPersistedApplication( final ApplicationKey key )
     {
         final Node node = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) );
-        return node != null && isCodeless( node ) ? persistedApplication( node ) : null;
+        return node != null && isServedFromNode( node ) ? persistedApplication( node ) : null;
+    }
+
+    /**
+     * An application is served from its node on this cluster node when it is codeless, or when it has a bundle the application
+     * filter of this cluster node excludes: the bundle is installed on the other cluster nodes, here the application is listed
+     * with its descriptor only.
+     */
+    private boolean isServedFromNode( final Node applicationNode )
+    {
+        return isCodeless( applicationNode ) || ( ApplicationHelper.hasBundle( applicationNode ) &&
+            !appFilterService.accept( ApplicationKey.from( applicationNode.name().toString() ) ) );
+    }
+
+    /**
+     * An application the application filter of this cluster node excludes is neither started nor stopped here: this cluster node
+     * does not run it. An application installed on this cluster node is started and stopped whatever the filter says: a local
+     * application is deployed here, a system application is provisioned by the launcher, and a global application installed before
+     * the filter changed runs until the next start of the node.
+     */
+    private void requirePermittedApplication( final ApplicationKey key )
+    {
+        if ( !isPermittedApplication( key ) )
+        {
+            throw new ApplicationBundleException( String.format( "Application %s is not permitted on this instance", key ) );
+        }
     }
 
     /**
@@ -200,8 +226,15 @@ public final class ApplicationServiceImpl
     }
 
     @Override
+    public boolean isPermittedApplication( final ApplicationKey key )
+    {
+        return this.registry.get( key ) != null || appFilterService.accept( key );
+    }
+
+    @Override
     public void startApplication( final ApplicationKey key )
     {
+        requirePermittedApplication( key );
         requireStartableApplication( key, "start" );
         final boolean global = !localApplicationSet.contains( key );
         ApplicationHelper.runWithContext( () -> {
@@ -224,6 +257,7 @@ public final class ApplicationServiceImpl
     @Override
     public void stopApplication( final ApplicationKey key )
     {
+        requirePermittedApplication( key );
         final Application app = doGet( key );
         if ( app != null && app.isSystem() )
         {
@@ -397,18 +431,18 @@ public final class ApplicationServiceImpl
         return application;
     }
 
-    private void doInstallStoredApplication( final ApplicationKey applicationKey )
+    private boolean doInstallStoredApplication( final ApplicationKey applicationKey )
     {
         final Application localApp = findLocal( applicationKey );
         if ( localApp != null )
         {
-            return;
+            return false;
         }
 
         if ( !appFilterService.accept( applicationKey ) )
         {
             LOG.info( "Application {} is not permitted on this instance", applicationKey );
-            return;
+            return false;
         }
 
         final Node applicationNode = this.repoService.getApplicationNode( applicationKey );
@@ -421,7 +455,7 @@ public final class ApplicationServiceImpl
         {
             replaceBundleByCodelessApplication( applicationKey );
             LOG.info( "Codeless application [{}] installed successfully", applicationKey );
-            return;
+            return true;
         }
 
         final ByteSource byteSource = this.repoService.getApplicationSource( applicationNode.id() );
@@ -439,6 +473,7 @@ public final class ApplicationServiceImpl
         doInstallApplication( byteSource, applicationKey, false );
 
         LOG.info( "Stored application [{}] installed successfully", applicationKey );
+        return true;
     }
 
     /**
@@ -535,7 +570,7 @@ public final class ApplicationServiceImpl
     private void requireStartableApplication( final ApplicationKey key, final String action )
     {
         final Application app = doGet( key );
-        if ( app != null && app.getClassLoader() == null )
+        if ( app != null && app.isCodeless() )
         {
             throw new IllegalArgumentException( "Cannot " + action + " codeless application: " + key );
         }
@@ -549,7 +584,10 @@ public final class ApplicationServiceImpl
             LOG.debug( "Application [{}] has no bundle, nothing to install", applicationKey );
             return;
         }
-        doInstallStoredApplication( applicationKey );
+        if ( !doInstallStoredApplication( applicationKey ) )
+        {
+            return;
+        }
         if ( Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) ) )
         {
             tryStartApplication( applicationKey );
