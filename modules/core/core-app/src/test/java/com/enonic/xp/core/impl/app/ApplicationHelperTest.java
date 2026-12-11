@@ -3,6 +3,8 @@ package com.enonic.xp.core.impl.app;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -11,6 +13,10 @@ import org.osgi.framework.Version;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.impl.app.resolver.ApplicationUrlResolver;
+import com.enonic.xp.data.PropertyTree;
+import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodeId;
+import com.enonic.xp.node.NodePath;
 import com.enonic.xp.resource.Resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -177,6 +183,20 @@ class ApplicationHelperTest
         ApplicationHelper.checkDescriptorSystemVersion( key, descriptorResolver( key, "/enonic.yaml", "kind: \"Application\"\n" ), system );
         // a descriptor that cannot be parsed declares nothing to check
         ApplicationHelper.checkDescriptorSystemVersion( key, descriptorResolver( key, "/enonic.yaml", "kind: \"Other\"\n" ), system );
+    }
+
+    @Test
+    void times_from_the_node()
+    {
+        final Instant installed = Instant.parse( "2026-10-12T10:00:00Z" );
+        final Instant modified = Instant.parse( "2026-10-13T10:00:00Z" );
+        final PropertyTree data = new PropertyTree();
+        data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, installed );
+        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, modified );
+        final Node node = Node.create().id( new NodeId() ).name( "myapp" ).parentPath( NodePath.ROOT ).data( data ).build();
+
+        assertEquals( Optional.of( new ApplicationTimes( installed, modified ) ), ApplicationHelper.times( node ) );
+        assertEquals( Optional.empty(), ApplicationHelper.times( null ) );
     }
 
     private static ApplicationUrlResolver descriptorResolver( final ApplicationKey key, final String path, final String yaml )

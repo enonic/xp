@@ -27,6 +27,8 @@ public class ApplicationInfoJson
 
     private final String vendorUrl;
 
+    private final Instant installedTime;
+
     private final Instant modifiedTime;
 
     private final String state;
@@ -41,8 +43,8 @@ public class ApplicationInfoJson
 
     private ApplicationInfoJson( final String key, final String version, final String title, final String maxSystemVersion,
                                  final String minSystemVersion, final String url, final String vendorName, final String vendorUrl,
-                                 final Instant modifiedTime, final String state, final boolean local, final boolean system,
-                                 final boolean codeless, final @Nullable String iconHash )
+                                 final Instant installedTime, final Instant modifiedTime, final String state, final boolean local,
+                                 final boolean system, final boolean codeless, final @Nullable String iconHash )
     {
         this.key = key;
         this.version = version;
@@ -52,6 +54,7 @@ public class ApplicationInfoJson
         this.url = url;
         this.vendorName = vendorName;
         this.vendorUrl = vendorUrl;
+        this.installedTime = installedTime;
         this.modifiedTime = modifiedTime;
         this.state = state;
         this.local = local;
@@ -67,7 +70,8 @@ public class ApplicationInfoJson
                                         descriptor != null ? descriptor.getTitle() : null, application.getMaxSystemVersion(),
                                         application.getMinSystemVersion(), descriptor != null ? descriptor.getUrl() : null,
                                         descriptor != null ? descriptor.getVendorName() : null,
-                                        descriptor != null ? descriptor.getVendorUrl() : null, application.getModifiedTime(),
+                                        descriptor != null ? descriptor.getVendorUrl() : null, application.getInstalledTime(),
+                                        application.getModifiedTime(),
                                         application.isStarted() ? "started" : "stopped", local,
                                         application.isSystem(), application.isCodeless(),
                                         icon != null ? IconHash.of( icon ) : null );
@@ -111,6 +115,11 @@ public class ApplicationInfoJson
     public String getVendorUrl()
     {
         return vendorUrl;
+    }
+
+    public Instant getInstalledTime()
+    {
+        return installedTime;
     }
 
     public Instant getModifiedTime()

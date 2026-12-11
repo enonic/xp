@@ -189,7 +189,8 @@ class ApplicationServiceImplTest
         assertNull( persisted.getClassLoader() );
         assertEquals( Version.emptyVersion, persisted.getVersion() );
         assertNull( persisted.getSystemVersion() );
-        assertEquals( Instant.parse( "2026-10-12T10:00:00Z" ), persisted.getModifiedTime() );
+        assertEquals( Instant.parse( "2026-10-12T10:00:00Z" ), persisted.getInstalledTime() );
+        assertEquals( Instant.parse( "2026-10-13T10:00:00Z" ), persisted.getModifiedTime() );
         assertTrue( persisted.getCapabilities().isEmpty() );
         assertNotNull( persisted.getConfig() );
         assertTrue( persisted.getConfig().asMap().isEmpty() );
@@ -618,7 +619,8 @@ class ApplicationServiceImplTest
     private static PropertyTree persistedNodeData()
     {
         final PropertyTree data = new PropertyTree();
-        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Instant.parse( "2026-10-12T10:00:00Z" ) );
+        data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, Instant.parse( "2026-10-12T10:00:00Z" ) );
+        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Instant.parse( "2026-10-13T10:00:00Z" ) );
         data.setString( SchemaNodePropertyNames.DESCRIPTOR, "kind: \"Application\"\n" );
         return data;
     }

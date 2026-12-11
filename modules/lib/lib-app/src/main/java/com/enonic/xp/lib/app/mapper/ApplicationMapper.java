@@ -22,6 +22,7 @@ public class ApplicationMapper
         gen.value( "systemVersion", application.getSystemVersion() );
         gen.value( "minSystemVersion", application.getMinSystemVersion() );
         gen.value( "maxSystemVersion", application.getMaxSystemVersion() );
+        gen.value( "installedTime", application.getInstalledTime() );
         gen.value( "modifiedTime", application.getModifiedTime() );
         gen.value( "started", application.isStarted() );
         gen.value( "system", application.isSystem() );

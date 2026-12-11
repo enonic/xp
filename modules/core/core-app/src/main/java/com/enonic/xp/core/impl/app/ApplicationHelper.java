@@ -482,6 +482,16 @@ public final class ApplicationHelper
     }
 
     /**
+     * The times kept on the application node: when the application was last installed or created, and the
+     * {@link #modifiedTime modification time}. Empty for no node.
+     */
+    static Optional<ApplicationTimes> times( final Node applicationNode )
+    {
+        return modifiedTime( applicationNode ).map(
+            modified -> new ApplicationTimes( applicationNode.data().getInstant( ApplicationPropertyNames.INSTALLED_TIME ), modified ) );
+    }
+
+    /**
      * An application node holding the bundle binary belongs to an application installed from a bundle. A node without it is a
      * codeless application, installed from a jar without a manifest or created through
      * {@link com.enonic.xp.app.ApplicationDescriptorService#createOrUpdate}: there is no bundle to install. The node is read from

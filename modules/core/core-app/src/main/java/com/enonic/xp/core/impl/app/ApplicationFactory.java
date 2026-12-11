@@ -38,7 +38,7 @@ public final class ApplicationFactory
         final ApplicationKey appKey = ApplicationHelper.getApplicationKey( bundle );
         // kept on the application node, read anew on every call: it changes while the bundle stays installed
         return new ApplicationImpl( bundle, createUrlResolver( bundle, null ), null, persisted,
-                                    () -> persisted ? readNode( appKey, ApplicationHelper::modifiedTime ) : Optional.empty() );
+                                    () -> persisted ? readNode( appKey, ApplicationHelper::times ) : Optional.empty() );
     }
 
     private <T> T readNode( final ApplicationKey appKey, final Function<Node, T> read )
