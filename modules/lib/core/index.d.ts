@@ -504,7 +504,7 @@ export interface MappedResponse {
 export interface ResponseInterface
     extends Partial<MappedResponse> {
     redirect?: string;
-    webSocket?: WebSocketResponse;
+    webSocket?: WebSocketResponse<object>;
     sse?: SseResponse;
 }
 
@@ -512,6 +512,7 @@ export interface DefaultResponse
     extends ResponseInterface {
     contentType?: LiteralUnion<'text/html' | 'application/json'>;
     headers?: DefaultResponseHeaders;
+    webSocket?: WebSocketResponse;
 }
 
 export type Response<
@@ -532,10 +533,33 @@ export type HttpFilterNext<
     ResponseToJava extends ResponseInterface = DefaultResponse
 > = (request: RequestToJava) => ResponseToJava;
 
-export interface WebSocketResponse {
-    data?: Record<string, string>;
+/**
+ * @template Data Shape of `data`. Every property must be a required string. Declare it as an `interface` or a `type`.
+ * To use an `interface` in a response, declare the response as `Response<{webSocket: WebSocketResponse<Data>}>`.
+ */
+export interface WebSocketResponse<Data extends Record<keyof Data, string> = Record<string, string>> {
+    /**
+     * Data attached to the WebSocket session. It is available as `event.data` in `webSocketEvent`.
+     * Use the same `Data` type in `WebSocketResponse<Data>` and `WebSocketEvent<Data>`.
+     */
+    data?: Data;
+
+    /**
+     * Subprotocols the server supports. During the handshake, the first subprotocol in the client's
+     * `Sec-WebSocket-Protocol` header that is also listed here is selected. A single string is the same as a
+     * one-item array. By default no subprotocol is negotiated.
+     */
     subProtocols?: string | string[];
-    checkOrigin?: (origin: string) => boolean;
+
+    /**
+     * Decides whether to accept the upgrade by its `Origin` header. Return `true` to accept; any other result
+     * or a thrown error rejects it. Runs during the handshake with the header value, or `null` when the header
+     * is absent, so capture any other request data in a closure.
+     *
+     * When omitted, XP accepts same-origin requests and requests without `Origin`. Setting
+     * `websocket.defaultOriginCheck = false` in `com.enonic.xp.web.jetty.cfg` accepts any origin.
+     */
+    checkOrigin?(origin: string | null): boolean;
 
     /**
      * When `true` (default), the WebSocket is closed with code 1008 when its HTTP session ends — either
@@ -625,6 +649,39 @@ export interface Controller<
     trace?: RequestHandler<Request, Response>;
     webSocketEvent?: WebSocketEventHandler;
     sseEvent?: SseEventHandler;
+}
+
+/**
+ * Parameters of a macro, keyed by attribute name. Only the attributes written in the macro are present.
+ * An attribute written once is a string; an attribute repeated in the macro is an array of its values.
+ */
+export type MacroParams = Record<string, string | string[] | undefined>;
+
+/**
+ * Context passed to the `macro` function of a macro controller.
+ *
+ * @template Params Shape of the macro parameters. Declare attributes the macro may omit as optional,
+ * and attributes that may be repeated as `string | string[]`.
+ */
+export interface MacroContext<
+    Params extends Partial<Record<keyof Params, string | string[]>> = MacroParams,
+> {
+    name: string;
+    body: string;
+    params: Params;
+    document: string;
+    request: Request;
+}
+
+/**
+ * A macro controller. Its `macro` function renders a macro and returns the response that replaces it.
+ *
+ * @template Params Shape of the macro parameters, as in {@link MacroContext}.
+ */
+export interface MacroController<
+    Params extends Partial<Record<keyof Params, string | string[]>> = MacroParams,
+> {
+    macro: (context: MacroContext<Params>) => Response;
 }
 
 export interface ErrorRequest<T extends RequestInterface = DefaultRequest> {

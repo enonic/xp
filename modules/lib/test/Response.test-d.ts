@@ -1,12 +1,16 @@
 import type {
+    Controller,
     LiteralUnion,
+    Request,
     Response,
     ResponseBody,
+    WebSocketResponse,
 } from '../core/index';
 
 import {
     expectAssignable,
 	expectNotAssignable,
+    expectType,
 } from 'tsd';
 
 
@@ -173,6 +177,65 @@ expectNotAssignable<Response>({
         },
     },
 });
+
+// checkOrigin receives null when the request has no Origin header
+expectAssignable<WebSocketResponse>({
+    checkOrigin: (origin) => {
+        expectType<string | null>(origin);
+        return origin === null || origin.endsWith('.example.com');
+    },
+});
+
+// checkOrigin handlers typed with a string parameter stay assignable
+const legacyCheckOrigin = (origin: string): boolean => origin === 'https://example.com';
+expectAssignable<WebSocketResponse>({
+    checkOrigin: legacyCheckOrigin,
+});
+
+expectNotAssignable<WebSocketResponse>({
+    checkOrigin: (origin: string | null) => origin,
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Scenario: WebSocket with typed data
+// ────────────────────────────────────────────────────────────────────────────
+interface ChatData {
+    room: string;
+    nickname: string;
+}
+
+expectAssignable<WebSocketResponse>({
+    data: {anything: 'value'},
+});
+
+expectAssignable<WebSocketResponse<ChatData>>({
+    data: {room: 'lobby', nickname: 'alice'},
+});
+
+expectNotAssignable<WebSocketResponse<ChatData>>({
+    data: {room: 'lobby'},
+});
+
+expectNotAssignable<WebSocketResponse>({
+    data: {count: 1},
+});
+
+// @ts-expect-error data values must be strings
+type InvalidWebSocketResponse = WebSocketResponse<{count: number}>;
+
+// @ts-expect-error data properties must be required
+type OptionalWebSocketData = WebSocketResponse<{room?: string}>;
+
+type ChatResponse = Response<{webSocket: WebSocketResponse<ChatData>}>;
+
+const webSocketController = {
+    get: (_request: Request): ChatResponse => ({
+        webSocket: {
+            data: {room: 'lobby', nickname: 'alice'},
+        },
+    }),
+};
+expectAssignable<Controller<Request, ChatResponse>>(webSocketController);
 
 // ────────────────────────────────────────────────────────────────────────────
 // Scenario: Switch the connection to a Server-Sent Events stream
