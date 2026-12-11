@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.impl.app.resolver.ApplicationUrlResolver;
+import com.enonic.xp.core.impl.app.resolver.FilteredApplicationUrlResolver;
 import com.enonic.xp.core.internal.ApplicationBundleUtils;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeService;
@@ -35,10 +36,14 @@ public class ApplicationFactoryServiceImpl
 
     private final NodeService nodeService;
 
+    private final AppFilterService appFilterService;
+
     @Activate
-    public ApplicationFactoryServiceImpl( final BundleContext context, @Reference final NodeService nodeService )
+    public ApplicationFactoryServiceImpl( final BundleContext context, @Reference final NodeService nodeService,
+                                          @Reference final AppFilterService appFilterService )
     {
         this.nodeService = nodeService;
+        this.appFilterService = appFilterService;
         this.factory = new ApplicationFactory( nodeService );
 
         this.bundleTracker =
@@ -103,14 +108,20 @@ public class ApplicationFactoryServiceImpl
         return findBundle( applicationKey ).map( factory::createInactiveUrlResolver );
     }
 
-    // an application created through the descriptor service has no bundle at all: its persisted descriptor and schema are served
+    // an application the application filter of this cluster node excludes is listed here and nothing more: its persisted descriptor
+    // and icon are served, its schema is not, whether the application has a bundle on the other cluster nodes or is codeless
     private Optional<ApplicationUrlResolver> findPersistedResolver( final ApplicationKey applicationKey )
     {
-        final boolean persisted = ApplicationHelper.runAsAdmin( () -> {
-            final Node applicationNode = nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( applicationKey ) );
-            return applicationNode != null && applicationNode.data().getString( SchemaNodePropertyNames.DESCRIPTOR ) != null;
-        } );
-        return persisted ? Optional.of( ApplicationFactory.createPersistedSchemaResolver( applicationKey, nodeService ) ) : Optional.empty();
+        final Node applicationNode =
+            ApplicationHelper.runAsAdmin( () -> nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( applicationKey ) ) );
+        if ( applicationNode == null || applicationNode.data().getString( SchemaNodePropertyNames.DESCRIPTOR ) == null )
+        {
+            return Optional.empty();
+        }
+        final ApplicationUrlResolver resolver = ApplicationFactory.createPersistedSchemaResolver( applicationKey, nodeService );
+        return Optional.of( appFilterService.accept( applicationKey )
+                                ? resolver
+                                : new FilteredApplicationUrlResolver( resolver, () -> SchemaResourcePaths::isAppDescriptorOrIconPath ) );
     }
 
     private Optional<Map.Entry<Bundle, ApplicationAdaptor>> findActiveEntry( final ApplicationKey applicationKey )

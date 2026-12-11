@@ -3,6 +3,7 @@ package com.enonic.xp.core.impl.app;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,10 +25,12 @@ import com.enonic.xp.node.NodeId;
 import com.enonic.xp.schema.SchemaNodePropertyNames;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodeService;
+import com.enonic.xp.util.BinaryReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,7 +46,7 @@ class ApplicationFactoryServiceImplTest
         throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         final String appName = "app1";
@@ -68,7 +71,7 @@ class ApplicationFactoryServiceImplTest
         throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         final String appName = "app1";
@@ -92,7 +95,7 @@ class ApplicationFactoryServiceImplTest
         throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         final String appName = "app1";
@@ -125,7 +128,7 @@ class ApplicationFactoryServiceImplTest
         throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         final String appName = "app1";
@@ -164,7 +167,7 @@ class ApplicationFactoryServiceImplTest
         throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         final String appName = "app1";
@@ -191,7 +194,7 @@ class ApplicationFactoryServiceImplTest
         throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         final String appName = "app1";
@@ -217,7 +220,7 @@ class ApplicationFactoryServiceImplTest
         throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         final String appName = "app1";
@@ -239,7 +242,7 @@ class ApplicationFactoryServiceImplTest
     void findResourceSource_persistedOnlyApplication()
     {
         final BundleContext bundleContext = getBundleContext();
-        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final ApplicationFactoryServiceImpl service = new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> true );
         service.activate();
 
         // no bundle at all: an application created through the descriptor service serves its persisted descriptor and schema
@@ -254,6 +257,56 @@ class ApplicationFactoryServiceImplTest
 
         // nothing persisted, nothing installed: nothing is served
         assertThat( service.findResourceSource( ApplicationKey.from( "unknown" ), null ).resolver() ).isNull();
+    }
+
+    @Test
+    void findResourceSource_applicationExcludedByFilter()
+    {
+        final BundleContext bundleContext = getBundleContext();
+        final ApplicationKey applicationKey = ApplicationKey.from( "excluded" );
+        final ApplicationFactoryServiceImpl service =
+            new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> !applicationKey.equals( key ) );
+        service.activate();
+
+        // the bundle is installed on the other cluster nodes only: the persisted descriptor is served for the listing, the schema is not
+        final PropertyTree data = new PropertyTree();
+        data.setString( SchemaNodePropertyNames.DESCRIPTOR, "kind: \"Application\"\n" );
+        data.setBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF, BinaryReference.from( "excluded.jar" ) );
+        when( nodeService.getByPath( new NodePath( "/excluded" ) ) ).thenReturn(
+            Node.create().id( new NodeId() ).name( "excluded" ).parentPath( NodePath.ROOT ).data( data ).build() );
+        when( nodeService.list( any() ) ).thenReturn( Stream.empty() );
+
+        final ResourceSource source = service.findResourceSource( applicationKey, null );
+        assertThat( source.bundle() ).isNull();
+        assertThat( source.resolver() ).isInstanceOf( FilteredApplicationUrlResolver.class );
+        assertThat( source.resolver().findResource( "/enonic.yaml" ) ).isNotNull();
+        assertThat( source.resolver().findResource( "/cms/cms.yaml" ) ).isNull();
+        assertThat( source.resolver().findResource( "/cms/content-types/article/article.yaml" ) ).isNull();
+        assertThat( source.resolver().findFiles() ).containsExactly( "/enonic.yaml" );
+        assertThat( service.findResourceSource( applicationKey, "bundle" ).resolver() ).isNull();
+    }
+
+    @Test
+    void findResourceSource_codelessApplicationExcludedByFilter()
+    {
+        final BundleContext bundleContext = getBundleContext();
+        final ApplicationKey applicationKey = ApplicationKey.from( "codeless" );
+        final ApplicationFactoryServiceImpl service =
+            new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> !applicationKey.equals( key ) );
+        service.activate();
+
+        // the application exists as nodes only, the filter still keeps its schema off this cluster node
+        final PropertyTree data = new PropertyTree();
+        data.setString( SchemaNodePropertyNames.DESCRIPTOR, "kind: \"Application\"\n" );
+        when( nodeService.getByPath( new NodePath( "/codeless" ) ) ).thenReturn(
+            Node.create().id( new NodeId() ).name( "codeless" ).parentPath( NodePath.ROOT ).data( data ).build() );
+        when( nodeService.list( any() ) ).thenReturn( Stream.empty() );
+
+        final ResourceSource source = service.findResourceSource( applicationKey, null );
+        assertThat( source.resolver() ).isInstanceOf( FilteredApplicationUrlResolver.class );
+        assertThat( source.resolver().findResource( "/enonic.yaml" ) ).isNotNull();
+        assertThat( source.resolver().findResource( "/cms/content-types/article/article.yaml" ) ).isNull();
+        assertThat( source.resolver().findFiles() ).containsExactly( "/enonic.yaml" );
     }
 
     private static InputStream stream( final String content )

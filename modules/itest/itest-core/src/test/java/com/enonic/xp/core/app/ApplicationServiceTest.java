@@ -117,7 +117,8 @@ class ApplicationServiceTest
 
         BundleContext bundleContext = felix.getBundleContext();
 
-        this.applicationFactoryService = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final AppFilterServiceImpl appFilterService = new AppFilterServiceImpl( appConfig );
+        this.applicationFactoryService = new ApplicationFactoryServiceImpl( bundleContext, nodeService, appFilterService );
         applicationFactoryService.activate();
 
         this.resourceService = new ResourceServiceImpl( applicationFactoryService );
@@ -131,7 +132,7 @@ class ApplicationServiceTest
 
         this.applicationService = new ApplicationServiceImpl( bundleContext,
             new ApplicationRegistryImpl( bundleContext, new ApplicationListenerHub(), applicationFactoryService ), repoService,
-            new EventPublisherImpl( Executors.newSingleThreadExecutor() ), new AppFilterServiceImpl( appConfig ),
+            new EventPublisherImpl( Executors.newSingleThreadExecutor() ), appFilterService,
             applicationAuditLogSupport );
     }
 

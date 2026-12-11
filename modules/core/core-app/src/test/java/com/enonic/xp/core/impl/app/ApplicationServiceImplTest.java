@@ -59,12 +59,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -215,6 +217,133 @@ class ApplicationServiceImplTest
 
         // without a bundle the application is codeless
         assertNull( result.getClassLoader() );
+    }
+
+    @Test
+    void list_includes_application_excluded_by_filter()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+
+        // the bundle is installed on the other cluster nodes: here the application is listed from its node, with the cluster started state
+        final PropertyTree data = bundleNodeData();
+        data.setBoolean( ApplicationPropertyNames.STARTED, true );
+        when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "app1", data ) ) );
+
+        final Applications result = this.service.list();
+        assertEquals( 1, result.getSize() );
+
+        final Application excluded = result.get( 0 );
+        assertInstanceOf( PersistedApplication.class, excluded );
+        assertEquals( applicationKey, excluded.getKey() );
+        assertFalse( excluded.isCodeless() );
+        assertNull( excluded.getClassLoader() );
+        assertTrue( excluded.isStarted() );
+        assertFalse( excluded.isLocal() );
+        assertFalse( excluded.isSystem() );
+    }
+
+    @Test
+    void list_reports_the_cluster_started_state_of_an_application_excluded_by_filter()
+    {
+        when( appFilterService.accept( ApplicationKey.from( "app1" ) ) ).thenReturn( false );
+        when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "app1", bundleNodeData() ) ) );
+
+        assertFalse( this.service.list().get( 0 ).isStarted() );
+    }
+
+    @Test
+    void list_skips_a_permitted_application_node_not_installed_on_this_node()
+    {
+        when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "app1", bundleNodeData() ) ) );
+
+        assertEquals( 0, this.service.list().getSize() );
+    }
+
+    @Test
+    void get_application_excluded_by_filter()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", bundleNodeData() ) );
+
+        final Application result = this.service.get( applicationKey );
+        assertInstanceOf( PersistedApplication.class, result );
+        assertEquals( applicationKey, result.getKey() );
+        assertFalse( result.isCodeless() );
+        assertEquals( applicationKey, this.service.getInstalledApplication( applicationKey ).getKey() );
+    }
+
+    @Test
+    void start_and_stop_application_excluded_by_filter_throw()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", bundleNodeData() ) );
+
+        assertThatThrownBy( () -> this.service.startApplication( applicationKey ) ).isInstanceOf( ApplicationBundleException.class )
+            .hasMessage( "Application app1 is not permitted on this instance" );
+        assertThatThrownBy( () -> this.service.stopApplication( applicationKey ) ).isInstanceOf( ApplicationBundleException.class )
+            .hasMessage( "Application app1 is not permitted on this instance" );
+
+        verify( this.repoService, never() ).updateStartedState( any(), Mockito.anyBoolean() );
+        verifyNoEvents( ApplicationClusterEvents.start( applicationKey ) );
+        verifyNoEvents( ApplicationClusterEvents.stop( applicationKey ) );
+    }
+
+    @Test
+    void start_and_stop_installed_application_excluded_by_filter_change()
+        throws Exception
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        final Bundle bundle = deployAppBundle( "app1" );
+        applicationRegistry.registerApplication( bundle );
+        bundle.start();
+
+        // installed before the filter changed: it runs here until the next start of the node, and is managed like any installed one
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+
+        assertDoesNotThrow( () -> this.service.stopApplication( applicationKey ) );
+        assertEquals( Bundle.RESOLVED, bundle.getState() );
+        assertDoesNotThrow( () -> this.service.startApplication( applicationKey ) );
+        assertEquals( Bundle.ACTIVE, bundle.getState() );
+    }
+
+    @Test
+    void start_and_stop_system_application_excluded_by_filter()
+        throws Exception
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "systemapp" );
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+
+        // a system application is provisioned by the launcher, the filter governs the global applications only
+        final Bundle bundle = deploy( "systemapp", newBundle( "systemapp", true ).setHeader( "X-Bundle-Type", "system" ) );
+        applicationRegistry.registerApplication( bundle );
+        bundle.start();
+
+        assertDoesNotThrow( () -> this.service.startApplication( applicationKey ) );
+        assertThatThrownBy( () -> this.service.stopApplication( applicationKey ) ).isInstanceOf( IllegalArgumentException.class )
+            .hasMessageContaining( "system application" );
+        assertEquals( Bundle.ACTIVE, bundle.getState() );
+    }
+
+    @Test
+    void start_and_stop_local_application_excluded_by_filter()
+    {
+        final String bundleName = "my.bundle";
+        final ApplicationKey applicationKey = ApplicationKey.from( bundleName );
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+
+        final Node node = Node.create().id( NodeId.from( "mynode" ) ).parentPath( NodePath.ROOT ).name( bundleName ).build();
+        mockRepoCreateNode( node );
+        mockRepoGetNode( node, bundleName );
+
+        // the filter governs the global applications: a local application is deployed on this cluster node whatever it says
+        this.service.installLocalApplication( createBundleSource( bundleName ) );
+
+        assertDoesNotThrow( () -> this.service.stopApplication( applicationKey ) );
+        assertDoesNotThrow( () -> this.service.startApplication( applicationKey ) );
+        assertTrue( this.service.getInstalledApplication( applicationKey ).isStarted() );
     }
 
     @Test
@@ -1321,6 +1450,7 @@ class ApplicationServiceImplTest
             .name( bundleName2 )
             .parentPath( ApplicationRepoServiceImpl.APPLICATIONS_ROOT )
             .data( bundleNodeData() )
+            .timestamp( Instant.parse( "2026-10-12T12:00:00Z" ) )
             .build();
 
         when( this.repoService.getApplications() ).thenReturn( Nodes.from( node1, node2 ) );
@@ -1334,12 +1464,47 @@ class ApplicationServiceImplTest
 
         assertFalse( this.service.isLocalApplication( applicationKey1 ) );
         assertNotNull( this.service.getInstalledApplication( applicationKey1 ) );
-        assertNull( this.service.getInstalledApplication( applicationKey2 ) );
+
+        // the excluded application is not installed here, it is listed from its node
+        assertNull( this.applicationRegistry.get( applicationKey2 ) );
+        final Application excluded = this.service.getInstalledApplication( applicationKey2 );
+        assertInstanceOf( PersistedApplication.class, excluded );
+        assertFalse( excluded.isCodeless() );
+        assertFalse( excluded.isStarted() );
 
         verifyInstalledEvents( applicationKey1, node1.id(), never() );
         verifyStartedEvent( applicationKey1, never() );
     }
 
+
+    @Test
+    void install_stored_applications_filtered_started_flag_ignored()
+    {
+        final String bundleName = "my.bundle";
+        final ApplicationKey applicationKey = ApplicationKey.from( bundleName );
+
+        final ApplicationRegistryImpl registry = spy( this.applicationRegistry );
+        final ApplicationServiceImpl filteredService =
+            new ApplicationServiceImpl( getBundleContext(), registry, repoService, eventPublisher, appFilterService,
+                                        new ApplicationAuditLogSupportImpl( mock( AuditLogService.class ) ) );
+
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+
+        final PropertyTree data = bundleNodeData();
+        data.setBoolean( ApplicationPropertyNames.STARTED, true );
+        final Node node = applicationNode( bundleName, data );
+
+        when( this.repoService.getApplications() ).thenReturn( Nodes.from( node ) );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( node );
+        when( this.repoService.getApplicationSource( node.id() ) ).thenReturn( createBundleSource( bundleName ) );
+
+        filteredService.installAllStoredApplications();
+
+        assertNull( registry.get( applicationKey ) );
+        assertTrue( filteredService.getInstalledApplication( applicationKey ).isStarted() );
+        verify( registry, never() ).start( applicationKey );
+        verify( this.eventPublisher, never() ).publish( argThat( new ApplicationEventMatcher( ApplicationEvents.started( applicationKey ) ) ) );
+    }
 
     @Test
     void uninstall_global_application()
