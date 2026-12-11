@@ -153,7 +153,7 @@ class ApplicationResourceServiceTest
     void start_stop_schema_application_rejected()
     {
         final Application schemaApp = mock( Application.class );
-        when( schemaApp.getClassLoader() ).thenReturn( null );
+        when( schemaApp.isCodeless() ).thenReturn( true );
         when( applicationService.getInstalledApplication( ApplicationKey.from( "com.enonic.schema" ) ) ).thenReturn( schemaApp );
 
         final ApplicationParams params = createApplicationParams( "com.enonic.app1", "com.enonic.schema" );
@@ -174,7 +174,7 @@ class ApplicationResourceServiceTest
     void installed_application_schema_flag()
     {
         final Application application = createApplication();
-        when( application.getClassLoader() ).thenReturn( null );
+        when( application.isCodeless() ).thenReturn( true );
         when( applicationService.getInstalledApplication( application.getKey() ) ).thenReturn( application );
 
         assertThat( service.getInstalledApplication( application.getKey() ).getCodeless() ).isTrue();

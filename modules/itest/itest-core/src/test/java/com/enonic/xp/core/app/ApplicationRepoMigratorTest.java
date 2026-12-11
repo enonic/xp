@@ -124,7 +124,9 @@ class ApplicationRepoMigratorTest
 
         this.repoService = new ApplicationRepoServiceImpl( nodeService );
 
-        final ApplicationFactoryServiceImpl applicationFactoryService = new ApplicationFactoryServiceImpl( bundleContext, nodeService );
+        final AppFilterServiceImpl appFilterService = new AppFilterServiceImpl( appConfig );
+        final ApplicationFactoryServiceImpl applicationFactoryService =
+            new ApplicationFactoryServiceImpl( bundleContext, nodeService, appFilterService );
         applicationFactoryService.activate();
 
         final ApplicationAuditLogSupportImpl auditLogSupport = new ApplicationAuditLogSupportImpl( mock( AuditLogService.class ) );
@@ -132,7 +134,7 @@ class ApplicationRepoMigratorTest
 
         this.applicationService = new ApplicationServiceImpl( bundleContext,
             new ApplicationRegistryImpl( bundleContext, new ApplicationListenerHub(), applicationFactoryService ), repoService,
-            new EventPublisherImpl( Executors.newSingleThreadExecutor() ), new AppFilterServiceImpl( appConfig ), auditLogSupport );
+            new EventPublisherImpl( Executors.newSingleThreadExecutor() ), appFilterService, auditLogSupport );
 
         final EventPublisher eventPublisher = mock( EventPublisher.class );
         doAnswer( invocation -> publishedEvents.add( invocation.getArgument( 0 ) ) ).when( eventPublisher ).publish( any() );

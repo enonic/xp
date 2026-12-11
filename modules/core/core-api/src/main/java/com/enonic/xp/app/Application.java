@@ -49,12 +49,10 @@ public interface Application
     /**
      * Returns the class loader loading the classes and resources of the application.
      * <p>
-     * A codeless application has none: installed from a jar without a manifest or created through
-     * {@link ApplicationDescriptorService#createOrUpdate}, it has no bundle, and its descriptor, icon and schema are served from
-     * the application repository. It is always started and can neither be started nor stopped, and its descriptor is edited
-     * through the application descriptor service.
+     * An application without a bundle on this cluster node has none: a {@link #isCodeless() codeless} application, and an
+     * application the application filter of this node excludes.
      *
-     * @return the application class loader, or {@code null} for a codeless application
+     * @return the application class loader, or {@code null} when the application has no bundle on this cluster node
      */
     ClassLoader getClassLoader();
 
@@ -103,4 +101,14 @@ public interface Application
      * @return {@code true} for a local application
      */
     boolean isLocal();
+
+    /**
+     * Returns whether the application is codeless: it exists as nodes only, installed from a jar without a manifest or created
+     * through {@link ApplicationDescriptorService#createOrUpdate}. It has no bundle on any cluster node, and its descriptor, icon
+     * and schema are served from the application repository. It is always started and can neither be started nor stopped, and
+     * its descriptor is edited through the application descriptor service.
+     *
+     * @return {@code true} for a codeless application
+     */
+    boolean isCodeless();
 }

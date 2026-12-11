@@ -17,11 +17,13 @@ import com.enonic.xp.schema.SchemaNodePropertyNames;
 import com.enonic.xp.util.Version;
 
 /**
- * The codeless application: it exists as nodes only, installed from a jar without a manifest or created through
- * {@link com.enonic.xp.app.ApplicationDescriptorService#createOrUpdate}. It has a persisted descriptor, and a schema once its cms
- * descriptor is persisted, but no bundle, hence no code, class loader or configuration. There is nothing to start or stop, it is
- * always started. Its version and system version range are the ones its persisted descriptor declares, there is no manifest to
- * read them from.
+ * The application served from its node on this cluster node: the codeless application, existing as nodes only, installed from a
+ * jar without a manifest or created through {@link com.enonic.xp.app.ApplicationDescriptorService#createOrUpdate}, and the
+ * application whose bundle is not installed here because the application filter of this cluster node excludes it. Either has a
+ * persisted descriptor, and a schema once its cms descriptor is persisted, but no bundle here, hence no code, class loader or
+ * configuration. The codeless application is always started, there is nothing to start or stop; the excluded application reports
+ * the started state of the cluster, kept on its node. The version and system version range are the ones the persisted descriptor
+ * declares, there is no manifest to read them from.
  */
 final class PersistedApplication
     implements Application
@@ -38,9 +40,15 @@ final class PersistedApplication
 
     private final VersionRange systemVersion;
 
+    private final boolean codeless;
+
+    private final boolean started;
+
     PersistedApplication( final Node applicationNode )
     {
         this.key = ApplicationKey.from( applicationNode.name().toString() );
+        this.codeless = !ApplicationHelper.hasBundle( applicationNode );
+        this.started = this.codeless || Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) );
         this.modifiedTime = ApplicationHelper.modifiedTime( applicationNode ).orElseThrow();
 
         final ApplicationDescriptor descriptor = readDescriptor( applicationNode, this.key );
@@ -125,7 +133,7 @@ final class PersistedApplication
     @Override
     public boolean isStarted()
     {
-        return true;
+        return this.started;
     }
 
     @Override
@@ -144,5 +152,11 @@ final class PersistedApplication
     public boolean isLocal()
     {
         return false;
+    }
+
+    @Override
+    public boolean isCodeless()
+    {
+        return this.codeless;
     }
 }

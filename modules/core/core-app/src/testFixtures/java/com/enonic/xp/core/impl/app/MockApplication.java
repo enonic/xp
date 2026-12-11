@@ -32,6 +32,8 @@ public class MockApplication
 
     private Bundle bundle;
 
+    private boolean codeless;
+
     @Override
     public ApplicationKey getKey()
     {
@@ -144,6 +146,17 @@ public class MockApplication
     public boolean isLocal()
     {
         return false;
+    }
+
+    @Override
+    public boolean isCodeless()
+    {
+        return this.codeless;
+    }
+
+    public void setCodeless( final boolean codeless )
+    {
+        this.codeless = codeless;
     }
 
     @Override
