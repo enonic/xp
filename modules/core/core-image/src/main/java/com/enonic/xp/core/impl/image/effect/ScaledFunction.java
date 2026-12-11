@@ -31,10 +31,11 @@ public class ScaledFunction
     }
 
     @Override
-    public int estimateResolution( final int sourceWidth, final int sourceHeight )
+    public Resolution estimateResolution( final int sourceWidth, final int sourceHeight )
     {
         final ScaleCalculator.Values values = scaleCalculator.calc( sourceWidth, sourceHeight );
 
-        return Math.multiplyExact( values.newWidth, values.newHeight );
+        return new Resolution( Math.multiplyExact( values.newWidth, values.newHeight ),
+                               Math.multiplyExact( values.viewWidth, values.viewHeight ) );
     }
 }

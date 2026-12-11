@@ -135,6 +135,50 @@ class ImageServiceImplTest
     }
 
     @Test
+    void readImage_rgb_png_with_trns_flattens_to_jpeg()
+        throws IOException
+    {
+        mockOriginalImage( "rgb-trns.png" );
+
+        final ReadImageParams readImageParams = ReadImageParams.newImageParams()
+            .contentId( contentId )
+            .binaryReference( binaryReference )
+            .mimeType( "image/jpeg" )
+            .backgroundColor( 0xFFFFFF )
+            .build();
+
+        try (InputStream stream = imageService.readImage( readImageParams ).openStream())
+        {
+            final BufferedImage decoded = ImageIO.read( stream );
+            assertEquals( 0xFFFFFFFF, decoded.getRGB( 8, 8 ) );
+        }
+    }
+
+    @Test
+    void readImage_grayscale_png_with_trns_preserves_alpha_after_rotating_and_scaling()
+        throws IOException
+    {
+        mockOriginalImage( "grayscale-trns.png" );
+
+        final ReadImageParams readImageParams = ReadImageParams.newImageParams()
+            .contentId( contentId )
+            .binaryReference( binaryReference )
+            .mimeType( "image/png" )
+            .orientation( ImageOrientation.RightTop )
+            .scaleSize( 32 )
+            .build();
+
+        try (InputStream stream = imageService.readImage( readImageParams ).openStream())
+        {
+            final BufferedImage decoded = ImageIO.read( stream );
+            assertEquals( 32, decoded.getWidth() );
+            assertEquals( 32, decoded.getHeight() );
+            assertEquals( 0, decoded.getRGB( 16, 8 ) >>> 24 );
+            assertEquals( 255, decoded.getRGB( 16, 24 ) >>> 24 );
+        }
+    }
+
+    @Test
     @Tag("progressive_disabled")
     public void readImage_progressive_disabled()
         throws IOException
