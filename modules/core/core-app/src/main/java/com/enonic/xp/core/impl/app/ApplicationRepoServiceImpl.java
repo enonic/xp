@@ -3,6 +3,7 @@ package com.enonic.xp.core.impl.app;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -62,7 +63,9 @@ public class ApplicationRepoServiceImpl
     {
         return ApplicationHelper.runAsAdmin( () -> {
             final PropertyTree data = new PropertyTree();
-            data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Millis.now() );
+            final Instant now = Millis.now();
+            data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, now );
+            data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, now );
             data.setLong( ApplicationPropertyNames.SCHEMA_REVISION, 0L );
             return this.nodeService.create( CreateNodeParams.create()
                                                 .parent( APPLICATIONS_ROOT )

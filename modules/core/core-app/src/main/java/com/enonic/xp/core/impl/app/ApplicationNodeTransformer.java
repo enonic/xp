@@ -1,5 +1,7 @@
 package com.enonic.xp.core.impl.app;
 
+import java.time.Instant;
+
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.core.internal.Millis;
@@ -38,7 +40,9 @@ class ApplicationNodeTransformer
         data.setString( ApplicationPropertyNames.MIN_SYSTEM_VERSION, app.minSystemVersion );
         data.setString( ApplicationPropertyNames.VERSION, app.version );
         data.setString( ApplicationPropertyNames.VENDOR_NAME, app.vendorName );
-        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Millis.now() );
+        final Instant now = Millis.now();
+        data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, now );
+        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, now );
         if ( !app.codeless )
         {
             data.setBinaryReference( APPLICATION_BINARY_REF, BinaryReference.from( APPLICATION_BINARY_REF ) );

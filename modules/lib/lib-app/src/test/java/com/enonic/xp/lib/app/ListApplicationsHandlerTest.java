@@ -31,6 +31,7 @@ class ListApplicationsHandlerTest
             when( application1.getMinSystemVersion() ).thenReturn( "2.0.0" );
             when( application1.getMaxSystemVersion() ).thenReturn( "3.0.0" );
             when( application1.getSystemVersion() ).thenReturn( "1.21.3" );
+            when( application1.getInstalledTime() ).thenReturn( Instant.parse( "2020-09-24T10:00:00.00Z" ) );
             when( application1.getModifiedTime() ).thenReturn( Instant.parse( "2020-09-25T10:00:00.00Z" ) );
 
             when( applicationDescriptorService.get( application1.getKey() ) ).thenAnswer( descParams -> ApplicationDescriptor.create()
@@ -47,6 +48,7 @@ class ListApplicationsHandlerTest
             when( application2.getSystemVersion() ).thenReturn( "1.2.33-SNAPSHOT" );
             when( application2.getMinSystemVersion() ).thenReturn( "5.3.11" );
             when( application2.getMaxSystemVersion() ).thenReturn( "3.0.6" );
+            when( application2.getInstalledTime() ).thenReturn( Instant.parse( "2021-09-24T10:00:00.00Z" ) );
             when( application2.getModifiedTime() ).thenReturn( Instant.parse( "2021-09-25T10:00:00.00Z" ) );
             when( application2.isSystem() ).thenReturn( true );
 

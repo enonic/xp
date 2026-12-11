@@ -26,6 +26,7 @@ import org.osgi.framework.Constants;
 
 import com.google.common.io.ByteSource;
 
+import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
@@ -207,6 +208,7 @@ class PersistedSchemaLookupTest
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
                 "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) ).build() );
             final Instant installed = applicationService.getInstalledApplication( appKey ).getModifiedTime();
+            assertEquals( installed, applicationService.getInstalledApplication( appKey ).getInstalledTime() );
 
             final ContentType before = contentTypeService.getByName( GetContentTypeParams.from( typeName ) );
             assertEquals( List.of( "street" ), inputNames( before ) );
@@ -224,6 +226,8 @@ class PersistedSchemaLookupTest
             assertEquals( 1, schemaRevision( "staticapp" ) );
             final Instant fragmentEdited = applicationService.getInstalledApplication( appKey ).getModifiedTime();
             assertThat( fragmentEdited ).isAfterOrEqualTo( installed );
+            // the install time stays through the edits of the schema
+            assertEquals( installed, applicationService.getInstalledApplication( appKey ).getInstalledTime() );
 
             // and the content type itself, written through the schema service, replaces the one shipped by the bundle
             dynamicSchemaService.createOrUpdateContentType( CreateOrUpdateContentSchemaParams.create()
@@ -234,6 +238,7 @@ class PersistedSchemaLookupTest
             assertTrue( inputNames( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) ).isEmpty() );
             assertEquals( 2, schemaRevision( "staticapp" ) );
             assertThat( applicationService.getInstalledApplication( appKey ).getModifiedTime() ).isAfterOrEqualTo( fragmentEdited );
+            assertEquals( installed, applicationService.getInstalledApplication( appKey ).getInstalledTime() );
 
             // a new version of the bundle ships its schema anew: the form fragment written through the schema service is lost,
             // which takes force; nothing changed since
@@ -248,6 +253,10 @@ class PersistedSchemaLookupTest
             applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).force( true ).build() );
             assertEquals( 0, schemaRevision( "staticapp" ) );
             assertEquals( List.of( "street" ), inputNames( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) ) );
+            // installed anew: both times are the ones of the new install
+            final Application reinstalled = applicationService.getInstalledApplication( appKey );
+            assertThat( reinstalled.getInstalledTime() ).isAfterOrEqualTo( installed );
+            assertEquals( reinstalled.getInstalledTime(), reinstalled.getModifiedTime() );
         } );
     }
 
