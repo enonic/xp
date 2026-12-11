@@ -10,8 +10,8 @@ import com.enonic.xp.core.impl.app.filter.AppFilter;
 /**
  * A change of the filter in the configuration is applied in place: the component stays, so do the components referencing it.
  * The filter decides which applications are installed on this cluster node, and whether one that is not installed here is
- * listed, started or stopped; what the changed filter says about the applications already installed on this cluster node takes
- * effect at the next start of the node.
+ * listed, started or stopped; what the changed filter says about an application this cluster node already serves, installed
+ * here or served from its node, takes effect at the next start of the node.
  */
 @Component(configurationPid = "com.enonic.xp.app")
 public class AppFilterServiceImpl
