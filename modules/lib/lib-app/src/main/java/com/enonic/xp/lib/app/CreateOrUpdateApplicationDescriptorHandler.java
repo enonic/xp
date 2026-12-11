@@ -42,16 +42,13 @@ public final class CreateOrUpdateApplicationDescriptorHandler
 
     private ScriptValue editor;
 
-    private Boolean locked;
-
     private Supplier<ApplicationDescriptorService> applicationDescriptorServiceSupplier;
 
     public ApplicationDescriptorMapper execute()
     {
         final CreateOrUpdateApplicationDescriptorParams params = CreateOrUpdateApplicationDescriptorParams.create()
             .key( ApplicationKey.from( key ) )
-            .editor( this.editor != null ? this::edit : null )
-            .locked( this.locked )
+            .editor( this::edit )
             .build();
 
         return new ApplicationDescriptorMapper( applicationDescriptorServiceSupplier.get().createOrUpdate( params ) );
@@ -213,11 +210,6 @@ public final class CreateOrUpdateApplicationDescriptorHandler
     public void setEditor( final ScriptValue editor )
     {
         this.editor = editor;
-    }
-
-    public void setLocked( final Boolean locked )
-    {
-        this.locked = locked;
     }
 
     @Override

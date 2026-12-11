@@ -23,6 +23,7 @@ import com.enonic.xp.app.CreateOrUpdateApplicationDescriptorParams;
 import com.enonic.xp.app.EditableApplicationDescriptor;
 import com.enonic.xp.core.impl.app.event.ApplicationEvents;
 import com.enonic.xp.core.internal.ApplicationBundleUtils;
+import com.enonic.xp.node.Node;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.icon.Icon;
 import com.enonic.xp.icon.IconUpdate;
@@ -133,27 +134,18 @@ public class ApplicationDescriptorServiceImpl
         final Optional<Bundle> bundle = this.applicationFactoryService.findBundle( key );
         ApplicationHelper.requireNonSystemApplication( key, bundle.filter( ApplicationBundleUtils::isSystemApplication ).isPresent() );
         ApplicationHelper.requireNonLocalApplication( key, bundle.filter( ApplicationHelper::isLocalApplication ).isPresent() );
-        // the descriptor of an application installed from a bundle is owned by its build: nothing but the flag kept on its node is set
-        final boolean fromBundle = bundle.isPresent();
-        ApplicationHelper.requireNoBundle( key, fromBundle && params.getEditor() != null );
-
         // the application nodes live in the application repository, whatever the context of the caller
-        final boolean created = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) ) == null;
+        final Node applicationNode = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) );
+        ApplicationHelper.requireNoBundle( key, bundle.isPresent() || applicationNode != null && ApplicationHelper.hasBundle( applicationNode ) );
+        final boolean created = applicationNode == null;
 
         // the descriptor is edited and read back from the persisted source the write goes to, whatever resource source the
         // context of the caller selects
         final ApplicationDescriptor current = ApplicationHelper.callWithContext( () -> get( key ) );
         final ApplicationDescriptor source = current != null ? current : ApplicationDescriptor.create().key( key ).build();
 
-        // the descriptor is left as is by a call setting nothing but the flag, unless the application is new: it gets its
-        // first descriptor all the same
-        final boolean writeDescriptor = params.getEditor() != null || current == null && !fromBundle;
-
         final EditableApplicationDescriptor edit = new EditableApplicationDescriptor( source );
-        if ( params.getEditor() != null )
-        {
-            params.getEditor().edit( edit );
-        }
+        params.getEditor().edit( edit );
 
         // an editor may write the versions the way the platform reports them: the descriptor holds semantic versions
         edit.minSystemVersion = ApplicationHelper.toSemVer( "minSystemVersion", edit.minSystemVersion );
@@ -164,23 +156,11 @@ public class ApplicationDescriptorServiceImpl
         final String yaml = YmlApplicationDescriptorSerializer.serialize( edit.build() );
 
         // the node of a new application is created once the edit is known to be valid: a rejected one leaves nothing behind
-        if ( created && writeDescriptor )
+        if ( created )
         {
             this.repoService.createApplicationNode( key );
         }
-
-        if ( writeDescriptor )
-        {
-            this.repoService.upsertApplicationDescriptor( key, yaml, iconUpdate );
-        }
-
-        // the flag is kept on the application node alone, never in the descriptor
-        final Boolean locked = params.getLocked();
-        if ( locked != null )
-        {
-            this.repoService.updateLocked( key, locked );
-            this.auditLogSupport.updateLocked( key, locked );
-        }
+        this.repoService.upsertApplicationDescriptor( key, yaml, iconUpdate );
 
         // the write moved the version of the application node: the descriptor is read back the way every reader sees it from now on
         final ApplicationDescriptor result = Objects.requireNonNull( ApplicationHelper.callWithContext( () -> get( key ) ),
@@ -188,18 +168,14 @@ public class ApplicationDescriptorServiceImpl
 
         final String iconMimeType = iconUpdate instanceof IconUpdate.Replace replace ? replace.mimeType() : null;
         final long iconSize = iconMimeType != null ? edit.icon.getSize() : 0;
-        if ( writeDescriptor && ( created || current == null ) )
+        if ( created || current == null )
         {
             this.eventPublisher.publish( ApplicationEvents.installed( key ) );
             this.auditLogSupport.createApplicationDescriptor( key, yaml, iconMimeType, iconSize );
         }
         else
         {
-            if ( writeDescriptor )
-            {
-                this.auditLogSupport.updateApplicationDescriptor( key, yaml, iconMimeType, iconSize,
-                                                                  iconUpdate instanceof IconUpdate.Remove );
-            }
+            this.auditLogSupport.updateApplicationDescriptor( key, yaml, iconMimeType, iconSize, iconUpdate instanceof IconUpdate.Remove );
             this.eventPublisher.publish(
                 ApplicationEvents.updated( key, ApplicationEvents.KIND_APPLICATION, null, ApplicationEvents.ACTION_UPDATED ) );
         }

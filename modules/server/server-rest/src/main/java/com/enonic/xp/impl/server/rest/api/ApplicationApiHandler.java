@@ -3,6 +3,7 @@ package com.enonic.xp.impl.server.rest.api;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.net.HttpHeaders;
 import com.google.common.net.MediaType;
 
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.internal.UuidHelper;
 import com.enonic.xp.event.Event;
@@ -45,6 +47,11 @@ import com.enonic.xp.web.sse.SseMessage;
  * fetches it from a URL the server can reach (with its own allow-list and checksum policy, see
  * {@code com.enonic.xp.server.management.app.cfg}), so a vhost can grant one without the other. {@code /installUrl} and
  * {@code /events} are aliases of {@code /pull} and {@code /watch}.
+ * <p>
+ * Installing over a codeless application, or over an application whose schema was modified through the schema service after it
+ * was installed, replaces what exists as nodes only: it is refused with {@code 409 Conflict} unless {@code force} is given, as a
+ * form field of {@code install} or a field of the {@code pull} body. {@code uninstall} of such an application takes
+ * {@code force} the same way and reports the refusal in its result, marked by {@code forceRequired}.
  * <p>
  * An application that has an icon reports its {@code iconHash}; {@code /icon?key=<key>&v=<iconHash>} serves the icon under the
  * {@code list} verb. With the current hash in {@code v} the response can be cached without revalidation; any other request gets
@@ -251,21 +258,28 @@ public class ApplicationApiHandler
     private WebResponse handleInstall( final WebRequest request )
         throws JsonProcessingException
     {
-        final ApplicationInfoJson result = applicationResourceService.install( multipartService.parse( request.getRawRequest() ) );
-
-        return WebResponse.create()
-            .status( HttpStatus.OK )
-            .contentType( MediaType.JSON_UTF_8 )
-            .body( OBJECT_MAPPER.writeValueAsString( result ) )
-            .build();
+        return installed( () -> applicationResourceService.install( multipartService.parse( request.getRawRequest() ) ) );
     }
 
     private WebResponse handleInstallUrl( final WebRequest request )
         throws JsonProcessingException
     {
         final ApplicationInstallParams params = OBJECT_MAPPER.readValue( request.getBodyAsString(), ApplicationInstallParams.class );
-        final ApplicationInfoJson result = applicationResourceService.installUrl( params );
+        return installed( () -> applicationResourceService.installUrl( params ) );
+    }
 
+    private WebResponse installed( final Supplier<ApplicationInfoJson> install )
+        throws JsonProcessingException
+    {
+        final ApplicationInfoJson result;
+        try
+        {
+            result = install.get();
+        }
+        catch ( ApplicationConflictException e )
+        {
+            return error( HttpStatus.CONFLICT, e.getMessage() );
+        }
         return WebResponse.create()
             .status( HttpStatus.OK )
             .contentType( MediaType.JSON_UTF_8 )

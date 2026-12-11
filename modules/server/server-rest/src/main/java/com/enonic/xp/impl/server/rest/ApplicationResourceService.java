@@ -15,10 +15,13 @@ import org.slf4j.LoggerFactory;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
 import com.enonic.xp.app.ApplicationDescriptorService;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
+import com.enonic.xp.app.UninstallApplicationParams;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.icon.Icon;
 import com.enonic.xp.impl.server.rest.model.ApplicationActionResultJson;
@@ -109,14 +112,17 @@ public class ApplicationResourceService
             throw WebException.badRequest( "Missing file item" );
         }
 
-        final Application application = this.applicationService.installGlobalApplication( appFile.getBytes() );
+        final boolean force = Boolean.parseBoolean( form.getAsString( "force" ) );
+        final Application application = this.applicationService.installGlobalApplication(
+            InstallGlobalApplicationParams.create().byteSource( appFile.getBytes() ).force( force ).build() );
         return ApplicationInfoJson.create( application, applicationDescriptorService.get( application.getKey() ), false );
     }
 
     public ApplicationInfoJson installUrl( final ApplicationInstallParams params )
     {
         final ByteSource source = applicationLoader.load( params.getUrl(), params.getSha512(), eventPublisher::publish );
-        final Application application = this.applicationService.installGlobalApplication( source );
+        final Application application = this.applicationService.installGlobalApplication(
+            InstallGlobalApplicationParams.create().byteSource( source ).force( params.isForce() ).build() );
         return ApplicationInfoJson.create( application, applicationDescriptorService.get( application.getKey() ), false );
     }
 
@@ -219,8 +225,13 @@ public class ApplicationResourceService
         {
             try
             {
-                this.applicationService.uninstallApplication( ApplicationKey.from( key ) );
+                this.applicationService.uninstallApplication(
+                    UninstallApplicationParams.create().key( ApplicationKey.from( key ) ).force( params.isForce() ).build() );
                 results.add( new ApplicationActionResultJson.ActionResult( key, true ) );
+            }
+            catch ( ApplicationConflictException e )
+            {
+                results.add( ApplicationActionResultJson.ActionResult.forceRequired( key, e.getMessage() ) );
             }
             catch ( Exception e )
             {
