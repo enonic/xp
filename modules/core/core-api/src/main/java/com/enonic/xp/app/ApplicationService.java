@@ -15,6 +15,15 @@ public interface ApplicationService
 
     boolean isLocalApplication( ApplicationKey key );
 
+    /**
+     * Returns whether this cluster node runs the application: it is installed here, or the application filter of this node
+     * accepts it. An application the filter excludes is listed from its node, with its descriptor and icon, but is neither
+     * started nor stopped here, and a codeless one the filter excludes serves its schema on the other cluster nodes only.
+     *
+     * @return {@code true} when this cluster node runs the application
+     */
+    boolean isPermittedApplication( ApplicationKey key );
+
     void startApplication( ApplicationKey key );
 
     void stopApplication( ApplicationKey key );
