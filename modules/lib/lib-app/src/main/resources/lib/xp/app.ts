@@ -34,8 +34,13 @@ export interface Application {
     minSystemVersion: string | null;
     maxSystemVersion: string | null;
     /**
+     * When the application was last installed or created. An install over the installed application moves it; a change of
+     * its schema, descriptor or icon through the Schema and App libraries leaves it.
+     */
+    installedTime: string | null;
+    /**
      * When the application was last installed or created, or its schema, descriptor or icon last changed through the
-     * Schema and App libraries, whichever is later.
+     * Schema and App libraries, whichever is later. Equal to {@link installedTime} until the first change.
      */
     modifiedTime: string | null;
     started: boolean;

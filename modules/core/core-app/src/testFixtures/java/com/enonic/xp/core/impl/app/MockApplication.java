@@ -87,6 +87,12 @@ public class MockApplication
     }
 
     @Override
+    public Instant getInstalledTime()
+    {
+        return null;
+    }
+
+    @Override
     public Instant getModifiedTime()
     {
         return null;

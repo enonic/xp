@@ -8,7 +8,17 @@ class ApplicationPropertyNames
 
     static final String VENDOR_NAME = "vendorName";
 
+    /**
+     * When the application was last installed or created, or its schema, descriptor or icon last changed through the schema and
+     * descriptor APIs, whichever is later.
+     */
     static final String MODIFIED_TIME = "modifiedTime";
+
+    /**
+     * When the application was last installed from a bundle or created: an install over the installed application moves it, a
+     * change of the schema, descriptor or icon leaves it.
+     */
+    static final String INSTALLED_TIME = "installedTime";
 
     static final String VERSION = "version";
 

@@ -29,6 +29,7 @@ class GetApplicationHandlerTest
             when( application.getSystemVersion() ).thenReturn( ( "4.2.3-SNAPSHOT" ) );
             when( application.getMinSystemVersion() ).thenReturn( "2.0.0" );
             when( application.getMaxSystemVersion() ).thenReturn( "3.0.0" );
+            when( application.getInstalledTime() ).thenReturn( Instant.parse( "2020-09-24T10:00:00.00Z" ) );
             when( application.getModifiedTime() ).thenReturn( Instant.parse( "2020-09-25T10:00:00.00Z" ) );
             when( application.isStarted() ).thenReturn( true );
             when( application.isSystem() ).thenReturn( true );

@@ -33,7 +33,7 @@ public final class ApplicationImpl
 
     private final boolean persisted;
 
-    private final Supplier<Optional<Instant>> persistedModifiedTime;
+    private final Supplier<Optional<ApplicationTimes>> persistedTimes;
 
     private volatile DescriptorVersions descriptorVersions;
 
@@ -68,21 +68,21 @@ public final class ApplicationImpl
     }
 
     /**
-     * @param persisted             whether the application has a node in the application repository, holding its descriptor: its
-     *                              versions are then the ones the persisted descriptor declares
-     * @param persistedModifiedTime reads the modification time kept on the node of the application, see
-     *                              {@link Application#getModifiedTime()}; empty when the application has no node, the bundle's own
-     *                              time is reported then
+     * @param persisted      whether the application has a node in the application repository, holding its descriptor: its
+     *                       versions are then the ones the persisted descriptor declares
+     * @param persistedTimes reads the install and modification times kept on the node of the application, see
+     *                       {@link Application#getInstalledTime()} and {@link Application#getModifiedTime()}; empty when the
+     *                       application has no node, the bundle's own time is reported for both then
      */
     public ApplicationImpl( final Bundle bundle, final ApplicationUrlResolver urlResolver, final ClassLoader classLoader,
-                            final boolean persisted, final Supplier<Optional<Instant>> persistedModifiedTime )
+                            final boolean persisted, final Supplier<Optional<ApplicationTimes>> persistedTimes )
     {
         this.bundle = bundle;
         this.key = ApplicationHelper.getApplicationKey( bundle );
         this.systemVersion = ApplicationHelper.parseVersionRange( getHeader( ApplicationManifestConstants.X_SYSTEM_VERSION, null ) );
         this.urlResolver = urlResolver;
         this.persisted = persisted;
-        this.persistedModifiedTime = persistedModifiedTime;
+        this.persistedTimes = persistedTimes;
         this.classLoader = classLoader != null ? classLoader : new BundleClassLoader( this.bundle );
         this.capabilities = ApplicationHelper.getCapabilities( bundle );
     }
@@ -196,9 +196,20 @@ public final class ApplicationImpl
     }
 
     @Override
+    public Instant getInstalledTime()
+    {
+        return this.persistedTimes.get().map( ApplicationTimes::installed ).orElseGet( this::bundleTime );
+    }
+
+    @Override
     public Instant getModifiedTime()
     {
-        return this.persistedModifiedTime.get().orElseGet( () -> Instant.ofEpochMilli( this.bundle.getLastModified() ) );
+        return this.persistedTimes.get().map( ApplicationTimes::modified ).orElseGet( this::bundleTime );
+    }
+
+    private Instant bundleTime()
+    {
+        return Instant.ofEpochMilli( this.bundle.getLastModified() );
     }
 
     @Override

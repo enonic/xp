@@ -20,6 +20,7 @@ assert.assertJsonEquals({
     systemVersion: '4.2.3-SNAPSHOT',
     minSystemVersion: '2.0.0',
     maxSystemVersion: '3.0.0',
+    installedTime: '2020-09-24T10:00:00Z',
     modifiedTime: '2020-09-25T10:00:00Z',
     started: true,
     system: true,

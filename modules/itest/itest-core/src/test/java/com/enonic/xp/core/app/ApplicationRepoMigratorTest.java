@@ -274,6 +274,7 @@ class ApplicationRepoMigratorTest
     private void describe( final Node node, final int rootPathLength, final List<String> lines )
     {
         final PropertyTree data = node.data().copy();
+        data.removeProperties( "installedTime" );
         data.removeProperties( "modifiedTime" );
         final Set<String> binaries = node.getAttachedBinaries()
             .stream()
