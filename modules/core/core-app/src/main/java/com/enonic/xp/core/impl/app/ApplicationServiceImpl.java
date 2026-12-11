@@ -168,7 +168,7 @@ public final class ApplicationServiceImpl
      */
     private void requirePermittedApplication( final ApplicationKey key )
     {
-        if ( this.registry.get( key ) == null && !appFilterService.accept( key ) )
+        if ( !isPermittedApplication( key ) )
         {
             throw new ApplicationBundleException( String.format( "Application %s is not permitted on this instance", key ) );
         }
@@ -223,6 +223,12 @@ public final class ApplicationServiceImpl
     public boolean isLocalApplication( final ApplicationKey key )
     {
         return localApplicationSet.contains( key );
+    }
+
+    @Override
+    public boolean isPermittedApplication( final ApplicationKey key )
+    {
+        return this.registry.get( key ) != null || appFilterService.accept( key );
     }
 
     @Override

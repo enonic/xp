@@ -1320,6 +1320,22 @@ class ApplicationServiceImplTest
     }
 
     @Test
+    void isPermittedApplication_by_filter_unless_installed()
+    {
+        final ApplicationKey accepted = ApplicationKey.from( "accepted" );
+        final ApplicationKey excluded = ApplicationKey.from( "excluded" );
+        final ApplicationKey installed = ApplicationKey.from( "installed" );
+        when( appFilterService.accept( excluded ) ).thenReturn( false );
+        when( appFilterService.accept( installed ) ).thenReturn( false );
+        applicationRegistry.registerApplication( deployAppBundle( "installed" ) );
+
+        assertTrue( this.service.isPermittedApplication( accepted ) );
+        assertFalse( this.service.isPermittedApplication( excluded ) );
+        // installed before the filter changed: it runs here until the next start of the node
+        assertTrue( this.service.isPermittedApplication( installed ) );
+    }
+
+    @Test
     void install_global_denied()
     {
         when( appFilterService.accept( any( ApplicationKey.class ) ) ).thenReturn( false );
