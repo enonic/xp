@@ -53,7 +53,7 @@ final class PersistedApplication
         this.key = ApplicationKey.from( applicationNode.name().toString() );
         this.codeless = !ApplicationHelper.hasBundle( applicationNode );
         this.started = this.codeless || Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) );
-        this.times = ApplicationHelper.times( applicationNode ).orElseThrow();
+        this.times = ApplicationHelper.times( applicationNode );
 
         final ApplicationDescriptor descriptor = readDescriptor( applicationNode, this.key );
         this.version = descriptor != null

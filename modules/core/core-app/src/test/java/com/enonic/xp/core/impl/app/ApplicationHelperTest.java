@@ -4,7 +4,6 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -195,8 +194,7 @@ class ApplicationHelperTest
         data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, modified );
         final Node node = Node.create().id( new NodeId() ).name( "myapp" ).parentPath( NodePath.ROOT ).data( data ).build();
 
-        assertEquals( Optional.of( new ApplicationTimes( installed, modified ) ), ApplicationHelper.times( node ) );
-        assertEquals( Optional.empty(), ApplicationHelper.times( null ) );
+        assertEquals( new ApplicationTimes( installed, modified ), ApplicationHelper.times( node ) );
     }
 
     private static ApplicationUrlResolver descriptorResolver( final ApplicationKey key, final String path, final String yaml )
