@@ -83,7 +83,7 @@ class ManagementApiScopeTest
     @Test
     void reading_requires_the_read_scope()
     {
-        assertRequires( "global.read", withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "content.read" ) );
+        assertRequires( "global.read", withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "cms.read" ) );
         assertRequires( "global.read", withToken( snapshots, request( HttpMethod.GET, "/server:snapshot" ) ) );
     }
 
@@ -91,8 +91,8 @@ class ManagementApiScopeTest
     void changing_requires_the_scope()
     {
         assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot" ), "global.read" ) );
-        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot/a/restore" ), "content" ) );
-        assertRequires( "global", withToken( snapshots, request( HttpMethod.DELETE, "/server:snapshot/a" ), "content" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot/a/restore" ), "cms" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.DELETE, "/server:snapshot/a" ), "cms" ) );
     }
 
     @Test
@@ -100,15 +100,15 @@ class ManagementApiScopeTest
     {
         assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "global.read" ).getStatus() );
         assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "global" ).getStatus() );
-        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "content.read" ).getStatus() );
-        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "content" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "cms.read" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "cms" ).getStatus() );
         assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "global.read" ).getStatus() );
     }
 
     @Test
     void an_area_of_its_own_takes_its_own_scopes()
     {
-        assertRequires( "content.read", withToken( projects, request( HttpMethod.GET, "/server:project" ), "app.read" ) );
+        assertRequires( "cms.read", withToken( projects, request( HttpMethod.GET, "/server:project" ), "app.read" ) );
         assertRequires( "app.read", withToken( applications, request( HttpMethod.GET, "/server:app" ), "iam.read" ) );
         assertRequires( "iam.read", withToken( idProviders, request( HttpMethod.GET, "/server:idprovider" ), "app.read" ) );
     }

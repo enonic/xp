@@ -39,7 +39,7 @@ public abstract class ManagementApiHandler
 
     private static final Pattern PLACEHOLDER = Pattern.compile( "\\{([a-zA-Z]+)}" );
 
-    private static final Area CONTENT = new Area( XpScopes.CONTENT_READ, XpScopes.CONTENT );
+    private static final Area CONTENT = new Area( XpScopes.CMS_READ, XpScopes.CMS );
 
     private static final Area APP = new Area( XpScopes.APP_READ, XpScopes.GLOBAL );
 

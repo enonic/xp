@@ -37,12 +37,12 @@ public final class XpScopes
     /**
      * Content and projects.
      */
-    public static final String CONTENT = "content";
+    public static final String CMS = "cms";
 
     /**
      * Reading content and projects.
      */
-    public static final String CONTENT_READ = "content.read";
+    public static final String CMS_READ = "cms.read";
 
     /**
      * Reading which applications are installed and how they are doing.
@@ -70,12 +70,12 @@ public final class XpScopes
 
     private static Scopes build()
     {
-        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Do everything you can do", List.of( GLOBAL_READ, CONTENT ) ),
+        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Do everything you can do", List.of( GLOBAL_READ, CMS ) ),
                                      scope( GLOBAL_READ, "Read-only access to everything",
                                             "Read everything you can read, including users, settings and all data",
-                                            List.of( CONTENT_READ, APP_READ, IAM_READ ) ),
-                                     scope( CONTENT, "Manage content", "Read and change content and projects", List.of( CONTENT_READ ) ),
-                                     scope( CONTENT_READ, "Read content", "Read content and projects", List.of() ),
+                                            List.of( CMS_READ, APP_READ, IAM_READ ) ),
+                                     scope( CMS, "Manage content", "Read and change content and projects", List.of( CMS_READ ) ),
+                                     scope( CMS_READ, "Read content", "Read content and projects", List.of() ),
                                      scope( APP_READ, "Read applications", "Read which applications are installed", List.of() ),
                                      scope( IAM_READ, "Read users", "Read ID providers and their users, groups and roles",
                                             List.of() ) ) );

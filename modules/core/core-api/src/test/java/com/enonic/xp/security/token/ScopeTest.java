@@ -63,9 +63,9 @@ class ScopeTest
     void xp_scopes()
     {
         final Scopes xp = XpScopes.all();
-        assertThat( xp.getIds() ).containsExactly( "global", "global.read", "content", "content.read", "app.read", "iam.read" );
-        assertThat( xp.expand( Set.of( "content" ) ) ).containsExactlyInAnyOrder( "content", "content.read" );
-        assertThat( xp.expand( Set.of( "global.read" ) ) ).containsExactlyInAnyOrder( "global.read", "content.read", "app.read", "iam.read" );
+        assertThat( xp.getIds() ).containsExactly( "global", "global.read", "cms", "cms.read", "app.read", "iam.read" );
+        assertThat( xp.expand( Set.of( "cms" ) ) ).containsExactlyInAnyOrder( "cms", "cms.read" );
+        assertThat( xp.expand( Set.of( "global.read" ) ) ).containsExactlyInAnyOrder( "global.read", "cms.read", "app.read", "iam.read" );
         assertThat( xp.expand( Set.of( "global" ) ) ).containsExactlyInAnyOrder( xp.getIds().toArray( String[]::new ) );
         assertThat( xp.expand( Set.of( "app.read" ) ) ).containsExactly( "app.read" );
     }
@@ -79,9 +79,9 @@ class ScopeTest
             assertThat( scope.getTitle() ).isNotEqualTo( scope.getId() );
             assertThat( scope.getDescription() ).isNotBlank();
         } );
-        final Scope readContent = XpScopes.all().get( "content.read" ).orElseThrow();
-        assertThat( readContent.getTitleI18nKey() ).isEqualTo( "system.scope.content.read.title" );
-        assertThat( readContent.getDescriptionI18nKey() ).isEqualTo( "system.scope.content.read.description" );
+        final Scope readContent = XpScopes.all().get( "cms.read" ).orElseThrow();
+        assertThat( readContent.getTitleI18nKey() ).isEqualTo( "system.scope.cms.read.title" );
+        assertThat( readContent.getDescriptionI18nKey() ).isEqualTo( "system.scope.cms.read.description" );
         assertThat( XpScopes.all().get( "global" ).orElseThrow().getTitleI18nKey() ).isEqualTo( "system.scope.global.title" );
         assertThat( XpScopes.all().get( "global.read" ).orElseThrow().getTitleI18nKey() )
             .isEqualTo( "system.scope.global.read.title" );

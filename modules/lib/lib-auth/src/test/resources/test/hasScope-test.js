@@ -5,7 +5,7 @@ exports.hasWriteAndRead = function () {
     t.assertEquals(true, auth.hasScope('com.example.orders:write'));
     t.assertEquals(true, auth.hasScope('com.example.orders:read'));
     t.assertEquals(true, auth.hasScope('openid'));
-    t.assertEquals(false, auth.hasScope('content.read'));
+    t.assertEquals(false, auth.hasScope('cms.read'));
 };
 
 exports.hasReadOnly = function () {
