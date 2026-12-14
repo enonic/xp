@@ -1,6 +1,5 @@
 package com.enonic.xp.security.token;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -11,11 +10,12 @@ import com.enonic.xp.app.ApplicationKey;
 
 /**
  * The scopes XP defines for its own facilities. {@link #GLOBAL} is everything and {@link #GLOBAL_READ} reading
- * everything. An area that is worth granting on its own has a scope named after it, for full access to the area, and
- * one for reading it, {@code <area>.read}, which the former includes.
+ * everything. Narrower scopes, named {@code <area>} and {@code <area>.read}, exist where granting an area on its own
+ * stays within it: changing applications or users is as good as everything, so only reading them has a scope.
  * <p>
- * XP's management APIs accept them: reading an API takes the read scope of its area, anything else the area's own. An
- * API in no area takes the global ones. An application's API may accept them too.
+ * XP's management APIs accept them: reading an API takes the read scope of its area, anything else the area's own, or
+ * {@link #GLOBAL} where the area has none. An API in no area takes the global ones. An application's API may accept
+ * them too.
  * <p>
  * Their ids have no application prefix, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
  * phrases word them, and the titles and descriptions here are what is shown in a language it has no phrase for.
@@ -24,16 +24,6 @@ import com.enonic.xp.app.ApplicationKey;
 @NullMarked
 public final class XpScopes
 {
-    /**
-     * Content and projects.
-     */
-    public static final String CONTENT = "content";
-
-    /**
-     * Applications: installing, starting and stopping them.
-     */
-    public static final String APP = "app";
-
     /**
      * Everything.
      */
@@ -44,7 +34,25 @@ public final class XpScopes
      */
     public static final String GLOBAL_READ = "global.read";
 
-    private static final List<String> AREAS = List.of( CONTENT, APP );
+    /**
+     * Content and projects.
+     */
+    public static final String CONTENT = "content";
+
+    /**
+     * Reading content and projects.
+     */
+    public static final String CONTENT_READ = "content.read";
+
+    /**
+     * Reading which applications are installed and how they are doing.
+     */
+    public static final String APP_READ = "app.read";
+
+    /**
+     * Reading id providers and their users, groups and roles.
+     */
+    public static final String USER_READ = "user.read";
 
     private static final Scopes ALL = build();
 
@@ -53,17 +61,7 @@ public final class XpScopes
     }
 
     /**
-     * The read scope of an area, or of everything: {@code <area>.read}.
-     *
-     * @param area an area's scope, or {@link #GLOBAL}
-     */
-    public static String read( final String area )
-    {
-        return area + ".read";
-    }
-
-    /**
-     * XP's scopes: the widest first, then each area's scope followed by its read scope.
+     * XP's scopes: the widest first.
      */
     public static Scopes all()
     {
@@ -72,22 +70,15 @@ public final class XpScopes
 
     private static Scopes build()
     {
-        final List<Scope> scopes = new ArrayList<>();
-        final List<String> everything = new ArrayList<>( AREAS );
-        everything.add( GLOBAL_READ );
-        scopes.add( scope( GLOBAL, "Full access", "Do everything you can do", everything ) );
-        scopes.add( scope( GLOBAL_READ, "Read-only access to everything",
-                           "Read everything you can read, including users, settings and all data",
-                           AREAS.stream().map( XpScopes::read ).toList() ) );
-        add( scopes, CONTENT, "content", "content and projects" );
-        add( scopes, APP, "applications", "applications" );
-        return Scopes.from( scopes );
-    }
-
-    private static void add( final List<Scope> scopes, final String area, final String name, final String what )
-    {
-        scopes.add( scope( area, "Manage " + name, "Read and change " + what, List.of( read( area ) ) ) );
-        scopes.add( scope( read( area ), "Read " + name, "Read " + what, List.of() ) );
+        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Do everything you can do", List.of( GLOBAL_READ, CONTENT ) ),
+                                     scope( GLOBAL_READ, "Read-only access to everything",
+                                            "Read everything you can read, including users, settings and all data",
+                                            List.of( CONTENT_READ, APP_READ, USER_READ ) ),
+                                     scope( CONTENT, "Manage content", "Read and change content and projects", List.of( CONTENT_READ ) ),
+                                     scope( CONTENT_READ, "Read content", "Read content and projects", List.of() ),
+                                     scope( APP_READ, "Read applications", "Read which applications are installed", List.of() ),
+                                     scope( USER_READ, "Read users", "Read ID providers and their users, groups and roles",
+                                            List.of() ) ) );
     }
 
     private static Scope scope( final String id, final String title, final String description, final List<String> includes )

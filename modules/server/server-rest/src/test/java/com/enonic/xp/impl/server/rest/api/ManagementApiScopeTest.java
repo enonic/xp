@@ -9,11 +9,14 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.content.ContentService;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
+import com.enonic.xp.impl.server.rest.ApplicationResourceService;
+import com.enonic.xp.portal.sse.SseManager;
 import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.project.Projects;
 import com.enonic.xp.repository.Repositories;
 import com.enonic.xp.repository.RepositoryService;
 import com.enonic.xp.security.PrincipalKey;
+import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
@@ -24,6 +27,7 @@ import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
+import com.enonic.xp.web.multipart.MultipartService;
 
 import static com.enonic.xp.impl.server.rest.api.ManagementApiTestSupport.request;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,6 +46,10 @@ class ManagementApiScopeTest
 
     private ProjectApiHandler projects;
 
+    private ApplicationApiHandler applications;
+
+    private IdProviderApiHandler idProviders;
+
     @BeforeEach
     void setUp()
     {
@@ -52,6 +60,9 @@ class ManagementApiScopeTest
         final ProjectService projectService = mock( ProjectService.class );
         when( projectService.list() ).thenReturn( Projects.create().build() );
         projects = new ProjectApiHandler( projectService, mock( ContentService.class ), XpScopes::all );
+        applications = new ApplicationApiHandler( mock( ApplicationResourceService.class ), mock( MultipartService.class ),
+                                                  mock( SseManager.class ), XpScopes::all );
+        idProviders = new IdProviderApiHandler( mock( SecurityService.class ), XpScopes::all );
     }
 
     private static WebResponse withToken( final ManagementApiHandler handler, final WebRequest request, final String... tokenScope )
@@ -80,7 +91,7 @@ class ManagementApiScopeTest
     void changing_requires_the_scope()
     {
         assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot" ), "global.read" ) );
-        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot/a/restore" ), "app" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot/a/restore" ), "content" ) );
         assertRequires( "global", withToken( snapshots, request( HttpMethod.DELETE, "/server:snapshot/a" ), "content" ) );
     }
 
@@ -97,7 +108,17 @@ class ManagementApiScopeTest
     @Test
     void an_area_of_its_own_takes_its_own_scopes()
     {
-        assertRequires( "content.read", withToken( projects, request( HttpMethod.GET, "/server:project" ), "app" ) );
+        assertRequires( "content.read", withToken( projects, request( HttpMethod.GET, "/server:project" ), "app.read" ) );
+        assertRequires( "app.read", withToken( applications, request( HttpMethod.GET, "/server:app" ), "user.read" ) );
+        assertRequires( "user.read", withToken( idProviders, request( HttpMethod.GET, "/server:idprovider" ), "app.read" ) );
+    }
+
+    @Test
+    void changing_an_area_without_a_scope_of_its_own_requires_the_global_scope()
+    {
+        assertRequires( "global", withToken( applications, request( HttpMethod.POST, "/server:app/start" ), "app.read", "global.read" ) );
+        assertEquals( Set.of( "app.read", "global" ), applications.getSupportedScopes() );
+        assertEquals( Set.of( "user.read" ), idProviders.getSupportedScopes() );
     }
 
     @Test

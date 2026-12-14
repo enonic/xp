@@ -39,20 +39,26 @@ public abstract class ManagementApiHandler
 
     private static final Pattern PLACEHOLDER = Pattern.compile( "\\{([a-zA-Z]+)}" );
 
+    private static final Area CONTENT = new Area( XpScopes.CONTENT_READ, XpScopes.CONTENT );
+
+    private static final Area APP = new Area( XpScopes.APP_READ, XpScopes.GLOBAL );
+
+    private static final Area USER = new Area( XpScopes.USER_READ, XpScopes.GLOBAL );
+
+    private static final Area NONE = new Area( XpScopes.GLOBAL_READ, XpScopes.GLOBAL );
+
     /**
-     * The area of XP each management API belongs to, which names the scope a request requires: {@code <area>.read}
-     * for reading, {@code <area>} for anything else. An API in no area of its own requires the global scopes. As the
-     * scope depends on the request, the APIs are registered without a scope and check it themselves, once the route
-     * is known. An API that is not listed requires no scope.
+     * The area of XP each management API belongs to, which names the scope a request requires: one for reading, one
+     * for anything else. An API in no area of its own requires the global scopes. As the scope depends on the
+     * request, the APIs are registered without a scope and check it themselves, once the route is known. An API that
+     * is not listed requires no scope.
      */
-    private static final Map<String, String> AREAS =
-        Map.ofEntries( Map.entry( "server:content", XpScopes.CONTENT ), Map.entry( "server:project", XpScopes.CONTENT ),
-                       Map.entry( "server:app", XpScopes.APP ), Map.entry( "server:repo", XpScopes.GLOBAL ),
-                       Map.entry( "server:index", XpScopes.GLOBAL ), Map.entry( "server:snapshot", XpScopes.GLOBAL ),
-                       Map.entry( "server:dump", XpScopes.GLOBAL ), Map.entry( "server:export", XpScopes.GLOBAL ),
-                       Map.entry( "server:idprovider", XpScopes.GLOBAL ), Map.entry( "server:system", XpScopes.GLOBAL ),
-                       Map.entry( "server:task", XpScopes.GLOBAL ), Map.entry( "server:scheduler", XpScopes.GLOBAL ),
-                       Map.entry( "server:auditlog", XpScopes.GLOBAL ) );
+    private static final Map<String, Area> AREAS =
+        Map.ofEntries( Map.entry( "server:content", CONTENT ), Map.entry( "server:project", CONTENT ), Map.entry( "server:app", APP ),
+                       Map.entry( "server:idprovider", USER ), Map.entry( "server:repo", NONE ), Map.entry( "server:index", NONE ),
+                       Map.entry( "server:snapshot", NONE ), Map.entry( "server:dump", NONE ), Map.entry( "server:export", NONE ),
+                       Map.entry( "server:system", NONE ), Map.entry( "server:task", NONE ), Map.entry( "server:scheduler", NONE ),
+                       Map.entry( "server:auditlog", NONE ) );
 
     private final String descriptorKey;
 
@@ -151,6 +157,10 @@ public abstract class ManagementApiHandler
         return new Match( apiPath, Optional.empty(), Map.of(), pathMatched );
     }
 
+    private record Area(String read, String change)
+    {
+    }
+
     private record Match(String apiPath, Optional<Route> route, Map<String, String> pathParams, boolean pathMatched)
     {
     }
@@ -172,7 +182,7 @@ public abstract class ManagementApiHandler
     private Optional<String> scopeOf( final Route route )
     {
         return Optional.ofNullable( AREAS.get( descriptorKey ) )
-            .map( area -> route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? XpScopes.read( area ) : area );
+            .map( area -> route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? area.read : area.change );
     }
 
     protected final WebResponse json( final Object body )
