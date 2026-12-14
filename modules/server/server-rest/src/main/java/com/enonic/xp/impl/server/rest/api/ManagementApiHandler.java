@@ -43,7 +43,7 @@ public abstract class ManagementApiHandler
 
     private static final Area APP = new Area( XpScopes.APP_READ, XpScopes.GLOBAL );
 
-    private static final Area USER = new Area( XpScopes.USER_READ, XpScopes.GLOBAL );
+    private static final Area IAM = new Area( XpScopes.IAM_READ, XpScopes.GLOBAL );
 
     private static final Area NONE = new Area( XpScopes.GLOBAL_READ, XpScopes.GLOBAL );
 
@@ -55,7 +55,7 @@ public abstract class ManagementApiHandler
      */
     private static final Map<String, Area> AREAS =
         Map.ofEntries( Map.entry( "server:content", CONTENT ), Map.entry( "server:project", CONTENT ), Map.entry( "server:app", APP ),
-                       Map.entry( "server:idprovider", USER ), Map.entry( "server:repo", NONE ), Map.entry( "server:index", NONE ),
+                       Map.entry( "server:idprovider", IAM ), Map.entry( "server:repo", NONE ), Map.entry( "server:index", NONE ),
                        Map.entry( "server:snapshot", NONE ), Map.entry( "server:dump", NONE ), Map.entry( "server:export", NONE ),
                        Map.entry( "server:system", NONE ), Map.entry( "server:task", NONE ), Map.entry( "server:scheduler", NONE ),
                        Map.entry( "server:auditlog", NONE ) );

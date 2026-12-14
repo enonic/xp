@@ -52,7 +52,7 @@ public final class XpScopes
     /**
      * Reading id providers and their users, groups and roles.
      */
-    public static final String USER_READ = "user.read";
+    public static final String IAM_READ = "iam.read";
 
     private static final Scopes ALL = build();
 
@@ -73,11 +73,11 @@ public final class XpScopes
         return Scopes.from( List.of( scope( GLOBAL, "Full access", "Do everything you can do", List.of( GLOBAL_READ, CONTENT ) ),
                                      scope( GLOBAL_READ, "Read-only access to everything",
                                             "Read everything you can read, including users, settings and all data",
-                                            List.of( CONTENT_READ, APP_READ, USER_READ ) ),
+                                            List.of( CONTENT_READ, APP_READ, IAM_READ ) ),
                                      scope( CONTENT, "Manage content", "Read and change content and projects", List.of( CONTENT_READ ) ),
                                      scope( CONTENT_READ, "Read content", "Read content and projects", List.of() ),
                                      scope( APP_READ, "Read applications", "Read which applications are installed", List.of() ),
-                                     scope( USER_READ, "Read users", "Read ID providers and their users, groups and roles",
+                                     scope( IAM_READ, "Read users", "Read ID providers and their users, groups and roles",
                                             List.of() ) ) );
     }
 

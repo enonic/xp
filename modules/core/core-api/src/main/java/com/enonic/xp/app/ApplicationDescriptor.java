@@ -9,7 +9,6 @@ import com.enonic.xp.icon.Icon;
 import com.enonic.xp.schema.LocalizedText;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
-import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.util.GenericValue;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -64,8 +63,6 @@ public final class ApplicationDescriptor
                                                                  "Scope [%s] of application [%s] includes [%s], which is not another scope of the application",
                                                                  scope.name(), key, included ) );
             final String id = key + ":" + scope.name();
-            checkArgument( XpScopes.all().get( id ).isEmpty(), "Scope [%s] of application [%s] would be XP's scope [%s]", scope.name(), key,
-                           id );
             return Scope.create()
                 .id( id )
                 .application( key )

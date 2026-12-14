@@ -47,7 +47,7 @@ class ScopeRegistryTest
 
     private static final ApplicationKey SHOP = ApplicationKey.from( "com.example.shop" );
 
-    private static final String[] XP = {"global", "global.read", "content", "content.read", "app.read", "user.read"};
+    private static final String[] XP = {"global", "global.read", "content", "content.read", "app.read", "iam.read"};
 
     private final ApplicationService applicationService = mock( ApplicationService.class );
 

@@ -109,8 +109,8 @@ class ManagementApiScopeTest
     void an_area_of_its_own_takes_its_own_scopes()
     {
         assertRequires( "content.read", withToken( projects, request( HttpMethod.GET, "/server:project" ), "app.read" ) );
-        assertRequires( "app.read", withToken( applications, request( HttpMethod.GET, "/server:app" ), "user.read" ) );
-        assertRequires( "user.read", withToken( idProviders, request( HttpMethod.GET, "/server:idprovider" ), "app.read" ) );
+        assertRequires( "app.read", withToken( applications, request( HttpMethod.GET, "/server:app" ), "iam.read" ) );
+        assertRequires( "iam.read", withToken( idProviders, request( HttpMethod.GET, "/server:idprovider" ), "app.read" ) );
     }
 
     @Test
@@ -118,7 +118,7 @@ class ManagementApiScopeTest
     {
         assertRequires( "global", withToken( applications, request( HttpMethod.POST, "/server:app/start" ), "app.read", "global.read" ) );
         assertEquals( Set.of( "app.read", "global" ), applications.getSupportedScopes() );
-        assertEquals( Set.of( "user.read" ), idProviders.getSupportedScopes() );
+        assertEquals( Set.of( "iam.read" ), idProviders.getSupportedScopes() );
     }
 
     @Test
