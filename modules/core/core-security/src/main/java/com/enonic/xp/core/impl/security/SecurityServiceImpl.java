@@ -952,6 +952,7 @@ public final class SecurityServiceImpl
                                                                     .name( createIdProviderParams.getKey().toString() )
                                                                     .data( data )
                                                                     .permissions( idProviderNodePermissions )
+                                                                    .refresh( RefreshMode.ALL )
                                                                     .build() );
 
                 nodeService.create( CreateNodeParams.create()
