@@ -952,21 +952,20 @@ public final class SecurityServiceImpl
                                                                     .name( createIdProviderParams.getKey().toString() )
                                                                     .data( data )
                                                                     .permissions( idProviderNodePermissions )
-                                                                    .refresh( RefreshMode.ALL )
                                                                     .build() );
 
                 nodeService.create( CreateNodeParams.create()
                                         .parent( idProviderNode.path() )
                                         .name( IdProviderNodeTranslator.USER_FOLDER_NODE_NAME )
                                         .permissions( usersNodePermissions )
-                                        .refresh( RefreshMode.ALL )
                                         .build() );
                 nodeService.create( CreateNodeParams.create()
                                         .parent( idProviderNode.path() )
                                         .name( IdProviderNodeTranslator.GROUP_FOLDER_NODE_NAME )
                                         .permissions( groupsNodePermissions )
-                                        .refresh( RefreshMode.ALL )
                                         .build() );
+
+                nodeService.refresh( RefreshMode.ALL );
 
                 return idProviderNode;
             } );
