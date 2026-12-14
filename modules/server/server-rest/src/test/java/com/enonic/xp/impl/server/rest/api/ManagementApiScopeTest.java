@@ -6,8 +6,11 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
+import com.enonic.xp.project.ProjectService;
+import com.enonic.xp.project.Projects;
 import com.enonic.xp.repository.Repositories;
 import com.enonic.xp.repository.RepositoryService;
 import com.enonic.xp.security.PrincipalKey;
@@ -37,6 +40,8 @@ class ManagementApiScopeTest
 
     private SnapshotApiHandler snapshots;
 
+    private ProjectApiHandler projects;
+
     @BeforeEach
     void setUp()
     {
@@ -44,6 +49,9 @@ class ManagementApiScopeTest
         when( repositoryService.list() ).thenReturn( Repositories.empty() );
         repositories = new RepositoryApiHandler( repositoryService, XpScopes::all );
         snapshots = new SnapshotApiHandler( mock( SnapshotService.class ), mock( TaskService.class ), XpScopes::all );
+        final ProjectService projectService = mock( ProjectService.class );
+        when( projectService.list() ).thenReturn( Projects.create().build() );
+        projects = new ProjectApiHandler( projectService, mock( ContentService.class ), XpScopes::all );
     }
 
     private static WebResponse withToken( final ManagementApiHandler handler, final WebRequest request, final String... tokenScope )
@@ -62,26 +70,34 @@ class ManagementApiScopeTest
     }
 
     @Test
-    void reading_requires_the_read_scope_of_the_area()
+    void reading_requires_the_read_scope()
     {
-        assertRequires( "read:repo", withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "read:content" ) );
-        assertRequires( "read:repo", withToken( snapshots, request( HttpMethod.GET, "/server:snapshot" ) ) );
+        assertRequires( "global.read", withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "content.read" ) );
+        assertRequires( "global.read", withToken( snapshots, request( HttpMethod.GET, "/server:snapshot" ) ) );
     }
 
     @Test
-    void changing_requires_the_scope_of_the_area()
+    void changing_requires_the_scope()
     {
-        assertRequires( "repo", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot" ), "read:repo" ) );
-        assertRequires( "repo", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot/a/restore" ), "read:full" ) );
-        assertRequires( "repo", withToken( snapshots, request( HttpMethod.DELETE, "/server:snapshot/a" ), "content" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot" ), "global.read" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot/a/restore" ), "app" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.DELETE, "/server:snapshot/a" ), "content" ) );
     }
 
     @Test
     void a_token_with_the_scope_or_one_that_includes_it_passes()
     {
-        assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "read:repo" ).getStatus() );
-        assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "repo" ).getStatus() );
-        assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "read:full" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "global.read" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "global" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "content.read" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "content" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "global.read" ).getStatus() );
+    }
+
+    @Test
+    void an_area_of_its_own_takes_its_own_scopes()
+    {
+        assertRequires( "content.read", withToken( projects, request( HttpMethod.GET, "/server:project" ), "app" ) );
     }
 
     @Test
@@ -103,9 +119,9 @@ class ManagementApiScopeTest
     @Test
     void an_api_supports_the_scopes_of_the_routes_it_has()
     {
-        assertEquals( Set.of( "read:repo", "repo" ), snapshots.getSupportedScopes() );
-        assertEquals( Set.of( "read:repo" ), repositories.getSupportedScopes(), "an API that only reads" );
-        assertEquals( Set.of( "system" ), new AuditLogApiHandler( mock( TaskService.class ), XpScopes::all ).getSupportedScopes(),
+        assertEquals( Set.of( "global.read", "global" ), snapshots.getSupportedScopes() );
+        assertEquals( Set.of( "global.read" ), repositories.getSupportedScopes(), "an API that only reads" );
+        assertEquals( Set.of( "global" ), new AuditLogApiHandler( mock( TaskService.class ), XpScopes::all ).getSupportedScopes(),
                       "an API that only changes" );
     }
 

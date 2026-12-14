@@ -569,7 +569,7 @@ class SlashApiHandlerTest
     void testJavaHandlerWithScopeGetsTheEntryCheck()
         throws Exception
     {
-        final WebResponse refused = handleJavaHandlerWithTokenScope( new MyUniversalApiHandler(), true, "read:content" );
+        final WebResponse refused = handleJavaHandlerWithTokenScope( new MyUniversalApiHandler(), true, "content.read" );
 
         assertEquals( HttpStatus.FORBIDDEN, refused.getStatus() );
         assertEquals( "Bearer error=\"insufficient_scope\", scope=\"com.enonic.app.myapp:read\"",
@@ -617,14 +617,14 @@ class SlashApiHandlerTest
         throws Exception
     {
         assertEquals( "Done",
-                      handleJavaHandlerWithTokenScope( new SelfCheckingHandler(), false, "read:content" ).getBody().toString() );
+                      handleJavaHandlerWithTokenScope( new SelfCheckingHandler(), false, "content.read" ).getBody().toString() );
     }
 
     @Test
     void testHandlerRegisteredWithScopeGetsTheEntryCheckWhateverItSupports()
         throws Exception
     {
-        final WebResponse refused = handleJavaHandlerWithTokenScope( new SelfCheckingHandler(), true, "read:content" );
+        final WebResponse refused = handleJavaHandlerWithTokenScope( new SelfCheckingHandler(), true, "content.read" );
 
         assertEquals( HttpStatus.FORBIDDEN, refused.getStatus() );
         assertEquals( "Bearer error=\"insufficient_scope\", scope=\"com.enonic.app.myapp:read\"",

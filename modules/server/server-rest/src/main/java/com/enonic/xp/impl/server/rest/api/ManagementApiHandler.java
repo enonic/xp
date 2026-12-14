@@ -40,18 +40,19 @@ public abstract class ManagementApiHandler
     private static final Pattern PLACEHOLDER = Pattern.compile( "\\{([a-zA-Z]+)}" );
 
     /**
-     * The area of XP each management API belongs to, which names the scope a request requires: {@code read:<area>}
-     * for reading, {@code <area>} for anything else. As the scope depends on the request, the APIs are registered
-     * without a scope and check it themselves, once the route is known. An API in no area requires no scope.
+     * The area of XP each management API belongs to, which names the scope a request requires: {@code <area>.read}
+     * for reading, {@code <area>} for anything else. An API in no area of its own requires the global scopes. As the
+     * scope depends on the request, the APIs are registered without a scope and check it themselves, once the route
+     * is known. An API that is not listed requires no scope.
      */
     private static final Map<String, String> AREAS =
         Map.ofEntries( Map.entry( "server:content", XpScopes.CONTENT ), Map.entry( "server:project", XpScopes.CONTENT ),
-                       Map.entry( "server:repo", XpScopes.REPO ), Map.entry( "server:index", XpScopes.REPO ),
-                       Map.entry( "server:snapshot", XpScopes.REPO ), Map.entry( "server:dump", XpScopes.REPO ),
-                       Map.entry( "server:export", XpScopes.REPO ), Map.entry( "server:app", XpScopes.APP ),
-                       Map.entry( "server:idprovider", XpScopes.IDPROVIDER ), Map.entry( "server:system", XpScopes.SYSTEM ),
-                       Map.entry( "server:task", XpScopes.SYSTEM ), Map.entry( "server:scheduler", XpScopes.SYSTEM ),
-                       Map.entry( "server:auditlog", XpScopes.SYSTEM ) );
+                       Map.entry( "server:app", XpScopes.APP ), Map.entry( "server:repo", XpScopes.GLOBAL ),
+                       Map.entry( "server:index", XpScopes.GLOBAL ), Map.entry( "server:snapshot", XpScopes.GLOBAL ),
+                       Map.entry( "server:dump", XpScopes.GLOBAL ), Map.entry( "server:export", XpScopes.GLOBAL ),
+                       Map.entry( "server:idprovider", XpScopes.GLOBAL ), Map.entry( "server:system", XpScopes.GLOBAL ),
+                       Map.entry( "server:task", XpScopes.GLOBAL ), Map.entry( "server:scheduler", XpScopes.GLOBAL ),
+                       Map.entry( "server:auditlog", XpScopes.GLOBAL ) );
 
     private final String descriptorKey;
 
@@ -166,7 +167,7 @@ public abstract class ManagementApiHandler
 
     /**
      * A route that reads requires the read scope of the API's area, any other the area's own; a wider scope of XP's
-     * includes them. A route of an API in no area requires none.
+     * includes them. A route of an API that is not listed requires none.
      */
     private Optional<String> scopeOf( final Route route )
     {

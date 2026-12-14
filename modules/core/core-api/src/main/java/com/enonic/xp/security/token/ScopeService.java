@@ -25,7 +25,7 @@ public interface ScopeService
      * it. A request that carries no access token, such as one of a signed-in session, is not limited by scopes, so the
      * answer is true.
      *
-     * @param scope the scope's id: a name of XP's, such as {@code read:content}, or {@code <application>:<name>}
+     * @param scope the scope's id: a name of XP's, such as {@code content.read}, or {@code <application>:<name>}
      */
     default boolean hasScope( final String scope )
     {

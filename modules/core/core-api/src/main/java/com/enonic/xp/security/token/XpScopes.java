@@ -10,12 +10,12 @@ import com.enonic.xp.annotation.PublicApi;
 import com.enonic.xp.app.ApplicationKey;
 
 /**
- * The scopes XP defines for its own facilities. Each area has a scope for full access, named after
- * the area, and one for reading, {@code read:<area>}, which the former includes. {@link #READ_FULL}
- * includes reading every area, and {@link #FULL} everything.
+ * The scopes XP defines for its own facilities. {@link #GLOBAL} is everything and {@link #GLOBAL_READ} reading
+ * everything. An area that is worth granting on its own has a scope named after it, for full access to the area, and
+ * one for reading it, {@code <area>.read}, which the former includes.
  * <p>
- * XP's management APIs accept them: reading an API takes the read scope of its area, anything else
- * the area's own. An application's API may accept them too.
+ * XP's management APIs accept them: reading an API takes the read scope of its area, anything else the area's own. An
+ * API in no area takes the global ones. An application's API may accept them too.
  * <p>
  * Their ids have no application prefix, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
  * phrases word them, and the titles and descriptions here are what is shown in a language it has no phrase for.
@@ -30,36 +30,21 @@ public final class XpScopes
     public static final String CONTENT = "content";
 
     /**
-     * Repositories: their data, indexes, snapshots, dumps and exports.
-     */
-    public static final String REPO = "repo";
-
-    /**
      * Applications: installing, starting and stopping them.
      */
     public static final String APP = "app";
 
     /**
-     * Id providers and their users.
-     */
-    public static final String IDPROVIDER = "idprovider";
-
-    /**
-     * The system itself: tasks, scheduled jobs, the audit log and maintenance.
-     */
-    public static final String SYSTEM = "system";
-
-    /**
-     * Reading every area: everything {@link #FULL} gives access to, read-only.
-     */
-    public static final String READ_FULL = "read:full";
-
-    /**
      * Everything.
      */
-    public static final String FULL = "full";
+    public static final String GLOBAL = "global";
 
-    private static final List<String> AREAS = List.of( CONTENT, REPO, APP, IDPROVIDER, SYSTEM );
+    /**
+     * Reading everything {@link #GLOBAL} gives access to.
+     */
+    public static final String GLOBAL_READ = "global.read";
+
+    private static final List<String> AREAS = List.of( CONTENT, APP );
 
     private static final Scopes ALL = build();
 
@@ -68,11 +53,13 @@ public final class XpScopes
     }
 
     /**
-     * The read scope of an area: {@code read:<area>}.
+     * The read scope of an area, or of everything: {@code <area>.read}.
+     *
+     * @param area an area's scope, or {@link #GLOBAL}
      */
     public static String read( final String area )
     {
-        return "read:" + area;
+        return area + ".read";
     }
 
     /**
@@ -87,16 +74,13 @@ public final class XpScopes
     {
         final List<Scope> scopes = new ArrayList<>();
         final List<String> everything = new ArrayList<>( AREAS );
-        everything.add( READ_FULL );
-        scopes.add( scope( FULL, "Full access", "Do everything you can do", everything ) );
-        scopes.add( scope( READ_FULL, "Read-only access to everything",
+        everything.add( GLOBAL_READ );
+        scopes.add( scope( GLOBAL, "Full access", "Do everything you can do", everything ) );
+        scopes.add( scope( GLOBAL_READ, "Read-only access to everything",
                            "Read everything you can read, including users, settings and all data",
                            AREAS.stream().map( XpScopes::read ).toList() ) );
         add( scopes, CONTENT, "content", "content and projects" );
-        add( scopes, REPO, "repositories", "repositories, indexes, snapshots, dumps and exports" );
         add( scopes, APP, "applications", "applications" );
-        add( scopes, IDPROVIDER, "ID providers", "ID providers and their users" );
-        add( scopes, SYSTEM, "the system", "tasks, scheduled jobs, the audit log and system maintenance" );
         return Scopes.from( scopes );
     }
 
@@ -120,11 +104,10 @@ public final class XpScopes
     }
 
     /**
-     * The key of a scope's phrase among the system application's: {@code system.scope.<id>.<what>}, with the colon of
-     * a read scope's id as a dot, so {@code system.scope.read.content.title} for {@code read:content}.
+     * The key of a scope's phrase among the system application's: {@code system.scope.<id>.<what>}.
      */
     private static String i18nKey( final String id, final String what )
     {
-        return "system.scope." + id.replace( ':', '.' ) + "." + what;
+        return "system.scope." + id + "." + what;
     }
 }
