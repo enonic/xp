@@ -238,7 +238,7 @@ interface HasScopeHandler {
  *
  * @example-ref examples/auth/hasScope.js
  *
- * @param {string} scope The scope's id: a name of XP's, such as `cms.read`, or `<application>:<name>`.
+ * @param {string} scope The scope's id: a name of XP's, such as `cms.read`, or one the application's `apis/scopes.yml` defines.
  * @returns {boolean} True if the request may use the scope, false otherwise.
  */
 export function hasScope(scope: string): boolean {

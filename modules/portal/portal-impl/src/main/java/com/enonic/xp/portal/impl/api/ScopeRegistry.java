@@ -1,10 +1,17 @@
 package com.enonic.xp.portal.impl.api;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Objects;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NullMarked;
@@ -12,16 +19,19 @@ import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.enonic.xp.admin.tool.AdminToolDescriptorService;
 import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.api.ApiDescriptorService;
 import com.enonic.xp.app.Application;
-import com.enonic.xp.app.ApplicationDescriptor;
-import com.enonic.xp.app.ApplicationDescriptorService;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
+import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.descriptor.DescriptorKey;
+import com.enonic.xp.security.auth.AccessTokenInfo;
+import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.security.token.XpScopes;
@@ -33,10 +43,14 @@ import com.enonic.xp.webapp.WebappDescriptor;
 import com.enonic.xp.webapp.WebappService;
 
 /**
- * The scopes defined here, XP's own and those the installed applications define in their
- * application descriptors, as a whole or for what a vhost mapping serves: the scopes that let a
- * token into an API the mapping serves, which are those the API accepts, or its operations take, and
- * those that include them.
+ * The scopes defined here, XP's own and those the installed applications define in their scopes descriptors, as a
+ * whole or for what a vhost mapping serves: the scopes that let a token into an API the mapping serves, which are those
+ * the API accepts, or its operations take, and those that include them.
+ * <p>
+ * An application names its scopes as it likes, so two may define a scope of the same id. The scope an API names is its
+ * own application's where that defines one of the id, and otherwise the one application's that does. What a scope
+ * includes is what its own application says. Where mappings serve APIs of two applications that mean different scopes
+ * by one id, the id is not offered there: a token that carried it would say nothing about which was approved.
  * <p>
  * A mapping serves the APIs its target reaches, less those its API filter rejects. On the management endpoint those are the APIs
  * mounted on {@code management}, or the one the target names, {@code /<application>:<api>}. On the web endpoint: under {@code /api}, the APIs mounted on
@@ -50,6 +64,8 @@ import com.enonic.xp.webapp.WebappService;
 public class ScopeRegistry
     implements ScopeService
 {
+    private static final Logger LOG = LoggerFactory.getLogger( ScopeRegistry.class );
+
     private static final String API_BASE = "/api";
 
     private static final String WEBAPP_PREFIX = "/webapp/";
@@ -60,7 +76,7 @@ public class ScopeRegistry
 
     private final ApplicationService applicationService;
 
-    private final ApplicationDescriptorService applicationDescriptorService;
+    private final ScopeDescriptorService scopeDescriptorService;
 
     private final ApiDescriptorService apiDescriptorService;
 
@@ -72,16 +88,18 @@ public class ScopeRegistry
 
     private final AdminToolDescriptorService adminToolDescriptorService;
 
+    private final Set<String> reported = ConcurrentHashMap.newKeySet();
+
     @Activate
     public ScopeRegistry( @Reference final ApplicationService applicationService,
-                          @Reference final ApplicationDescriptorService applicationDescriptorService,
+                          @Reference final ScopeDescriptorService scopeDescriptorService,
                           @Reference final ApiDescriptorService apiDescriptorService,
                           @Reference final DynamicUniversalApiHandlerRegistry universalApiHandlerRegistry,
                           @Reference final SiteService siteService, @Reference final WebappService webappService,
                           @Reference final AdminToolDescriptorService adminToolDescriptorService )
     {
         this.applicationService = applicationService;
-        this.applicationDescriptorService = applicationDescriptorService;
+        this.scopeDescriptorService = scopeDescriptorService;
         this.apiDescriptorService = apiDescriptorService;
         this.universalApiHandlerRegistry = universalApiHandlerRegistry;
         this.siteService = siteService;
@@ -92,14 +110,35 @@ public class ScopeRegistry
     @Override
     public Scopes getScopes()
     {
-        return Stream.concat( XpScopes.all().stream(), applications().map( applicationDescriptorService::get )
-            .filter( Objects::nonNull )
-            .map( ApplicationDescriptor::getScopes )
-            .flatMap( Scopes::stream ) ).collect( Scopes.collector() );
+        return all( defined() );
+    }
+
+    @Override
+    public boolean hasScope( final String scope )
+    {
+        return tokenHas( null, scope );
+    }
+
+    @Override
+    public boolean hasScope( final ApplicationKey application, final String scope )
+    {
+        return tokenHas( application, scope );
+    }
+
+    private boolean tokenHas( final @Nullable ApplicationKey asker, final String scope )
+    {
+        final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
+        if ( accessToken == null )
+        {
+            return true;
+        }
+        final Scopes meant = meant( asker, scope, defined() );
+        return meant != null && meant.expand( accessToken.getScope() ).contains( scope );
     }
 
     /**
-     * The scopes that let a token into an API any of the mappings serves.
+     * The scopes that let a token into an API any of the mappings serves, less those two applications served there
+     * define differently.
      *
      * @param managementByDefault whether the management endpoint is served too, as it is, without a
      *                            mapping of its own, when no mapping is configured for it
@@ -114,20 +153,83 @@ public class ScopeRegistry
             served = served.or( servedBy( mapping ).and( exposed ) );
         }
         final Predicate<ApiDescriptor> anyServed = served;
-        final Set<String> supported = Stream.concat( universalApiHandlerRegistry.getAllApiHandlers()
-                                                        .stream()
-                                                        .filter( handler -> anyServed.test( handler.getApiDescriptor() ) )
-                                                        .map( DynamicUniversalApiHandler::getSupportedScopes ),
-                                                    applications().flatMap(
-                                                            application -> apiDescriptorService.getByApplication( application ).stream() )
-                                                        .filter( anyServed )
-                                                        .map( ApiDescriptor::getSupportedScopes ) )
-            .flatMap( Set::stream )
-            .collect( Collectors.toSet() );
-        final Scopes defined = getScopes();
-        return defined.stream()
-            .filter( scope -> defined.expand( Set.of( scope.getId() ) ).stream().anyMatch( supported::contains ) )
+        final Map<ApplicationKey, Scopes> defined = defined();
+        final Set<Scope> offered = Collections.newSetFromMap( new IdentityHashMap<>() );
+        final BiConsumer<ApplicationKey, Set<String>> offer = ( application, supported ) -> supported.forEach( id -> {
+            final Scopes meant = meant( application, id, defined );
+            if ( meant != null )
+            {
+                meant.stream().filter( scope -> meant.expand( Set.of( scope.getId() ) ).contains( id ) ).forEach( offered::add );
+            }
+        } );
+        universalApiHandlerRegistry.getAllApiHandlers()
+            .stream()
+            .filter( handler -> anyServed.test( handler.getApiDescriptor() ) )
+            .forEach( handler -> offer.accept( handler.getApiDescriptor().getKey().getApplicationKey(), handler.getSupportedScopes() ) );
+        applications().flatMap( application -> apiDescriptorService.getByApplication( application ).stream() )
+            .filter( anyServed )
+            .forEach( api -> offer.accept( api.getKey().getApplicationKey(), api.getSupportedScopes() ) );
+
+        final Map<String, Set<String>> definers = new HashMap<>();
+        offered.forEach(
+            scope -> definers.computeIfAbsent( scope.getId(), id -> new TreeSet<>() ).add( String.valueOf( scope.getApplication() ) ) );
+        definers.values().removeIf( applications -> applications.size() < 2 );
+        definers.forEach( ( id, applications ) -> {
+            if ( reported.add( id + " " + applications ) )
+            {
+                LOG.warn( "Scope [{}] is not offered where APIs of applications {} are served together: each defines it", id,
+                          applications );
+            }
+        } );
+        return all( defined ).stream()
+            .filter( scope -> offered.contains( scope ) && !definers.containsKey( scope.getId() ) )
             .collect( Scopes.collector() );
+    }
+
+    /**
+     * The scopes each installed application defines, for those that define any.
+     */
+    private Map<ApplicationKey, Scopes> defined()
+    {
+        final Map<ApplicationKey, Scopes> defined = new LinkedHashMap<>();
+        applications().forEach( application -> {
+            final Scopes scopes = scopeDescriptorService.getByApplication( application );
+            if ( scopes.isNotEmpty() )
+            {
+                defined.put( application, scopes );
+            }
+        } );
+        return defined;
+    }
+
+    private static Scopes all( final Map<ApplicationKey, Scopes> defined )
+    {
+        return Stream.concat( XpScopes.all().stream(), defined.values().stream().flatMap( Scopes::stream ) ).collect( Scopes.collector() );
+    }
+
+    /**
+     * The scopes an id is read among: XP's, with those of the application whose scope the id is. That is the
+     * application that asks, where it defines one of the id, and otherwise the one application that does. Null when
+     * several others do, as the id then says nothing about which is meant.
+     *
+     * @param asker the application of the API that names the scope, or null when it is not known
+     */
+    private static @Nullable Scopes meant( final @Nullable ApplicationKey asker, final String id,
+                                           final Map<ApplicationKey, Scopes> defined )
+    {
+        if ( XpScopes.isReserved( id ) )
+        {
+            return XpScopes.all();
+        }
+        final Scopes own = asker == null ? null : defined.get( asker );
+        if ( own != null && own.get( id ).isPresent() )
+        {
+            return Stream.concat( XpScopes.all().stream(), own.stream() ).collect( Scopes.collector() );
+        }
+        final List<Scopes> definers = defined.values().stream().filter( scopes -> scopes.get( id ).isPresent() ).toList();
+        return definers.isEmpty() ? XpScopes.all() : definers.size() > 1
+            ? null
+            : Stream.concat( XpScopes.all().stream(), definers.getFirst().stream() ).collect( Scopes.collector() );
     }
 
     private Stream<ApplicationKey> applications()

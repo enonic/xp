@@ -16,9 +16,6 @@ import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.api.ApiDescriptorService;
 import com.enonic.xp.api.ApiDescriptors;
 import com.enonic.xp.app.Application;
-import com.enonic.xp.app.ApplicationDescriptor;
-import com.enonic.xp.app.ApplicationDescriptorService;
-import com.enonic.xp.app.ApplicationScope;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
@@ -27,6 +24,8 @@ import com.enonic.xp.descriptor.DescriptorKeys;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
+import com.enonic.xp.security.token.Scope;
+import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.site.SiteDescriptor;
 import com.enonic.xp.site.SiteService;
 import com.enonic.xp.web.dispatch.DispatchConstants;
@@ -38,6 +37,7 @@ import com.enonic.xp.webapp.WebappDescriptor;
 import com.enonic.xp.webapp.WebappService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -51,7 +51,7 @@ class ScopeRegistryTest
 
     private final ApplicationService applicationService = mock( ApplicationService.class );
 
-    private final ApplicationDescriptorService applicationDescriptorService = mock( ApplicationDescriptorService.class );
+    private final ScopeDescriptorService scopeDescriptorService = mock( ScopeDescriptorService.class );
 
     private final ApiDescriptorService apiDescriptorService = mock( ApiDescriptorService.class );
 
@@ -64,7 +64,7 @@ class ScopeRegistryTest
     private final DynamicUniversalApiHandlerRegistry registry = new DynamicUniversalApiHandlerRegistry();
 
     private final ScopeRegistry service =
-        new ScopeRegistry( applicationService, applicationDescriptorService, apiDescriptorService, registry, siteService, webappService,
+        new ScopeRegistry( applicationService, scopeDescriptorService, apiDescriptorService, registry, siteService, webappService,
                            adminToolDescriptorService );
 
     private static ApiDescriptor api( final ApplicationKey app, final String name, final String mount, final String... scope )
@@ -78,6 +78,11 @@ class ScopeRegistryTest
             builder.mount( mount );
         }
         return builder.build();
+    }
+
+    private static Scope scope( final ApplicationKey application, final String id, final String... includes )
+    {
+        return Scope.create().id( id ).application( application ).includes( List.of( includes ) ).build();
     }
 
     private static VirtualHost mapping( final String connector, final String target )
@@ -112,20 +117,14 @@ class ScopeRegistryTest
         when( apiDescriptorService.getByApplication( SHOP ) ).thenReturn(
             ApiDescriptors.from( api( SHOP, "cart", null, "edit" ), api( SHOP, "tool", null, "admin" ) ) );
 
-        when( applicationDescriptorService.get( ORDERS ) ).thenReturn( ApplicationDescriptor.create()
-                                                                        .key( ORDERS )
-                                                                        .scopes( List.of( new ApplicationScope( "all", "read", "write" ),
-                                                                                          new ApplicationScope( "read" ),
-                                                                                          new ApplicationScope( "write" ),
-                                                                                          new ApplicationScope( "run" ),
-                                                                                          new ApplicationScope( "use" ),
-                                                                                          new ApplicationScope( "x" ) ) )
-                                                                        .build() );
-        when( applicationDescriptorService.get( SHOP ) ).thenReturn( ApplicationDescriptor.create()
-                                                                      .key( SHOP )
-                                                                      .scopes( List.of( new ApplicationScope( "edit" ),
-                                                                                        new ApplicationScope( "admin" ) ) )
-                                                                      .build() );
+        final String prefix = ORDERS + ":";
+        when( scopeDescriptorService.getByApplication( any() ) ).thenReturn( Scopes.empty() );
+        when( scopeDescriptorService.getByApplication( ORDERS ) ).thenReturn(
+            Scopes.from( scope( ORDERS, prefix + "all", prefix + "read", prefix + "write" ), scope( ORDERS, prefix + "read" ),
+                         scope( ORDERS, prefix + "write" ), scope( ORDERS, prefix + "run" ), scope( ORDERS, prefix + "use" ),
+                         scope( ORDERS, prefix + "x" ) ) );
+        when( scopeDescriptorService.getByApplication( SHOP ) ).thenReturn(
+            Scopes.from( scope( SHOP, SHOP + ":edit" ), scope( SHOP, SHOP + ":admin" ) ) );
 
         final WebappDescriptor webapp = mock( WebappDescriptor.class );
         when( webapp.getApiMounts() ).thenReturn( DescriptorKeys.from( DescriptorKey.from( ORDERS, "app" ) ) );

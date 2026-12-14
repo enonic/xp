@@ -1,0 +1,4 @@
+kind: "Scopes"
+scopes:
+  - id: "orders.read"
+    name: "read"

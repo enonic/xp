@@ -483,8 +483,8 @@ public class OAuthHandler
         return render( request, idProvider,
                        OAuthConsentContext.Confirm.forCode( idProvider, user.get(), pending.id(), clientId, client.get(),
                                                            accessTokenService.isSelfRegisteredClientId( clientId ),
-                                                           pending.scope(), pending.audience(), localizedScopes( request ),
-                                                           heldScopes( user.get().getKey(), clientId, pending.audience() ),
+                                                           pending.scope(), pending.audience(), localizedScopes( request, idProvider, pending.audience() ),
+                                                           heldScopes( request, idProvider, user.get().getKey(), clientId, pending.audience() ),
                                                            csrfToken( user.get().getKey() ), pending.redirectUri() ) );
     }
 
@@ -525,8 +525,8 @@ public class OAuthHandler
             return render( request, idProvider,
                            OAuthConsentContext.Confirm.forCode( idProvider, user.get(), p.id(), p.clientId(), client,
                                                                accessTokenService.isSelfRegisteredClientId( p.clientId() ), p.scope(),
-                                                               p.audience(), localizedScopes( request ),
-                                                               heldScopes( user.get().getKey(), p.clientId(), p.audience() ),
+                                                               p.audience(), localizedScopes( request, idProvider, p.audience() ),
+                                                               heldScopes( request, idProvider, user.get().getKey(), p.clientId(), p.audience() ),
                                                                csrfToken( user.get().getKey() ), p.redirectUri() ) );
         }
         final AuthorizationCodeStore.PendingAuthorization pending = taken.get();
@@ -851,8 +851,8 @@ public class OAuthHandler
                        OAuthConsentContext.Confirm.forDevice( idProvider, user.get(), DeviceCodeStore.formatUserCode( p.userCode() ),
                                                              p.clientId(), client.get(),
                                                              accessTokenService.isSelfRegisteredClientId( p.clientId() ),
-                                                             p.scope(), p.audience(), localizedScopes( request ),
-                                                             heldScopes( user.get().getKey(), p.clientId(), p.audience() ),
+                                                             p.scope(), p.audience(), localizedScopes( request, idProvider, p.audience() ),
+                                                             heldScopes( request, idProvider, user.get().getKey(), p.clientId(), p.audience() ),
                                                              csrfToken( user.get().getKey() ) ) );
     }
 
@@ -903,9 +903,10 @@ public class OAuthHandler
      * include. A login holds an audience the way a refresh does: the audience itself or a URL above it.
      * The consent page marks them, so the user sees what a request adds.
      */
-    private Set<String> heldScopes( final PrincipalKey user, final String clientId, final Set<String> audience )
+    private Set<String> heldScopes( final PortalRequest request, final IdProviderKey idProvider, final PrincipalKey user,
+                                    final String clientId, final Set<String> audience )
     {
-        final Scopes known = scopeService.getScopes();
+        final Scopes known = scopesFor( request, idProvider, audience );
         final Set<String> held = new LinkedHashSet<>();
         grantService.list( user )
             .stream()
@@ -916,12 +917,13 @@ public class OAuthHandler
     }
 
     /**
-     * The declared scopes as the consent page shows them: a title or description that names a phrase
-     * of its application is worded in the language the browser prefers, where the application has it.
+     * The scopes a token for the audiences may be asked for, as the consent page shows them: a title or description
+     * that names a phrase of its application is worded in the language the browser prefers, where the application has
+     * it. Among these an id names one scope, though two applications may define it elsewhere.
      */
-    private Scopes localizedScopes( final PortalRequest request )
+    private Scopes localizedScopes( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
     {
-        return scopeService.getScopes().stream().map( scope -> {
+        return scopesFor( request, idProvider, audience ).stream().map( scope -> {
             final ApplicationKey application = scope.getApplication();
             if ( application == null || scope.getTitleI18nKey() == null && scope.getDescriptionI18nKey() == null )
             {

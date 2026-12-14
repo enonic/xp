@@ -17,7 +17,7 @@ import com.enonic.xp.app.ApplicationKey;
  * {@link #GLOBAL} where the area has none. An API in no area takes the global ones. An application's API may accept
  * them too.
  * <p>
- * Their ids have no application prefix, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
+ * Their ids are {@link #isReserved reserved}, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
  * phrases word them, and the titles and descriptions here are what is shown in a language it has no phrase for.
  */
 @PublicApi
@@ -54,6 +54,8 @@ public final class XpScopes
      */
     public static final String IAM_READ = "iam.read";
 
+    private static final Set<String> AREAS = Set.of( "global", "cms", "app", "iam" );
+
     private static final Scopes ALL = build();
 
     private XpScopes()
@@ -66,6 +68,15 @@ public final class XpScopes
     public static Scopes all()
     {
         return ALL;
+    }
+
+    /**
+     * Whether a scope's id is XP's to define: an area of XP's, {@code <area>}, or a name in one, {@code <area>.<name>},
+     * whether or not XP defines that scope today. An application does not define such a scope.
+     */
+    public static boolean isReserved( final String id )
+    {
+        return AREAS.contains( id.split( "\\.", 2 )[0] );
     }
 
     private static Scopes build()

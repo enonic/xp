@@ -161,7 +161,7 @@ public class SlashApiHandler
 
         if ( !preflight )
         {
-            final Optional<WebResponse> insufficientScope = insufficientScope( apiDescriptor.getScope() );
+            final Optional<WebResponse> insufficientScope = insufficientScope( apiDescriptor.getKey().getApplicationKey(), apiDescriptor.getScope() );
             if ( insufficientScope.isPresent() )
             {
                 return insufficientScope.get();
@@ -376,12 +376,12 @@ public class SlashApiHandler
 
     /**
      * The answer to a token that lacks the scope the request takes, itself or through a scope that includes it: 403
-     * naming it (RFC 6750, section 3.1). Empty when the request may go on: it takes no scope, its token has the scope,
+     * naming it (RFC 6750, section 3.1). The scope is read as the API's application means it. Empty when the request may go on: it takes no scope, its token has the scope,
      * or it has no access token and so is not limited by scopes.
      */
-    private Optional<WebResponse> insufficientScope( final Optional<String> requiredScope )
+    private Optional<WebResponse> insufficientScope( final ApplicationKey application, final Optional<String> requiredScope )
     {
-        return requiredScope.filter( scope -> !scopeService.hasScope( scope ) )
+        return requiredScope.filter( scope -> !scopeService.hasScope( application, scope ) )
             .map( scope -> WebResponse.create()
                 .status( HttpStatus.FORBIDDEN )
                 .header( "WWW-Authenticate", scopeService.insufficientScopeChallenge( scope ) )
