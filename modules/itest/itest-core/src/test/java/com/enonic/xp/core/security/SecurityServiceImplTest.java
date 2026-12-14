@@ -1137,6 +1137,17 @@ class SecurityServiceImplTest
     }
 
     @Test
+    void testCreatedIdProviderIsListedImmediately()
+    {
+        runAsAdmin( () -> {
+            securityService.createIdProvider(
+                CreateIdProviderParams.create().key( IdProviderKey.from( "enonic" ) ).displayName( "Enonic Id Provider" ).build() );
+
+            assertNotNull( securityService.getIdProviders().getIdProvider( IdProviderKey.from( "enonic" ) ) );
+        } );
+    }
+
+    @Test
     void testDeleteIdProvider()
     {
         runAsAdmin( () -> {

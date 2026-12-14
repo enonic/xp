@@ -952,6 +952,7 @@ public final class SecurityServiceImpl
                                                                     .name( createIdProviderParams.getKey().toString() )
                                                                     .data( data )
                                                                     .permissions( idProviderNodePermissions )
+                                                                    .refresh( RefreshMode.ALL )
                                                                     .build() );
 
                 nodeService.create( CreateNodeParams.create()
@@ -964,6 +965,8 @@ public final class SecurityServiceImpl
                                         .name( IdProviderNodeTranslator.GROUP_FOLDER_NODE_NAME )
                                         .permissions( groupsNodePermissions )
                                         .build() );
+
+                nodeService.refresh( RefreshMode.ALL );
 
                 return idProviderNode;
             } );
