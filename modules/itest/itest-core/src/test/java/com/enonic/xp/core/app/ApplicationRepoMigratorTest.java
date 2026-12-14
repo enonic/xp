@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +62,7 @@ import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.util.BinaryReference;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -77,6 +80,8 @@ class ApplicationRepoMigratorTest
     extends AbstractNodeTest
 {
     private static final NodePath LEGACY_PATH = new NodePath( "/applications" );
+
+    private static final Instant LEGACY_INSTALLED = Instant.parse( "2025-03-01T10:00:00Z" );
 
     private static final String APP_DESCRIPTOR = "kind: \"Application\"\n";
 
@@ -164,6 +169,9 @@ class ApplicationRepoMigratorTest
 
         final Node migrated = appNode( "legacyapp" );
         assertEquals( Boolean.TRUE, migrated.data().getBoolean( "started" ) );
+        // the last install the legacy node recorded is carried forward, as shipped: nothing changed since
+        assertEquals( LEGACY_INSTALLED, migrated.data().getInstant( "installedTime" ) );
+        assertEquals( LEGACY_INSTALLED, migrated.data().getInstant( "modifiedTime" ) );
         assertNotNull( migrated.getAttachedBinaries().getByBinaryReference( BinaryReference.from( "applicationFile" ) ) );
         assertEquals( "kind: \"CMS\"", appChildNode( "legacyapp", "cms/cms" ).data().getString( "resource" ) );
 
@@ -184,6 +192,20 @@ class ApplicationRepoMigratorTest
 
         assertNull( appNode( "stoppedapp" ).data().getBoolean( "started" ) );
         assertEquals( List.of( "install" ), eventSubTypes( "stoppedapp" ) );
+    }
+
+    // a legacy node without a modified time tells nothing of its install: the migration is the install
+    @Test
+    void legacyNodeWithoutModifiedTimeIsInstalledNow()
+    {
+        createLegacyNode( "untimedapp", appSource( "untimedapp", SCHEMA_RESOURCES ), true, null );
+        final Instant before = Instant.now();
+
+        migrator.migrate();
+
+        final Node migrated = appNode( "untimedapp" );
+        assertThat( migrated.data().getInstant( "installedTime" ) ).isAfterOrEqualTo( before.truncatedTo( ChronoUnit.MILLIS ) );
+        assertEquals( migrated.data().getInstant( "installedTime" ), migrated.data().getInstant( "modifiedTime" ) );
     }
 
     // an application that would not install is not migrated: it is left where it was, and the folder with it
@@ -302,6 +324,14 @@ class ApplicationRepoMigratorTest
     // an application node as the earlier versions persisted it: the manifest data and the bundle, nothing below
     private void createLegacyNode( final String name, final ByteSource bundle, final boolean started )
     {
+        createLegacyNode( name, bundle, started, LEGACY_INSTALLED );
+    }
+
+    /**
+     * @param modifiedTime the last install the legacy node recorded, {@code null} for a node without one
+     */
+    private void createLegacyNode( final String name, final ByteSource bundle, final boolean started, final Instant modifiedTime )
+    {
         legacyContext().runWith( () -> {
             if ( !nodeService.nodeExists( LEGACY_PATH ) )
             {
@@ -311,6 +341,10 @@ class ApplicationRepoMigratorTest
             data.setString( "displayName", name );
             data.setString( "version", "1.0.0" );
             data.setBoolean( "started", started );
+            if ( modifiedTime != null )
+            {
+                data.setInstant( "modifiedTime", modifiedTime );
+            }
             data.setBinaryReference( "applicationFile", BinaryReference.from( "applicationFile" ) );
             nodeService.create( CreateNodeParams.create()
                                     .parent( LEGACY_PATH )

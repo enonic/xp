@@ -100,6 +100,20 @@ class ApplicationRepoServiceImplTest
                       edited.get().getInstant( ApplicationPropertyNames.MODIFIED_TIME ) );
     }
 
+    // an application migrated from the legacy repository keeps the install the legacy node recorded
+    @Test
+    void create_node_with_the_given_install_time()
+    {
+        final Instant installed = Instant.parse( "2025-03-01T10:00:00Z" );
+
+        this.service.upsertApplicationNode( createApp(), ByteSource.wrap( "myBinary".getBytes() ), installed );
+
+        final ArgumentCaptor<CreateNodeParams> captor = ArgumentCaptor.forClass( CreateNodeParams.class );
+        Mockito.verify( this.nodeService ).create( captor.capture() );
+        assertEquals( installed, captor.getValue().getData().getInstant( ApplicationPropertyNames.INSTALLED_TIME ) );
+        assertEquals( installed, captor.getValue().getData().getInstant( ApplicationPropertyNames.MODIFIED_TIME ) );
+    }
+
     // the node of a codeless application carries what the manifest of a bundle would, and no bundle binary
     @Test
     void create_codeless_node()

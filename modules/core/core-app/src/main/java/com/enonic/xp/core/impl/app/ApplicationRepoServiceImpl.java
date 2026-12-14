@@ -48,13 +48,19 @@ public class ApplicationRepoServiceImpl
     @Override
     public Node upsertApplicationNode( final AppInfo application, final ByteSource source )
     {
+        return upsertApplicationNode( application, source, Millis.now() );
+    }
+
+    @Override
+    public Node upsertApplicationNode( final AppInfo application, final ByteSource source, final Instant installedTime )
+    {
         if ( doGetNodeByName( application.name ) != null )
         {
-            return this.nodeService.update( ApplicationNodeTransformer.toUpdateNodeParams( application, source ) );
+            return this.nodeService.update( ApplicationNodeTransformer.toUpdateNodeParams( application, source, installedTime ) );
         }
         else
         {
-            return this.nodeService.create( ApplicationNodeTransformer.toCreateNodeParams( application, source ) );
+            return this.nodeService.create( ApplicationNodeTransformer.toCreateNodeParams( application, source, installedTime ) );
         }
     }
 
