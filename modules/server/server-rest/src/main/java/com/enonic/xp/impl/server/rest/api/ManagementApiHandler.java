@@ -45,11 +45,11 @@ public abstract class ManagementApiHandler
 
     private static final Area IAM = new Area( XpScopes.IAM_READ, XpScopes.GLOBAL );
 
-    private static final Area NONE = new Area( XpScopes.GLOBAL_READ, XpScopes.GLOBAL );
+    private static final Area NONE = new Area( XpScopes.GLOBAL, XpScopes.GLOBAL );
 
     /**
      * The area of XP each management API belongs to, which names the scope a request requires: one for reading, one
-     * for anything else. An API in no area of its own requires the global scopes. As the scope depends on the
+     * for anything else. An API in no area of its own requires the global scope. As the scope depends on the
      * request, the APIs are registered without a scope and check it themselves, once the route is known. An API that
      * is not listed requires no scope.
      */
