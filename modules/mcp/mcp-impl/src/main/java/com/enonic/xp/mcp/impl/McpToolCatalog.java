@@ -86,6 +86,7 @@ public final class McpToolCatalog
     private Map<String, Entry> bind( final McpCatalog.Snapshot snapshot )
     {
         final var tools = new LinkedHashMap<String, Entry>();
+        tools.put( McpWhoAmITool.NAME, new Entry( McpWhoAmITool.BINDING, Optional.empty() ) );
         for ( var group : snapshot.groups() )
         {
             final var key = group.descriptor().getKey();

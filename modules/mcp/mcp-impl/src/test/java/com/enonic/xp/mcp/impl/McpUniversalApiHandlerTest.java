@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.stream.StreamSupport;
 
 import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee11.servlet.ServletHolder;
@@ -71,6 +72,7 @@ import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.security.token.XpScopes;
 
+import com.enonic.xp.server.ServerInfo;
 import com.enonic.xp.server.VersionInfo;
 import com.enonic.xp.site.SiteService;
 import com.enonic.xp.web.ServletResponseBody;
@@ -142,7 +144,7 @@ class McpUniversalApiHandlerTest
             assertThat( discovery.capabilities().tools().listChanged() ).isTrue();
             assertThat( discovery.capabilities().resources() ).isNull();
             assertThat( discovery.capabilities().prompts() ).isNull();
-            assertThat( client.listTools().list().tools() ).isEmpty();
+            assertThat( client.listTools().list().tools() ).extracting( Tool::name ).containsExactly( McpWhoAmITool.NAME );
 
             final var raw = json( endpoint.rpc( "server/discover", Map.of() ), 200 ).path( "result" );
             assertThat( raw.path( "capabilities" ).has( "subscriptions" ) ).isFalse();
@@ -151,7 +153,8 @@ class McpUniversalApiHandlerTest
             assertThat( raw.path( "capabilities" ).has( "prompts" ) ).isFalse();
             assertThat( json( endpoint.rpc( "subscriptions/listen", Map.of() ), 400 )
                             .path( "error" ).path( "code" ).asInt() ).isEqualTo( -32602 );
-            assertThat( json( endpoint.rpc( "tools/list", Map.of() ), 200 ).path( "result" ).path( "tools" ).isEmpty() ).isTrue();
+            assertThat( json( endpoint.rpc( "tools/list", Map.of() ), 200 ).path( "result" ).path( "tools" ) )
+                .extracting( tool -> tool.path( "name" ).asText() ).containsExactly( McpWhoAmITool.NAME );
         }
     }
 
@@ -180,8 +183,7 @@ class McpUniversalApiHandlerTest
         try ( var endpoint = new Endpoint( new McpUniversalApiHandler( catalog ), false ) )
         {
             final var listed = json( endpoint.rpc( "tools/list", Map.of() ), 200 ).path( "result" ).path( "tools" );
-            assertThat( listed ).hasSize( 1 );
-            assertThat( listed.get( 0 ).path( "name" ).asText() ).isEqualTo( "healthy__g__echo" );
+            assertThat( listed ).extracting( tool -> tool.path( "name" ).asText() ).containsExactly( McpWhoAmITool.NAME, "healthy__g__echo" );
             final var unknown = json( endpoint.rpc( "tools/call", Map.of( "name", "broken__g__echo", "arguments", Map.of() ) ), 400 );
             assertThat( unknown.path( "error" ).path( "code" ).asInt() ).isEqualTo( -32602 );
             assertThat( unknown.path( "error" ).path( "message" ).asText() ).contains( "broken__g__echo" );
@@ -258,7 +260,7 @@ class McpUniversalApiHandlerTest
 
         try ( var endpoint = new Endpoint( new McpUniversalApiHandler( catalog ), false, authInfo ) )
         {
-            final var listed = json( endpoint.rpc( "tools/list", Map.of() ), 200 ).path( "result" ).path( "tools" );
+            final var listed = appTools( json( endpoint.rpc( "tools/list", Map.of() ), 200 ).path( "result" ).path( "tools" ) );
             assertThat( listed ).hasSize( 1 );
             assertThat( listed.get( 0 ).path( "name" ).asText() ).isEqualTo( publicName );
             final var params = Map.of( "name", publicName, "arguments", arguments );
@@ -267,6 +269,11 @@ class McpUniversalApiHandlerTest
             assertThat( result.path( "structuredContent" ) ).isEqualTo( MAPPER.valueToTree( arguments ) );
             assertThat( result.path( "content" ).get( 0 ).path( "text" ).asText() ).isEqualTo( arguments.get( "message" ) );
             assertThat( result.path( "_meta" ).path( "source" ).asText() ).isEqualTo( "script" );
+
+            final var whoAmI = json( endpoint.rpc( "tools/call", Map.of( "name", McpWhoAmITool.NAME, "arguments", Map.of() ) ), 200 )
+                .path( "result" ).path( "structuredContent" );
+            assertThat( whoAmI.path( "user" ).path( "key" ).asText() ).isEqualTo( "user:system:mcp-caller" );
+            assertThat( whoAmI.path( "server" ).path( "name" ).asText() ).isEqualTo( ServerInfo.get().getName() );
             verify( exports ).executeMethod( eq( "execute" ), eq( "echo" ), eq( new McpArguments( arguments ) ), any( McpInvocation.class ) );
 
             final var invalidArguments = json( endpoint.rpc( "tools/call",
@@ -313,7 +320,7 @@ class McpUniversalApiHandlerTest
             final var client = endpoint.sdkClient();
             final var listener = new RecordingListener();
             final var progress = new LinkedBlockingQueue<ProgressParams>();
-            assertThat( client.listTools().list().tools() ).hasSize( 1 );
+            assertThat( appTools( client.listTools().list().tools() ) ).hasSize( 1 );
             try ( var subscription = client.listen().toolsChanged().open( listener ) )
             {
                 listener.subscribed();
@@ -593,7 +600,7 @@ class McpUniversalApiHandlerTest
         assertThat( handler.getSupportedScopes() ).isEmpty();
         try ( var endpoint = new Endpoint( handler, true ) )
         {
-            assertThat( endpoint.sdkClient().listTools().list().tools() ).isEmpty();
+            assertThat( endpoint.sdkClient().listTools().list().tools() ).extracting( Tool::name ).containsExactly( McpWhoAmITool.NAME );
             assertThat( json( endpoint.rpc( "server/discover", Map.of() ), 200 ).has( "result" ) ).isTrue();
         }
     }
@@ -741,14 +748,14 @@ class McpUniversalApiHandlerTest
         try ( var endpoint = new Endpoint( new McpUniversalApiHandler( factory ), true ) )
         {
             final var client = endpoint.sdkClient();
-            assertThat( client.listTools().list().tools() ).isEmpty();
+            assertThat( client.listTools().list().tools() ).extracting( Tool::name ).containsExactly( McpWhoAmITool.NAME );
             final var listener = new RecordingListener();
             try ( var listening = client.listen().toolsChanged().open( listener ) )
             {
                 listener.subscribed();
                 fixture.install( "Initial echo" );
                 listener.changed();
-                assertThat( client.listTools().list().tools() ).singleElement().satisfies( tool -> {
+                assertThat( appTools( client.listTools().list().tools() ) ).singleElement().satisfies( tool -> {
                     assertThat( tool.name() ).isEqualTo( CatalogFixture.PUBLIC_NAME );
                     assertThat( tool.description() ).isEqualTo( "Initial echo" );
                 } );
@@ -758,14 +765,14 @@ class McpUniversalApiHandlerTest
 
                 fixture.install( "Updated echo" );
                 listener.changed();
-                assertThat( client.listTools().list().tools() ).singleElement().satisfies(
+                assertThat( appTools( client.listTools().list().tools() ) ).singleElement().satisfies(
                     tool -> assertThat( tool.description() ).isEqualTo( "Updated echo" ) );
                 fixture.sharedCatalog.refresh();
                 listener.quiet();
 
                 fixture.remove();
                 listener.changed();
-                assertThat( client.listTools().list().tools() ).isEmpty();
+                assertThat( client.listTools().list().tools() ).extracting( Tool::name ).containsExactly( McpWhoAmITool.NAME );
                 final var stale = json( endpoint.rpc( "tools/call", Map.of( "name", CatalogFixture.PUBLIC_NAME,
                     "arguments", Map.of( "message", "stale" ) ) ), 400 );
                 assertThat( stale.path( "error" ).path( "code" ).asInt() ).isEqualTo( -32602 );
@@ -775,10 +782,10 @@ class McpUniversalApiHandlerTest
                 {
                     fixture.install( "Echo " + i );
                     listener.changed();
-                    assertThat( client.listTools().list().tools() ).hasSize( 1 );
+                    assertThat( appTools( client.listTools().list().tools() ) ).hasSize( 1 );
                     fixture.remove();
                     listener.changed();
-                    assertThat( client.listTools().list().tools() ).isEmpty();
+                    assertThat( client.listTools().list().tools() ).extracting( Tool::name ).containsExactly( McpWhoAmITool.NAME );
                 }
                 listener.quiet();
             }
@@ -796,7 +803,7 @@ class McpUniversalApiHandlerTest
         try ( var endpoint = new Endpoint( new McpUniversalApiHandler( catalog, sharedCatalog.changes() ), false ) )
         {
             final var client = endpoint.sdkClient();
-            assertThat( client.listTools().list().tools() ).hasSize( 1 );
+            assertThat( appTools( client.listTools().list().tools() ) ).hasSize( 1 );
             final var listener = new RecordingListener();
             try ( var listening = client.listen().toolsChanged().open( listener ) )
             {
@@ -815,7 +822,7 @@ class McpUniversalApiHandlerTest
                 assertThat( response.path( "error" ).path( "code" ).asInt() ).isEqualTo( -32602 );
                 assertThat( response.path( "error" ).path( "message" ).asText() ).contains( "no longer available" );
                 listener.changed();
-                assertThat( client.listTools().list().tools() ).isEmpty();
+                assertThat( client.listTools().list().tools() ).extracting( Tool::name ).containsExactly( McpWhoAmITool.NAME );
                 verifyNoInteractions( fixture.executor );
             }
         }
@@ -852,8 +859,8 @@ class McpUniversalApiHandlerTest
                     fixture.install( "Reconnected" );
                     second.changed();
                     reconnected.changed();
-                    assertThat( firstClient.listTools().list().tools() ).hasSize( 1 );
-                    assertThat( secondClient.listTools().list().tools() ).hasSize( 1 );
+                    assertThat( appTools( firstClient.listTools().list().tools() ) ).hasSize( 1 );
+                    assertThat( appTools( secondClient.listTools().list().tools() ) ).hasSize( 1 );
                     first.quiet();
                 }
             }
@@ -1670,5 +1677,17 @@ class McpUniversalApiHandlerTest
                 return response;
             };
         }
+    }
+
+    private static List<Tool> appTools( final List<Tool> tools )
+    {
+        return tools.stream().filter( tool -> !tool.name().equals( McpWhoAmITool.NAME ) ).toList();
+    }
+
+    private static List<JsonNode> appTools( final JsonNode tools )
+    {
+        return StreamSupport.stream( tools.spliterator(), false )
+            .filter( tool -> !tool.path( "name" ).asText().equals( McpWhoAmITool.NAME ) )
+            .toList();
     }
 }

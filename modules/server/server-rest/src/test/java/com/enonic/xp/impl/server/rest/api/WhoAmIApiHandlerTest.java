@@ -36,12 +36,15 @@ class WhoAmIApiHandlerTest
 
     private static final String SHORT_HASH_PROPERTY = "xp.build.shortHash";
 
+    private static final String NAME_PROPERTY = "xp.name";
+
     private final WhoAmIApiHandler handler = new WhoAmIApiHandler( XpScopes::all );
 
     @BeforeEach
     void setUp()
     {
         VersionInfo.set( "8.2.0" );
+        System.setProperty( NAME_PROPERTY, "staging" );
     }
 
     @AfterEach
@@ -49,6 +52,7 @@ class WhoAmIApiHandlerTest
     {
         VersionInfo.setDefault();
         System.clearProperty( SHORT_HASH_PROPERTY );
+        System.clearProperty( NAME_PROPERTY );
     }
 
     private String version()
@@ -102,7 +106,7 @@ class WhoAmIApiHandlerTest
         assertThat( response.getBody() ).isEqualTo(
             "{\"user\":{\"key\":\"user:system:alice\",\"login\":\"alice\",\"displayName\":\"Alice\",\"email\":\"alice@example.com\"," +
                 "\"idProvider\":\"system\"},\"roles\":[\"role:system.admin\",\"role:system.authenticated\",\"role:system.everyone\"]," +
-                "\"server\":{\"version\":\"8.2.0\"}}" );
+                "\"server\":{\"version\":\"8.2.0\",\"name\":\"staging\"}}" );
     }
 
     @Test
@@ -124,7 +128,7 @@ class WhoAmIApiHandlerTest
             "{\"user\":{\"key\":\"user:myidp:bob\",\"login\":\"bob\",\"displayName\":\"bob\",\"idProvider\":\"myidp\"}," +
                 "\"roles\":[\"role:system.authenticated\"],\"actor\":\"user:system:ci\"," +
                 "\"accessToken\":{\"issuer\":\"xp\",\"clientId\":\"enonic-cli\",\"scope\":[\"read\",\"write\"]," +
-                "\"audience\":[\"https://mgmt.example.com\"]},\"server\":{\"version\":\"8.2.0\"}}" );
+                "\"audience\":[\"https://mgmt.example.com\"]},\"server\":{\"version\":\"8.2.0\",\"name\":\"staging\"}}" );
     }
 
     @Test
