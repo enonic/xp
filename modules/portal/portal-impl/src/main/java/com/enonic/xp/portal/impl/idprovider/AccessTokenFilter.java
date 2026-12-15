@@ -211,7 +211,7 @@ public final class AccessTokenFilter
                                                                                       .issuer( claims.getIssuer() )
                                                                                       .clientId( claims.getClientId() )
                                                                                       .grantId( claims.getGrantId() )
-                                                                                      .scopeApplications( grant.get().getScopeApplications() )
+                                                                                      .grantedScopes( grant.get().getGrantedScopes() )
                                                                                       .audience( claims.getAudience() )
                                                                                       .build() )
                                                                     .build() );

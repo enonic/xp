@@ -24,7 +24,6 @@ import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.google.common.collect.Maps;
 
 import com.enonic.xp.admin.tool.AdminToolDescriptorService;
 import com.enonic.xp.api.ApiDescriptor;
@@ -197,8 +196,10 @@ public class ScopeRegistry
                                              .issuer( accessToken.getIssuer() )
                                              .clientId( accessToken.getClientId() )
                                              .grantId( accessToken.getGrantId() )
-                                             .scope( kept )
-                                             .scopeApplications( Maps.filterKeys( accessToken.getScopeApplications(), kept::contains ) )
+                                             .grantedScopes( accessToken.getGrantedScopes()
+                                                                 .stream()
+                                                                 .filter( granted -> kept.contains( granted.getId() ) )
+                                                                 .toList() )
                                              .audience( accessToken.getAudience() )
                                              .build() )
                            .build() )

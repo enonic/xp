@@ -1,7 +1,7 @@
 package com.enonic.xp.security.auth;
 
 import java.time.Instant;
-import java.util.Map;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +15,7 @@ import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.support.SerializableUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -146,7 +147,7 @@ class AuthenticationInfoTest
             .grantId( "grant-1" )
             .scope( Set.of( "email" ) )
             .audience( Set.of( "xp-api" ) )
-            .scopeApplications( Map.of( "content:read", ApplicationKey.SYSTEM, "profile", ApplicationKey.from( "com.example.orders" ) ) )
+            .grantedScopes( List.of( GrantedScope.of( "content:read", ApplicationKey.SYSTEM ), GrantedScope.of( "profile", ApplicationKey.from( "com.example.orders" ) ) ) )
             .build();
         final AuthenticationInfo viaToken =
             AuthenticationInfo.create().user( user ).principals( RoleKeys.ADMIN_LOGIN ).accessToken( token ).build();
@@ -163,7 +164,7 @@ class AuthenticationInfoTest
             assertEquals( info.getAccessToken(), roundTripped.getAccessToken() );
             if ( info.getAccessToken() != null )
             {
-                assertEquals( info.getAccessToken().getScopeApplications(), roundTripped.getAccessToken().getScopeApplications() );
+                assertEquals( info.getAccessToken().getGrantedScopes(), roundTripped.getAccessToken().getGrantedScopes() );
             }
             assertEquals( info, roundTripped );
         }

@@ -1,6 +1,5 @@
 package com.enonic.xp.security.token;
 
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -100,10 +99,10 @@ public interface ScopeService
         final Scopes ofOwner = all.stream()
             .filter( defined -> ApplicationKey.SYSTEM.equals( owner( defined ) ) || owner.equals( owner( defined ) ) )
             .collect( Scopes.collector() );
-        final Map<String, ApplicationKey> grantedFor = accessToken.getScopeApplications();
-        final Set<String> granted = accessToken.getScope()
+        final Set<String> granted = accessToken.getGrantedScopes()
             .stream()
-            .filter( id -> !grantedFor.containsKey( id ) || owner.equals( grantedFor.get( id ) ) )
+            .filter( grantedScope -> grantedScope.getApplication().map( owner::equals ).orElse( true ) )
+            .map( GrantedScope::getId )
             .collect( Collectors.toSet() );
         return ofOwner.expand( granted ).contains( scope );
     }

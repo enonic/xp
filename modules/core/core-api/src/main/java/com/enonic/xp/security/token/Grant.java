@@ -38,7 +38,7 @@ public final class Grant
 
     private final ImmutableSet<String> audience;
 
-    private final ImmutableMap<String, ApplicationKey> scope;
+    private final ImmutableMap<String, GrantedScope> scope;
 
     private final RoleRestriction restriction;
 
@@ -107,15 +107,14 @@ public final class Grant
     }
 
     /**
-     * Returns the application of each approved scope. A scope identifier is approved as the scope of one application,
-     * and is not a scope of another application that defines the same identifier. The scopes of XP belong to
+     * Returns the approved scopes, each with the application it is a scope of. The scopes of XP belong to
      * {@link ApplicationKey#SYSTEM}.
      *
-     * @return the application of each approved scope, by scope identifier
+     * @return the approved scopes; empty for none
      */
-    public Map<String, ApplicationKey> getScopeApplications()
+    public Set<GrantedScope> getGrantedScopes()
     {
-        return scope;
+        return ImmutableSet.copyOf( scope.values() );
     }
 
     /**
@@ -204,7 +203,7 @@ public final class Grant
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
-        private final Map<String, ApplicationKey> scope = new LinkedHashMap<>();
+        private final Map<String, GrantedScope> scope = new LinkedHashMap<>();
 
         private RoleRestriction restriction = RoleRestriction.none();
 
@@ -263,21 +262,24 @@ public final class Grant
          */
         public Builder scope( final Iterable<String> scope )
         {
-            scope.forEach( s -> this.scope.putIfAbsent( ScopeNames.checkScope( s ), ApplicationKey.SYSTEM ) );
+            scope.forEach( s -> this.scope.putIfAbsent( ScopeNames.checkScope( s ), GrantedScope.of( s, ApplicationKey.SYSTEM ) ) );
             return this;
         }
 
         /**
-         * Adds approved scopes of applications. An identifier added before as a scope of XP becomes the scope of the
-         * specified application.
+         * Adds approved scopes, each with the application it is a scope of. A scope without an application is a scope
+         * of XP. A scope replaces one added before with the same identifier.
          *
-         * @param scopeApplications the application of each scope, by scope identifier
+         * @param grantedScopes the approved scopes
          * @return this builder
          * @throws IllegalArgumentException if an identifier is not a {@link ScopeNames scope name}
          */
-        public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
+        public Builder grantedScopes( final Iterable<GrantedScope> grantedScopes )
         {
-            scopeApplications.forEach( ( id, application ) -> this.scope.put( ScopeNames.checkScope( id ), application ) );
+            grantedScopes.forEach( granted -> this.scope.put( ScopeNames.checkScope( granted.getId() ), GrantedScope.of( granted.getId(),
+                                                                                                                       granted.getApplication()
+                                                                                                                           .orElse(
+                                                                                                                               ApplicationKey.SYSTEM ) ) ) );
             return this;
         }
 

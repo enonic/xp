@@ -21,6 +21,7 @@ import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.token.Grant;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.UpdateGrantParams;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,7 +75,7 @@ class GrantServiceImplTest
                            "hash", new byte[32], 0, null, null );
         when( nodeService.getById( NodeId.from( "g1" ) ) ).thenReturn( node( stored ) );
         when( nodeService.update( any( UpdateNodeParams.class ) ) ).thenAnswer( invocation -> {
-            final EditableNode editable = new EditableNode( node( stored.changed( stored.scope().keySet(), Map.of(), Set.of( "api", "admin" ), stored.restriction() ) ) );
+            final EditableNode editable = new EditableNode( node( stored.changed( stored.grantedScopes(), Set.of( "api", "admin" ), stored.restriction() ) ) );
             invocation.<UpdateNodeParams>getArgument( 0 ).getEditor().edit( editable );
             return editable.build();
         } );
@@ -85,8 +86,8 @@ class GrantServiceImplTest
         assertThat( updated ).isPresent();
         assertThat( updated.get().getScope() ).containsExactlyInAnyOrder( "read", "write" );
         assertThat( updated.get().getAudience() ).as( "the audience the other writer set is kept" ).containsExactlyInAnyOrder( "api", "admin" );
-        assertThat( updated.get().getScopeApplications() ).as( "a scope that stays keeps its application, a new one is XP's" )
-            .containsOnly( Map.entry( "read", ApplicationKey.from( "com.example.orders" ) ), Map.entry( "write", ApplicationKey.SYSTEM ) );
+        assertThat( updated.get().getGrantedScopes() ).as( "a scope that stays keeps its application, a new one is XP's" )
+            .containsOnly( GrantedScope.of( "read", ApplicationKey.from( "com.example.orders" ) ), GrantedScope.of( "write", ApplicationKey.SYSTEM ) );
     }
 
     @Test
@@ -100,12 +101,12 @@ class GrantServiceImplTest
 
         final GrantNode read = GrantNode.from( node( stored ) );
         assertThat( read.toGrant().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
-        assertThat( read.toGrant().getScopeApplications() ).containsOnly( Map.entry( "read", orders ), Map.entry( "cms.read", ApplicationKey.SYSTEM ) );
+        assertThat( read.toGrant().getGrantedScopes() ).containsOnly( GrantedScope.of( "read", orders ), GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ) );
         assertThat( read.rotated( "next", now, null ).scope() ).as( "rotation keeps them" ).isEqualTo( read.scope() );
-        assertThat( read.changed( Set.of( "cms.read" ), Map.of(), read.audience(), read.restriction() ).scope() ).as(
+        assertThat( read.changed( Set.of( GrantedScope.of( "cms.read" ) ), read.audience(), read.restriction() ).scope() ).as(
             "a scope that goes takes its application with it" ).containsOnlyKeys( "cms.read" );
         final ApplicationKey bookings = ApplicationKey.from( "com.example.bookings" );
-        assertThat( read.changed( Set.of( "read", "book", "cms" ), Map.of( "book", bookings ), read.audience(), read.restriction() )
+        assertThat( read.changed( Set.of( GrantedScope.of( "read" ), GrantedScope.of( "book", bookings ), GrantedScope.of( "cms" ) ), read.audience(), read.restriction() )
                         .scope() ).as( "an added scope takes the application the change names" )
             .containsOnly( Map.entry( "read", orders ), Map.entry( "book", bookings ), Map.entry( "cms", ApplicationKey.SYSTEM ) );
     }
@@ -122,7 +123,7 @@ class GrantServiceImplTest
         assertThat( read.keyThumbprint() ).isEqualTo( "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" );
         assertThat( read.toGrant().getKeyThumbprint() ).isEqualTo( "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" );
         assertThat( read.rotated( "next", now, null ).keyThumbprint() ).as( "rotation keeps the key" ).isEqualTo( read.keyThumbprint() );
-        assertThat( read.changed( Set.of(), Map.of(), Set.of(), RoleRestriction.none() ).keyThumbprint() ).isEqualTo( read.keyThumbprint() );
+        assertThat( read.changed( Set.of(), Set.of(), RoleRestriction.none() ).keyThumbprint() ).isEqualTo( read.keyThumbprint() );
 
         final GrantNode unbound =
             new GrantNode( "g2", USER, "cli", Set.of( "api" ), Map.of( "read", ApplicationKey.SYSTEM ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),

@@ -7,9 +7,8 @@ import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -24,6 +23,7 @@ import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
+import com.enonic.xp.security.token.GrantedScope;
 
 import static java.util.Objects.requireNonNull;
 
@@ -171,11 +171,13 @@ public final class AuthenticationInfo
             oos.writeObject( accessToken.getGrantId() );
             oos.writeObject( accessToken.getScope().toArray( String[]::new ) );
             oos.writeObject( accessToken.getAudience().toArray( String[]::new ) );
-            oos.writeInt( accessToken.getScopeApplications().size() );
-            for ( Map.Entry<String, ApplicationKey> entry : accessToken.getScopeApplications().entrySet() )
+            final List<GrantedScope> ofApplications =
+                accessToken.getGrantedScopes().stream().filter( granted -> granted.getApplication().isPresent() ).toList();
+            oos.writeInt( ofApplications.size() );
+            for ( GrantedScope granted : ofApplications )
             {
-                oos.writeUTF( entry.getKey() );
-                oos.writeUTF( entry.getValue().toString() );
+                oos.writeUTF( granted.getId() );
+                oos.writeUTF( granted.getApplication().orElseThrow().toString() );
             }
         }
     }
@@ -240,11 +242,11 @@ public final class AuthenticationInfo
             .grantId( (String) ois.readObject() )
             .scope( List.of( (String[]) ois.readObject() ) )
             .audience( List.of( (String[]) ois.readObject() ) )
-            .scopeApplications( deserializeScopeApplications( ois ) )
+            .grantedScopes( deserializeGrantedScopes( ois ) )
             .build();
     }
 
-    private static Map<String, ApplicationKey> deserializeScopeApplications( final ObjectInputStream ois )
+    private static List<GrantedScope> deserializeGrantedScopes( final ObjectInputStream ois )
         throws IOException
     {
         final int size;
@@ -254,15 +256,15 @@ public final class AuthenticationInfo
         }
         catch ( EOFException e )
         {
-            return Map.of();
+            return List.of();
         }
-        final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
+        final List<GrantedScope> ofApplications = new ArrayList<>();
         for ( int i = 0; i < size; i++ )
         {
             final String scope = ois.readUTF();
-            applications.put( scope, ApplicationKey.from( ois.readUTF() ) );
+            ofApplications.add( GrantedScope.of( scope, ApplicationKey.from( ois.readUTF() ) ) );
         }
-        return applications;
+        return ofApplications;
     }
 
     private void serializeUser( final ObjectOutputStream oos, final User user )

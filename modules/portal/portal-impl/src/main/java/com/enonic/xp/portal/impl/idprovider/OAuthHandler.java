@@ -62,6 +62,7 @@ import com.enonic.xp.security.token.CreateGrantParams;
 import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
 import com.enonic.xp.security.token.GrantTypes;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.GrantWithRefreshToken;
 import com.enonic.xp.security.token.IssueAccessTokenParams;
 import com.enonic.xp.security.token.RedeemRefreshTokenParams;
@@ -616,7 +617,7 @@ public class OAuthHandler
         final GrantWithRefreshToken grant = grantService.create( CreateGrantParams.create()
                                                                      .subject( issued.subject() )
                                                                      .clientId( issued.clientId() )
-                                                                     .scopeApplications( issued.scope() )
+                                                                     .grantedScopes( grantedScopes( issued.scope() ) )
                                                                      .audience( issued.audience() )
                                                                      .restriction( issued.restriction() )
                                                                      .ttl( client.get().getGrantTtl() )
@@ -917,12 +918,14 @@ public class OAuthHandler
             .stream()
             .filter( grant -> grant.getClientId().equals( clientId ) && audience.stream()
                 .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
-            .forEach( grant -> held.addAll( known.expand( grant.getScope().stream().filter( id -> {
-                final ApplicationKey grantedFor = grant.getScopeApplications().get( id );
-                return known.get( id )
-                    .filter( scope -> Objects.requireNonNullElse( scope.getApplication(), ApplicationKey.SYSTEM ).equals( grantedFor ) )
-                    .isPresent();
-            } ).collect( Collectors.toSet() ) ) ) );
+            .forEach( grant -> held.addAll( known.expand( grant.getGrantedScopes()
+                                                              .stream()
+                                                              .filter( granted -> known.get( granted.getId() )
+                                                                  .map( scope -> Objects.requireNonNullElse( scope.getApplication(),
+                                                                                                             ApplicationKey.SYSTEM ) )
+                                                                  .equals( granted.getApplication() ) )
+                                                              .map( GrantedScope::getId )
+                                                              .collect( Collectors.toSet() ) ) ) );
         return held;
     }
 
@@ -934,6 +937,11 @@ public class OAuthHandler
      * @param known the scopes offered at consent
      * @param kept  the identifiers approved, all among the offered scopes
      */
+    private static List<GrantedScope> grantedScopes( final Map<String, ApplicationKey> applications )
+    {
+        return applications.entrySet().stream().map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) ).toList();
+    }
+
     private static Map<String, ApplicationKey> scopeApplications( final Scopes known, final Set<String> kept )
     {
         final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
@@ -1127,7 +1135,7 @@ public class OAuthHandler
                 final GrantWithRefreshToken grant = grantService.create( CreateGrantParams.create()
                                                                              .subject( pending.subject() )
                                                                              .clientId( pending.clientId() )
-                                                                             .scopeApplications( pending.approvedScope() )
+                                                                             .grantedScopes( grantedScopes( pending.approvedScope() ) )
                                                                              .audience( pending.audience() )
                                                                              .restriction( pending.approvedRestriction() )
                                                                              .ttl( client.get().getGrantTtl() )

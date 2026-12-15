@@ -58,6 +58,7 @@ import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
 import com.enonic.xp.security.token.GrantTypes;
 import com.enonic.xp.security.token.GrantWithRefreshToken;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.Grants;
 import com.enonic.xp.security.token.IssueAccessTokenParams;
 import com.enonic.xp.security.token.RegisterClientParams;
@@ -1818,8 +1819,8 @@ class OAuthHandlerTest
         final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
         verify( grantService ).create( grant.capture() );
         assertThat( grant.getValue().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
-        assertThat( grant.getValue().getScopeApplications() ).containsOnly( Map.entry( "read", orders ),
-                                                                            Map.entry( "cms.read", ApplicationKey.SYSTEM ) );
+        assertThat( grant.getValue().getGrantedScopes() ).containsOnly( GrantedScope.of( "read", orders ),
+                                                                        GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ) );
     }
 
     @Test

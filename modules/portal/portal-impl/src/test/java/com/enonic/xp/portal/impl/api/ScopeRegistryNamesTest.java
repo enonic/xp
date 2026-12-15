@@ -27,6 +27,7 @@ import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.security.token.AccessTokenService;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.site.SiteService;
@@ -120,7 +121,10 @@ class ScopeRegistryNamesTest
                               .issuer( "xp" )
                               .grantId( "grant-1" )
                               .scope( List.of( scope ) )
-                              .scopeApplications( applications )
+                              .grantedScopes( applications.entrySet()
+                                                  .stream()
+                                                  .map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) )
+                                                  .toList() )
                               .build() )
             .build();
         return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( call );

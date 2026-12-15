@@ -3,6 +3,7 @@ package com.enonic.xp.core.impl.security.token;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.token.Grant;
+import com.enonic.xp.security.token.GrantedScope;
 
 /**
  * How grants are stored under a user node:
@@ -171,17 +173,28 @@ final class GrantNodes
         }
 
         /**
-         * The grant with new scopes, audiences and restriction. A scope that stays keeps its application; a scope
-         * that is added is a scope of XP.
+         * The grant with new scopes, audiences and restriction. A scope without an application keeps the application
+         * the grant has for its identifier, and is a scope of XP if the grant does not have the identifier.
          */
-        GrantNode changed( final Set<String> scope, final Map<String, ApplicationKey> scopeApplications, final Set<String> audience,
-                           final RoleRestriction restriction )
+        GrantNode changed( final Collection<GrantedScope> scopes, final Set<String> audience, final RoleRestriction restriction )
         {
             final Map<String, ApplicationKey> changed = new LinkedHashMap<>();
-            scope.forEach( scopeId -> changed.put( scopeId, scopeApplications.getOrDefault( scopeId, this.scope.getOrDefault( scopeId,
-                                                                                                              ApplicationKey.SYSTEM ) ) ) );
+            scopes.forEach( granted -> changed.put( granted.getId(), granted.getApplication()
+                .orElseGet( () -> this.scope.getOrDefault( granted.getId(), ApplicationKey.SYSTEM ) ) ) );
             return new GrantNode( id, subject, clientId, audience, changed, restriction, createdAt, rotatedAt, expiresAt, hash, key,
                                   generation, grace, keyThumbprint );
+        }
+
+        List<GrantedScope> grantedScopes()
+        {
+            return scope.entrySet().stream().map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) ).toList();
+        }
+
+        static Map<String, ApplicationKey> applications( final Collection<GrantedScope> scopes )
+        {
+            final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
+            scopes.forEach( granted -> applications.put( granted.getId(), granted.getApplication().orElse( ApplicationKey.SYSTEM ) ) );
+            return applications;
         }
 
         boolean isLive( final Instant now )
@@ -196,7 +209,7 @@ final class GrantNodes
                 .subject( subject )
                 .clientId( clientId )
                 .audience( audience )
-                .scopeApplications( scope )
+                .grantedScopes( grantedScopes() )
                 .restriction( restriction )
                 .createdAt( createdAt )
                 .rotatedAt( rotatedAt )

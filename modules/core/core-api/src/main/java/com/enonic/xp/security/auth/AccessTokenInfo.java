@@ -1,7 +1,6 @@
 package com.enonic.xp.security.auth;
 
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -13,8 +12,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
-import com.enonic.xp.app.ApplicationKey;
-import com.enonic.xp.security.token.Grant;
+import com.enonic.xp.security.token.GrantedScope;
 
 import static java.util.Objects.requireNonNull;
 
@@ -34,9 +32,7 @@ public final class AccessTokenInfo
 
     private final @Nullable String grantId;
 
-    private final ImmutableSet<String> scope;
-
-    private final ImmutableMap<String, ApplicationKey> scopeApplications;
+    private final ImmutableMap<String, GrantedScope> scope;
 
     private final ImmutableSet<String> audience;
 
@@ -45,8 +41,7 @@ public final class AccessTokenInfo
         this.issuer = requireNonNull( builder.issuer, "issuer is required" );
         this.clientId = builder.clientId;
         this.grantId = builder.grantId;
-        this.scope = ImmutableSet.copyOf( builder.scope );
-        this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
+        this.scope = ImmutableMap.copyOf( builder.scope );
         this.audience = builder.audience.build();
     }
 
@@ -75,22 +70,22 @@ public final class AccessTokenInfo
     }
 
     /**
-     * The scopes the request was granted; empty if none.
+     * The identifiers of the scopes the request was granted; empty if none.
      */
     public Set<String> getScope()
     {
-        return scope;
+        return scope.keySet();
     }
 
     /**
-     * Returns the application of each scope the request was granted, where it is known. A scope identifier with an
-     * entry is the scope of that application only. The scopes of XP belong to {@link ApplicationKey#SYSTEM}.
+     * Returns the scopes the request was granted. A scope of a token issued under an XP grant has the application it
+     * is a scope of; a scope of a token of another issuer has none.
      *
-     * @return the application of each granted scope, by scope identifier; empty for a token of another issuer
+     * @return the granted scopes; empty if none
      */
-    public Map<String, ApplicationKey> getScopeApplications()
+    public Set<GrantedScope> getGrantedScopes()
     {
-        return scopeApplications;
+        return ImmutableSet.copyOf( scope.values() );
     }
 
     /**
@@ -110,21 +105,21 @@ public final class AccessTokenInfo
     public boolean equals( final Object o )
     {
         return this == o || o instanceof AccessTokenInfo that && issuer.equals( that.issuer ) && Objects.equals( clientId, that.clientId ) &&
-            Objects.equals( grantId, that.grantId ) && scope.equals( that.scope ) && scopeApplications.equals( that.scopeApplications ) &&
+            Objects.equals( grantId, that.grantId ) && scope.equals( that.scope ) &&
             audience.equals( that.audience );
     }
 
     @Override
     public int hashCode()
     {
-        return Objects.hash( issuer, clientId, grantId, scope, scopeApplications, audience );
+        return Objects.hash( issuer, clientId, grantId, scope, audience );
     }
 
     @Override
     public String toString()
     {
-        return "AccessTokenInfo{" + "issuer=" + issuer + ", clientId=" + clientId + ", grantId=" + grantId + ", scope=" + scope +
-            ", scopeApplications=" + scopeApplications + ", audience=" + audience + '}';
+        return "AccessTokenInfo{" + "issuer=" + issuer + ", clientId=" + clientId + ", grantId=" + grantId + ", scope=" + scope.values() +
+            ", audience=" + audience + '}';
     }
 
     /**
@@ -138,9 +133,7 @@ public final class AccessTokenInfo
 
         private @Nullable String grantId;
 
-        private final Set<String> scope = new LinkedHashSet<>();
-
-        private final Map<String, ApplicationKey> scopeApplications = new LinkedHashMap<>();
+        private final Map<String, GrantedScope> scope = new LinkedHashMap<>();
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
@@ -176,31 +169,28 @@ public final class AccessTokenInfo
         }
 
         /**
-         * Adds scopes of a token of another issuer. Such a scope has no application.
+         * Adds scopes that have no application: the scopes of a token of another issuer. An identifier added before
+         * keeps its application.
          *
          * @param scope the scope identifiers
          * @return this builder
          */
         public Builder scope( final Iterable<String> scope )
         {
-            scope.forEach( this.scope::add );
+            scope.forEach( id -> this.scope.putIfAbsent( id, GrantedScope.of( id ) ) );
             return this;
         }
 
         /**
-         * Adds scopes of a token issued under an XP grant, each with the application it is a scope of. This call
-         * alone adds them.
+         * Adds scopes, each with the application it is a scope of: the scopes of the grant a token of XP was issued
+         * under. A scope replaces one added before with the same identifier.
          *
-         * @param scopeApplications the application of each scope, by scope identifier, as
-         *                          {@link Grant#getScopeApplications()} returns them
+         * @param grantedScopes the granted scopes
          * @return this builder
          */
-        public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
+        public Builder grantedScopes( final Iterable<GrantedScope> grantedScopes )
         {
-            scopeApplications.forEach( ( id, application ) -> {
-                this.scope.add( id );
-                this.scopeApplications.put( id, requireNonNull( application, "application is required" ) );
-            } );
+            grantedScopes.forEach( granted -> this.scope.put( granted.getId(), granted ) );
             return this;
         }
 

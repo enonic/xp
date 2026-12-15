@@ -38,6 +38,7 @@ import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.AccessTokenVerification;
 import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.VerifyAccessTokenParams;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
@@ -171,7 +172,7 @@ class AccessTokenFilterTest
             .clientId( granted.getClientId() )
             .audience( granted.getAudience() )
             .scope( granted.getScope() )
-            .scopeApplications( Map.of( "read", orders ) )
+            .grantedScopes( List.of( GrantedScope.of( "read", orders ) ) )
             .restriction( granted.getRestriction() )
             .createdAt( granted.getCreatedAt() )
             .rotatedAt( granted.getRotatedAt() )
@@ -187,8 +188,8 @@ class AccessTokenFilterTest
         run();
 
         assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
-        assertThat( seen[0].getAccessToken().getScopeApplications() ).containsOnly( Map.entry( "read", orders ),
-                                                                                    Map.entry( "cms.read", ApplicationKey.SYSTEM ) );
+        assertThat( seen[0].getAccessToken().getGrantedScopes() ).containsOnly( GrantedScope.of( "read", orders ),
+                                                                                GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ) );
     }
 
     @Test
@@ -211,7 +212,7 @@ class AccessTokenFilterTest
                 .issuer( "xp" )
                 .clientId( "my-cli" )
                 .grantId( "grant-1" )
-                .scopeApplications( Map.of( "content:read", ApplicationKey.SYSTEM ) )
+                .grantedScopes( List.of( GrantedScope.of( "content:read", ApplicationKey.SYSTEM ) ) )
                 .audience( Set.of( "api" ) )
                 .build() );
 
