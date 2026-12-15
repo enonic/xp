@@ -18,6 +18,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.portal.impl.api.ScopeRegistry;
@@ -43,13 +44,11 @@ import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
-import com.enonic.xp.web.vhost.VirtualHostService;
 import com.enonic.xp.web.vhost.impl.mapping.VirtualHostIdProvidersMapping;
 import com.enonic.xp.web.vhost.impl.mapping.VirtualHostMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -71,8 +70,6 @@ class AccessTokenFilterTest
     private final SecurityService securityService = mock( SecurityService.class );
 
     private final ScopeRegistry scopeRegistry = mock( ScopeRegistry.class );
-
-    private final VirtualHostService virtualHostService = mock( VirtualHostService.class );
 
     private final HttpServletRequest request = mock( HttpServletRequest.class );
 
@@ -99,8 +96,7 @@ class AccessTokenFilterTest
     @BeforeEach
     void setUp()
     {
-        filter = new AccessTokenFilter( accessTokenService, grantService, securityService, scopeRegistry, virtualHostService,
-                                        new InMemorySharedMapService(),
+        filter = new AccessTokenFilter( accessTokenService, grantService, securityService, scopeRegistry, new InMemorySharedMapService(),
                                         Clock.fixed( now, ZoneOffset.UTC ) );
         when( accessTokenService.getIssuer() ).thenReturn( "xp" );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer xp-token" );
@@ -164,12 +160,24 @@ class AccessTokenFilterTest
     }
 
     @Test
-    void a_scope_two_applications_served_here_define_is_not_carried()
+    void the_applications_of_the_grants_scopes_are_carried()
         throws Exception
     {
-        when( grantService.get( ALICE, "grant-1" ) ).thenReturn(
-            Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api" ), Set.of( "read", "orders", "cms.read" ) ) ) );
-        when( scopeRegistry.getConflicts( any(), anyBoolean() ) ).thenReturn( Set.of( "read" ) );
+        final ApplicationKey orders = ApplicationKey.from( "com.example.orders" );
+        final Grant granted = grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api" ), Set.of( "read", "cms.read" ) );
+        final Grant stored = Grant.create()
+            .id( granted.getId() )
+            .subject( granted.getSubject() )
+            .clientId( granted.getClientId() )
+            .audience( granted.getAudience() )
+            .scope( granted.getScope() )
+            .scopeApplications( Map.of( "read", orders ) )
+            .restriction( granted.getRestriction() )
+            .createdAt( granted.getCreatedAt() )
+            .rotatedAt( granted.getRotatedAt() )
+            .expiresAt( granted.getExpiresAt() )
+            .build();
+        when( grantService.get( ALICE, "grant-1" ) ).thenReturn( Optional.of( stored ) );
         final AuthenticationInfo[] seen = new AuthenticationInfo[1];
         org.mockito.Mockito.doAnswer( i -> {
             seen[0] = ContextAccessor.current().getAuthInfo();
@@ -178,37 +186,8 @@ class AccessTokenFilterTest
 
         run();
 
-        assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "orders", "cms.read" );
-    }
-
-    @Test
-    void a_token_for_fewer_audiences_than_its_grant_keeps_a_scope_that_is_ambiguous_elsewhere()
-        throws Exception
-    {
-        when( grantService.get( ALICE, "grant-1" ) ).thenReturn(
-            Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api", "bookings" ), Set.of( "read" ) ) ) );
-        final VirtualHost here = VirtualHostHelper.getVirtualHost( request );
-        final VirtualHost bookings =
-            new VirtualHostMapping( "bookings", "bookings.example.com", "/", "/",
-                                    VirtualHostIdProvidersMapping.create()
-                                        .addIdProviderWithSettings( IdProviderKey.system(), VirtualHostIdProvider.create()
-                                            .flows( Set.of( IdProviderFlow.AUTOLOGIN ) )
-                                            .build() )
-                                        .build(), 0, Map.of(),
-                                    DispatchConstants.WEB_CONNECTOR, PrincipalKeys.empty(), Set.of( "bookings" ) );
-        when( virtualHostService.isEnabled() ).thenReturn( true );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( here, bookings ) );
-        when( scopeRegistry.getConflicts( argThat( mappings -> mappings.spliterator().getExactSizeIfKnown() > 1 ),
-                                          anyBoolean() ) ).thenReturn( Set.of( "read" ) );
-        final AuthenticationInfo[] seen = new AuthenticationInfo[1];
-        org.mockito.Mockito.doAnswer( i -> {
-            seen[0] = ContextAccessor.current().getAuthInfo();
-            return null;
-        } ).when( chain ).doFilter( any(), any() );
-
-        run();
-
-        assertThat( seen[0].getAccessToken().getScope() ).containsExactly( "read" );
+        assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
+        assertThat( seen[0].getAccessToken().getScopeApplications() ).containsExactly( Map.entry( "read", orders ) );
     }
 
     @Test

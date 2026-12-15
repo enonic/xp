@@ -22,6 +22,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.osgi.service.component.annotations.Activate;
@@ -615,6 +616,9 @@ public class OAuthHandler
                                                                      .subject( issued.subject() )
                                                                      .clientId( issued.clientId() )
                                                                      .scope( issued.scope() )
+                                                                     .scopeApplications(
+                                                                         scopeApplications( request, idProvider, issued.audience(),
+                                                                                            issued.scope() ) )
                                                                      .audience( issued.audience() )
                                                                      .restriction( issued.restriction() )
                                                                      .ttl( client.get().getGrantTtl() )
@@ -915,8 +919,27 @@ public class OAuthHandler
             .stream()
             .filter( grant -> grant.getClientId().equals( clientId ) && audience.stream()
                 .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
-            .forEach( grant -> held.addAll( known.expand( grant.getScope() ) ) );
+            .forEach( grant -> held.addAll( known.expand( grant.getScope().stream().filter( id -> {
+                final ApplicationKey grantedFor = grant.getScopeApplications().get( id );
+                return grantedFor == null || known.get( id ).filter( scope -> grantedFor.equals( scope.getApplication() ) ).isPresent();
+            } ).collect( Collectors.toSet() ) ) ) );
         return held;
+    }
+
+    /**
+     * Returns the application of each scope that an application defines, among the scopes approved for the audiences.
+     * A grant records them: an identifier approved as the scope of one application is not the scope of another.
+     */
+    private Map<String, ApplicationKey> scopeApplications( final PortalRequest request, final IdProviderKey idProvider,
+                                                           final Set<String> audience, final Set<String> scope )
+    {
+        final Scopes known = scopesFor( request, idProvider, audience );
+        final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
+        scope.forEach( id -> known.get( id )
+            .map( Scope::getApplication )
+            .filter( application -> !ApplicationKey.SYSTEM.equals( application ) )
+            .ifPresent( application -> applications.put( id, application ) ) );
+        return applications;
     }
 
     /**
@@ -1105,6 +1128,10 @@ public class OAuthHandler
                                                                              .subject( pending.subject() )
                                                                              .clientId( pending.clientId() )
                                                                              .scope( pending.approvedScope() )
+                                                                             .scopeApplications(
+                                                                                 scopeApplications( request, idProvider,
+                                                                                                    pending.audience(),
+                                                                                                    pending.approvedScope() ) )
                                                                              .audience( pending.audience() )
                                                                              .restriction( pending.approvedRestriction() )
                                                                              .ttl( client.get().getGrantTtl() )

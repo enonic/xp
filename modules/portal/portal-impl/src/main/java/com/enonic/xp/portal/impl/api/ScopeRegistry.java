@@ -24,6 +24,8 @@ import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.common.collect.Maps;
+
 import com.enonic.xp.admin.tool.AdminToolDescriptorService;
 import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.api.ApiDescriptorService;
@@ -78,9 +80,8 @@ import com.enonic.xp.webapp.WebappService;
  * </ul>
  * A mapping with any other target serves no APIs.
  * <p>
- * A configured mapping whose target contains a reference to a group of its host pattern ({@code $}) serves a different
- * target for each host. Such a mapping offers no scopes. For the detection of ambiguous identifiers it counts as
- * serving every API that the part of its target before the reference reaches.
+ * An approved scope identifier is recorded with the application that defines it. At a scope check, the identifier
+ * counts only as the scope of that application, wherever the access token is accepted.
  * <p>
  * An access token that this XP instance did not issue was not granted against the scopes defined here. An identifier
  * that two applications define is therefore not counted as a scope of such a token.
@@ -197,6 +198,7 @@ public class ScopeRegistry
                                              .clientId( accessToken.getClientId() )
                                              .grantId( accessToken.getGrantId() )
                                              .scope( kept )
+                                             .scopeApplications( Maps.filterKeys( accessToken.getScopeApplications(), kept::contains ) )
                                              .audience( accessToken.getAudience() )
                                              .build() )
                            .build() )
@@ -304,25 +306,13 @@ public class ScopeRegistry
     private Offer offer( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
         Predicate<ApiDescriptor> served = managementByDefault ? api -> api.getMount().contains( "management" ) : api -> false;
-        Predicate<ApiDescriptor> possible = api -> false;
         for ( final VirtualHost mapping : mappings )
         {
             final Predicate<ApiDescriptor> exposed =
                 mapping.getApiFilter().<Predicate<ApiDescriptor>>map( filter -> api -> filter.accept( api.getKey() ) ).orElse( api -> true );
-            final String target = mapping.getTarget();
-            final int reference = target.indexOf( '$' );
-            if ( reference < 0 )
-            {
-                served = served.or( servedBy( mapping.getConnector(), target ).and( exposed ) );
-            }
-            else
-            {
-                final String fixed = target.substring( 0, Math.max( target.lastIndexOf( '/', reference ), 1 ) );
-                possible = possible.or( servedBy( mapping.getConnector(), fixed ).and( exposed ) );
-            }
+            served = served.or( servedBy( mapping.getConnector(), mapping.getTarget() ).and( exposed ) );
         }
         final Predicate<ApiDescriptor> anyServed = served;
-        final Predicate<ApiDescriptor> anyPossible = possible;
         final Map<ApplicationKey, Scopes> defined = defined();
         final Set<Scope> offered = Collections.newSetFromMap( new IdentityHashMap<>() );
         final Set<Scope> there = Collections.newSetFromMap( new IdentityHashMap<>() );
@@ -343,10 +333,6 @@ public class ScopeRegistry
         applications().flatMap( application -> apiDescriptorService.getByApplication( application ).stream() )
             .filter( anyServed )
             .forEach( api -> offer.accept( api.getKey().getApplicationKey(), api.getSupportedScopes() ) );
-        Stream.concat( universalApiHandlerRegistry.getAllApiHandlers().stream().map( DynamicUniversalApiHandler::getApiDescriptor ),
-                       applications().flatMap( application -> apiDescriptorService.getByApplication( application ).stream() ) )
-            .filter( anyPossible )
-            .forEach( api -> defined.getOrDefault( api.getKey().getApplicationKey(), Scopes.empty() ).forEach( there::add ) );
 
         final Scope global = XpScopes.all().get( XpScopes.GLOBAL ).orElseThrow();
         if ( !offered.isEmpty() )

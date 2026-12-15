@@ -55,7 +55,10 @@ public interface ScopeService
      * {@link #hasScope(String)}, with one difference: if the specified application defines a scope with the given
      * identifier, that scope is used.
      * <p>
-     * A scope includes only scopes that are defined by the same application.
+     * A scope includes only scopes that are defined by the same application. A scope identifier that the access token
+     * was granted as the scope of one application ({@link AccessTokenInfo#getScopeApplications()}) is not counted as
+     * the scope of another application. An access token that was issued under a grant counts a scope identifier
+     * without such an application only if XP defines the identifier.
      *
      * @param application the application that performs the check, normally the application of the requested API
      * @param scope       the scope identifier
@@ -94,11 +97,18 @@ public interface ScopeService
         {
             return false;
         }
-        return all.stream()
+        final Scopes ofOwner = all.stream()
             .filter( defined -> ApplicationKey.SYSTEM.equals( owner( defined ) ) || owner.equals( owner( defined ) ) )
-            .collect( Scopes.collector() )
-            .expand( accessToken.getScope() )
-            .contains( scope );
+            .collect( Scopes.collector() );
+        final Set<String> granted = accessToken.getScope().stream().filter( id -> {
+            final ApplicationKey grantedFor = accessToken.getScopeApplications().get( id );
+            if ( grantedFor != null )
+            {
+                return grantedFor.equals( owner );
+            }
+            return accessToken.getGrantId() == null || XpScopes.isReserved( id ) || XpScopes.all().get( id ).isPresent();
+        } ).collect( Collectors.toSet() );
+        return ofOwner.expand( granted ).contains( scope );
     }
 
     private static ApplicationKey owner( final Scope scope )

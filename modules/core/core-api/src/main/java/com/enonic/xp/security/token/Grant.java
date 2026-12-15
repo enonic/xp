@@ -1,15 +1,18 @@
 package com.enonic.xp.security.token;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleRestriction;
 
@@ -36,6 +39,8 @@ public final class Grant
 
     private final ImmutableSet<String> scope;
 
+    private final ImmutableMap<String, ApplicationKey> scopeApplications;
+
     private final RoleRestriction restriction;
 
     private final Instant createdAt;
@@ -54,6 +59,9 @@ public final class Grant
         this.clientId = requireNonNull( builder.clientId, "clientId is required" );
         this.audience = builder.audience.build();
         this.scope = builder.scope.build();
+        this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
+        checkArgument( this.scope.containsAll( this.scopeApplications.keySet() ), "scopeApplications names scopes that are not approved: %s",
+                       this.scopeApplications.keySet() );
         this.restriction = builder.restriction;
         this.createdAt = requireNonNull( builder.createdAt, "createdAt is required" );
         this.rotatedAt = requireNonNull( builder.rotatedAt, "rotatedAt is required" );
@@ -100,6 +108,18 @@ public final class Grant
     public Set<String> getScope()
     {
         return scope;
+    }
+
+    /**
+     * Returns the applications whose scopes were approved. A scope identifier that an application defines is approved
+     * as the scope of that application, and is not a scope of another application that defines the same identifier.
+     *
+     * @return the application of each approved scope that an application defines, by scope identifier; scopes of XP
+     * have no entry
+     */
+    public Map<String, ApplicationKey> getScopeApplications()
+    {
+        return scopeApplications;
     }
 
     /**
@@ -157,21 +177,21 @@ public final class Grant
     {
         return this == o || o instanceof Grant that && id.equals( that.id ) && subject.equals( that.subject ) &&
             clientId.equals( that.clientId ) && audience.equals( that.audience ) && scope.equals( that.scope ) &&
-            restriction.equals( that.restriction ) && createdAt.equals( that.createdAt ) && rotatedAt.equals( that.rotatedAt ) &&
+            scopeApplications.equals( that.scopeApplications ) && restriction.equals( that.restriction ) && createdAt.equals( that.createdAt ) && rotatedAt.equals( that.rotatedAt ) &&
             expiresAt.equals( that.expiresAt ) && Objects.equals( keyThumbprint, that.keyThumbprint );
     }
 
     @Override
     public int hashCode()
     {
-        return Objects.hash( id, subject, clientId, audience, scope, restriction, createdAt, rotatedAt, expiresAt, keyThumbprint );
+        return Objects.hash( id, subject, clientId, audience, scope, scopeApplications, restriction, createdAt, rotatedAt, expiresAt, keyThumbprint );
     }
 
     @Override
     public String toString()
     {
         return "Grant{" + "id=" + id + ", subject=" + subject + ", clientId=" + clientId + ", audience=" + audience + ", scope=" + scope +
-            ", restriction=" + restriction + ", createdAt=" + createdAt + ", rotatedAt=" + rotatedAt + ", expiresAt=" + expiresAt +
+            ", scopeApplications=" + scopeApplications + ", restriction=" + restriction + ", createdAt=" + createdAt + ", rotatedAt=" + rotatedAt + ", expiresAt=" + expiresAt +
             ", keyThumbprint=" + keyThumbprint + '}';
     }
 
@@ -189,6 +209,8 @@ public final class Grant
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
         private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
+
+        private Map<String, ApplicationKey> scopeApplications = Map.of();
 
         private RoleRestriction restriction = RoleRestriction.none();
 
@@ -248,6 +270,19 @@ public final class Grant
         public Builder scope( final Iterable<String> scope )
         {
             scope.forEach( s -> this.scope.add( ScopeNames.checkScope( s ) ) );
+            return this;
+        }
+
+        /**
+         * Sets the applications whose scopes were approved.
+         *
+         * @param scopeApplications the application of each approved scope that an application defines, by scope
+         *                          identifier
+         * @return this builder
+         */
+        public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
+        {
+            this.scopeApplications = scopeApplications;
             return this;
         }
 

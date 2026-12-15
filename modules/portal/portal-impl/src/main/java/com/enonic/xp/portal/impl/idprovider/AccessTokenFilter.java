@@ -2,11 +2,9 @@ package com.enonic.xp.portal.impl.idprovider;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
@@ -35,14 +33,12 @@ import com.enonic.xp.security.token.AccessTokenVerification;
 import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
 import com.enonic.xp.security.token.VerifyAccessTokenParams;
-import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.shared.SharedMapService;
 import com.enonic.xp.web.filter.OncePerRequestFilter;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
-import com.enonic.xp.web.vhost.VirtualHostService;
 
 /**
  * Accepts XP's own access tokens, before the id providers' auto-login: bearer tokens, and tokens
@@ -88,28 +84,23 @@ public final class AccessTokenFilter
 
     private final ScopeRegistry scopeRegistry;
 
-    private final TokenReach tokenReach;
-
     private final DpopProofs proofs;
 
     @Activate
     public AccessTokenFilter( @Reference final AccessTokenService accessTokenService, @Reference final GrantService grantService,
                               @Reference final SecurityService securityService, @Reference final ScopeRegistry scopeRegistry,
-                              @Reference final VirtualHostService virtualHostService,
                               @Reference final SharedMapService sharedMapService )
     {
-        this( accessTokenService, grantService, securityService, scopeRegistry, virtualHostService, sharedMapService, Clock.systemUTC() );
+        this( accessTokenService, grantService, securityService, scopeRegistry, sharedMapService, Clock.systemUTC() );
     }
 
     AccessTokenFilter( final AccessTokenService accessTokenService, final GrantService grantService, final SecurityService securityService,
-                       final ScopeRegistry scopeRegistry, final VirtualHostService virtualHostService,
-                       final SharedMapService sharedMapService, final Clock clock )
+                       final ScopeRegistry scopeRegistry, final SharedMapService sharedMapService, final Clock clock )
     {
         this.accessTokenService = accessTokenService;
         this.grantService = grantService;
         this.securityService = securityService;
         this.scopeRegistry = scopeRegistry;
-        this.tokenReach = new TokenReach( virtualHostService, accessTokenService );
         this.proofs = new DpopProofs( sharedMapService, clock );
     }
 
@@ -220,7 +211,8 @@ public final class AccessTokenFilter
                                                                                       .issuer( claims.getIssuer() )
                                                                                       .clientId( claims.getClientId() )
                                                                                       .grantId( claims.getGrantId() )
-                                                                                      .scope( scopeHere( grant.get(), claims, virtualHost, req ) )
+                                                                                      .scope( grant.get().getScope() )
+                                                                                      .scopeApplications( grant.get().getScopeApplications() )
                                                                                       .audience( claims.getAudience() )
                                                                                       .build() )
                                                                     .build() );
@@ -259,27 +251,6 @@ public final class AccessTokenFilter
     /**
      * Why the request's proof does not prove the key the token is bound to, or null if it does.
      */
-    /**
-     * Returns the scopes of a grant without the identifiers that are ambiguous where the token is accepted, that is,
-     * identifiers defined by two applications that are served there. The token is accepted where both its own
-     * audiences and the audiences of the grant are accepted.
-     */
-    private Set<String> scopeHere( final Grant grant, final AccessTokenClaims claims, final VirtualHost virtualHost,
-                                   final HttpServletRequest req )
-    {
-        if ( grant.getScope().stream().allMatch( XpScopes::isReserved ) )
-        {
-            return grant.getScope();
-        }
-        final IdProviderKey idProvider = claims.getSubject().getIdProviderKey();
-        final TokenReach.Reach ofToken = tokenReach.of( idProvider, claims.getAudience(), virtualHost, req.getScheme(), req.getServerPort() );
-        final TokenReach.Reach ofGrant = tokenReach.of( idProvider, grant.getAudience(), virtualHost, req.getScheme(), req.getServerPort() );
-        final Set<String> conflicts =
-            scopeRegistry.getConflicts( ofToken.mappings().stream().filter( ofGrant.mappings()::contains ).toList(),
-                                        ofToken.managementByDefault() && ofGrant.managementByDefault() );
-        return grant.getScope().stream().filter( id -> !conflicts.contains( id ) ).collect( Collectors.toCollection( LinkedHashSet::new ) );
-    }
-
     private @Nullable String proofRefusal( final String boundTo, final String token, final HttpServletRequest req, final String requestUrl )
     {
         return switch ( proofs.check( DpopProofs.headers( req ), req.getMethod(), requestUrl, token ) )

@@ -1801,6 +1801,27 @@ class OAuthHandlerTest
     }
 
     @Test
+    void a_grant_records_the_application_of_each_scope_an_application_defines()
+        throws Exception
+    {
+        final ApplicationKey orders = ApplicationKey.from( "com.example.orders" );
+        declared( Scopes.from( Scope.create().id( "cms.read" ).application( ApplicationKey.SYSTEM ).build(),
+                               Scope.create().id( "read" ).application( orders ).build() ) );
+        final JsonNode issued = body(
+            handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "read cms.read" ) ), IDP,
+                            "device/code", UNRESTRICTED ) );
+        approve( UNRESTRICTED, issued.get( "user_code" ).asText(), "read", "cms.read" );
+
+        handler.handle( request( HttpMethod.POST, "token",
+                                 Map.of( "grant_type", OAuthHandler.DEVICE_CODE_GRANT, "device_code", issued.get( "device_code" ).asText(),
+                                         "client_id", "cli" ) ), IDP, "token", UNRESTRICTED );
+        final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
+        verify( grantService ).create( grant.capture() );
+        assertThat( grant.getValue().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
+        assertThat( grant.getValue().getScopeApplications() ).containsExactly( Map.entry( "read", orders ) );
+    }
+
+    @Test
     void required_scopes_cannot_be_dropped()
         throws Exception
     {

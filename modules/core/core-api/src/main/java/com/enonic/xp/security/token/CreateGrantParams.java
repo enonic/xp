@@ -1,14 +1,17 @@
 package com.enonic.xp.security.token;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleRestriction;
 
@@ -31,6 +34,8 @@ public final class CreateGrantParams
 
     private final ImmutableSet<String> scope;
 
+    private final ImmutableMap<String, ApplicationKey> scopeApplications;
+
     private final RoleRestriction restriction;
 
     private final @Nullable Duration ttl;
@@ -45,6 +50,9 @@ public final class CreateGrantParams
         checkArgument( !this.clientId.isBlank(), "clientId must not be blank" );
         this.audience = builder.audience.build();
         this.scope = builder.scope.build();
+        this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
+        checkArgument( this.scope.containsAll( this.scopeApplications.keySet() ), "scopeApplications names scopes that are not approved: %s",
+                       this.scopeApplications.keySet() );
         this.restriction = builder.restriction;
         this.ttl = builder.ttl;
         checkArgument( ttl == null || ( !ttl.isNegative() && !ttl.isZero() ), "ttl must be positive: %s", ttl );
@@ -83,6 +91,16 @@ public final class CreateGrantParams
     public Set<String> getScope()
     {
         return scope;
+    }
+
+    /**
+     * Returns the applications whose scopes were approved.
+     *
+     * @return the application of each approved scope that an application defines, by scope identifier
+     */
+    public Map<String, ApplicationKey> getScopeApplications()
+    {
+        return scopeApplications;
     }
 
     /**
@@ -130,6 +148,8 @@ public final class CreateGrantParams
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
         private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
+
+        private Map<String, ApplicationKey> scopeApplications = Map.of();
 
         private RoleRestriction restriction = RoleRestriction.none();
 
@@ -199,6 +219,19 @@ public final class CreateGrantParams
             {
                 this.scope.add( ScopeNames.checkScope( s ) );
             }
+            return this;
+        }
+
+        /**
+         * Sets the applications whose scopes were approved.
+         *
+         * @param scopeApplications the application of each approved scope that an application defines, by scope
+         *                          identifier
+         * @return this builder
+         */
+        public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
+        {
+            this.scopeApplications = scopeApplications;
             return this;
         }
 

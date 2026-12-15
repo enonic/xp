@@ -1,14 +1,17 @@
 package com.enonic.xp.security.auth;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
+import com.enonic.xp.app.ApplicationKey;
 
 import static java.util.Objects.requireNonNull;
 
@@ -30,6 +33,8 @@ public final class AccessTokenInfo
 
     private final ImmutableSet<String> scope;
 
+    private final ImmutableMap<String, ApplicationKey> scopeApplications;
+
     private final ImmutableSet<String> audience;
 
     private AccessTokenInfo( final Builder builder )
@@ -38,6 +43,7 @@ public final class AccessTokenInfo
         this.clientId = builder.clientId;
         this.grantId = builder.grantId;
         this.scope = builder.scope.build();
+        this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
         this.audience = builder.audience.build();
     }
 
@@ -74,6 +80,18 @@ public final class AccessTokenInfo
     }
 
     /**
+     * Returns the applications whose scopes the request was granted. A scope identifier with an entry is the scope
+     * of that application only.
+     *
+     * @return the application of each granted scope that an application defines, by scope identifier; empty for a
+     * token of another issuer
+     */
+    public Map<String, ApplicationKey> getScopeApplications()
+    {
+        return scopeApplications;
+    }
+
+    /**
      * The token's audiences; empty if none.
      */
     public Set<String> getAudience()
@@ -90,20 +108,21 @@ public final class AccessTokenInfo
     public boolean equals( final Object o )
     {
         return this == o || o instanceof AccessTokenInfo that && issuer.equals( that.issuer ) && Objects.equals( clientId, that.clientId ) &&
-            Objects.equals( grantId, that.grantId ) && scope.equals( that.scope ) && audience.equals( that.audience );
+            Objects.equals( grantId, that.grantId ) && scope.equals( that.scope ) && scopeApplications.equals( that.scopeApplications ) &&
+            audience.equals( that.audience );
     }
 
     @Override
     public int hashCode()
     {
-        return Objects.hash( issuer, clientId, grantId, scope, audience );
+        return Objects.hash( issuer, clientId, grantId, scope, scopeApplications, audience );
     }
 
     @Override
     public String toString()
     {
-        return "AccessTokenInfo{" + "issuer=" + issuer + ", clientId=" + clientId + ", grantId=" + grantId + ", scope=" + scope + ", audience=" +
-            audience + '}';
+        return "AccessTokenInfo{" + "issuer=" + issuer + ", clientId=" + clientId + ", grantId=" + grantId + ", scope=" + scope +
+            ", scopeApplications=" + scopeApplications + ", audience=" + audience + '}';
     }
 
     /**
@@ -118,6 +137,8 @@ public final class AccessTokenInfo
         private @Nullable String grantId;
 
         private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
+
+        private Map<String, ApplicationKey> scopeApplications = Map.of();
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
@@ -158,6 +179,19 @@ public final class AccessTokenInfo
         public Builder scope( final Iterable<String> scope )
         {
             this.scope.addAll( scope );
+            return this;
+        }
+
+        /**
+         * Sets the applications whose scopes the request was granted.
+         *
+         * @param scopeApplications the application of each granted scope that an application defines, by scope
+         *                          identifier
+         * @return this builder
+         */
+        public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
+        {
+            this.scopeApplications = scopeApplications;
             return this;
         }
 

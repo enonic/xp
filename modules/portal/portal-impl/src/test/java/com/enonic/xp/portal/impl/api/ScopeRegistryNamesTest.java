@@ -1,6 +1,7 @@
 package com.enonic.xp.portal.impl.api;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
@@ -109,6 +110,20 @@ class ScopeRegistryNamesTest
     private static <T> T withToken( final Callable<T> call, final String... scope )
     {
         return withTokenOf( "xp", call, scope );
+    }
+
+    private static <T> T withGrant( final Callable<T> call, final Map<String, ApplicationKey> applications, final String... scope )
+    {
+        final AuthenticationInfo authInfo = AuthenticationInfo.create()
+            .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
+            .accessToken( AccessTokenInfo.create()
+                              .issuer( "xp" )
+                              .grantId( "grant-1" )
+                              .scope( List.of( scope ) )
+                              .scopeApplications( applications )
+                              .build() )
+            .build();
+        return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( call );
     }
 
     private static <T> T withTokenOf( final String issuer, final Callable<T> call, final String... scope )
@@ -222,11 +237,17 @@ class ScopeRegistryNamesTest
     }
 
     @Test
-    void a_target_that_refers_to_the_host_counts_for_every_api_it_may_reach()
+    void a_scope_granted_as_one_applications_is_not_anothers()
     {
-        assertThat( servedBy( "/api/com.example.$1:api" ) ).as( "offers nothing itself" ).isEmpty();
-        assertThat( conflictsWhereServedBy( "/api/com.example.orders:api", "/api/com.example.$1:api" ) ).containsExactly( "read" );
-        assertThat( servedBy( "/api/com.example.orders:api", "/api/com.example.${app}:api" ).getIds() ).containsExactly( "global", "orders" );
+        assertThat( withGrant( () -> service.hasScope( ORDERS, "read" ), Map.of( "read", ORDERS ), "read" ) ).isTrue();
+        assertThat( withGrant( () -> service.hasScope( BOOKINGS, "read" ), Map.of( "read", ORDERS ), "read" ) ).isFalse();
+        assertThat( withGrant( () -> service.hasScope( ORDERS, "read" ), Map.of( "orders", ORDERS ), "orders" ) ).as(
+            "included by a scope of the application" ).isTrue();
+        assertThat( withGrant( () -> service.hasScope( BOOKINGS, "read" ), Map.of( "orders", ORDERS ), "orders" ) ).isFalse();
+        assertThat( withGrant( () -> service.hasScope( ORDERS, "read" ), Map.of(), "read" ) ).as( "granted without an application" )
+            .isFalse();
+        assertThat( withGrant( () -> service.hasScope( ORDERS, "cms.read" ), Map.of(), "cms.read" ) ).as( "a scope of XP" ).isTrue();
+        assertThat( withGrant( () -> service.hasScope( BOOKINGS, "read" ), Map.of(), "global" ) ).isTrue();
     }
 
     @Test

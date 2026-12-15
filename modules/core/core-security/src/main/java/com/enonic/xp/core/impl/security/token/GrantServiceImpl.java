@@ -149,7 +149,8 @@ public class GrantServiceImpl
             final String id = UuidHelper.newUUIDv7( now.toEpochMilli() ).toString();
             final String refreshToken = RefreshTokens.newToken( key, id, 0 );
             final GrantNode grant =
-                new GrantNode( id, user, params.getClientId(), params.getAudience(), params.getScope(), params.getRestriction(),
+                new GrantNode( id, user, params.getClientId(), params.getAudience(), params.getScope(), params.getScopeApplications(),
+                               params.getRestriction(),
                                now, now, now.plus( params.getTtl() != null ? params.getTtl() : settings.ttl() ),
                                RefreshTokens.hash( refreshToken ), key, 0, null, params.getKeyThumbprint() );
             delete( existing, g -> !g.isLive( now ) );
