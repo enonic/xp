@@ -9,9 +9,16 @@ public class ApplicationInstallParams
 
     private String sha512;
 
+    private boolean force;
+
     public String getUrl()
     {
         return url;
+    }
+
+    public boolean isForce()
+    {
+        return force;
     }
 
     public String getSha512()

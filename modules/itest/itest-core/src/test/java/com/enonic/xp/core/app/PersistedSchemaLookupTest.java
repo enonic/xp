@@ -26,8 +26,11 @@ import org.osgi.framework.Constants;
 
 import com.google.common.io.ByteSource;
 
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
+import com.enonic.xp.app.UninstallApplicationParams;
 import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
@@ -64,6 +67,8 @@ import com.enonic.xp.schema.formfragment.FormFragmentName;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.server.RunMode;
+import com.enonic.xp.server.RunModeSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -118,6 +123,8 @@ class PersistedSchemaLookupTest
     void setUp()
         throws Exception
     {
+        // the schema of an application installed from a bundle is written in DEV mode only
+        RunModeSupport.set( RunMode.DEV );
         final Path cacheDir = Files.createDirectory( this.felixTempFolder.resolve( "cache" ) ).toAbsolutePath();
 
         final Map<String, Object> config = new HashMap<>();
@@ -129,6 +136,7 @@ class PersistedSchemaLookupTest
         final AppConfig appConfig = mock( AppConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
 
         this.repoService = new ApplicationRepoServiceImpl( nodeService );
+        ApplicationServiceTest.deleteApplicationNodes( repoService );
 
         final BundleContext bundleContext = felix.getBundleContext();
 
@@ -158,6 +166,7 @@ class PersistedSchemaLookupTest
     void destroy()
         throws Exception
     {
+        RunModeSupport.set( RunMode.PROD );
         this.felix.stop();
         this.felix.waitForStop( 10_000 );
     }
@@ -168,11 +177,11 @@ class PersistedSchemaLookupTest
         final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/content-types/mytype/mytype.yaml", CONTENT_TYPE, //
-                "cms/content-types/othertype/othertype.yml", CONTENT_TYPE ) ) );
+                "cms/content-types/othertype/othertype.yml", CONTENT_TYPE ) ) ).build() );
 
             final ContentTypes byApplication = contentTypeService.getByApplication( appKey );
 
@@ -191,11 +200,11 @@ class PersistedSchemaLookupTest
         final ContentTypeName typeName = ContentTypeName.from( "staticapp:withfragment" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) ).build() );
             final Instant installed = applicationService.getInstalledApplication( appKey ).getModifiedTime();
 
             final ContentType before = contentTypeService.getByName( GetContentTypeParams.from( typeName ) );
@@ -225,14 +234,90 @@ class PersistedSchemaLookupTest
             assertEquals( 2, schemaRevision( "staticapp" ) );
             assertThat( applicationService.getInstalledApplication( appKey ).getModifiedTime() ).isAfterOrEqualTo( fragmentEdited );
 
-            // a new version of the bundle ships its schema anew: nothing changed since
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.1", Map.of( //
+            // a new version of the bundle ships its schema anew: the form fragment written through the schema service is lost,
+            // which takes force; nothing changed since
+            final ByteSource newVersion = createAppSource( "staticapp", "1.0.1", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) );
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class )
+                .hasMessageContaining( "its schema was modified after it was installed" );
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( newVersion ).force( true ).build() );
             assertEquals( 0, schemaRevision( "staticapp" ) );
             assertEquals( List.of( "street" ), inputNames( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) ) );
+        } );
+    }
+
+    // the same jar installed again restores the schema the bundle ships: a content type written through the schema service is
+    // gone, one deleted through it is back. The modifications are lost, which takes force; the restored schema is as shipped
+    @Test
+    void reinstall_of_the_same_jar_restores_the_shipped_schema()
+    {
+        final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
+        final ContentTypeName shipped = ContentTypeName.from( "staticapp:mytype" );
+        final ContentTypeName experiment = ContentTypeName.from( "staticapp:experiment" );
+        final ByteSource jar = createAppSource( "staticapp", "1.0.0", Map.of( //
+            "enonic.yaml", APP_DESCRIPTOR, //
+            "cms/cms.yaml", "kind: \"CMS\"", //
+            "cms/content-types/mytype.yaml", CONTENT_TYPE ) );
+
+        adminContext().runWith( () -> {
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).build() );
+            assertEquals( "My type", contentTypeService.getByName( GetContentTypeParams.from( shipped ) ).getTitle() );
+
+            dynamicSchemaService.createOrUpdateContentType( CreateOrUpdateContentSchemaParams.create()
+                                                                .name( experiment )
+                                                                .resource( CONTENT_TYPE.replace( "My type", "Experiment" ) )
+                                                                .build() );
+            dynamicSchemaService.deleteContentType( shipped );
+            assertEquals( "Experiment", contentTypeService.getByName( GetContentTypeParams.from( experiment ) ).getTitle() );
+            assertNull( contentTypeService.getByName( GetContentTypeParams.from( shipped ) ) );
+            assertEquals( 2, schemaRevision( "staticapp" ) );
+
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class );
+            assertEquals( "Experiment", contentTypeService.getByName( GetContentTypeParams.from( experiment ) ).getTitle() );
+            assertEquals( 2, schemaRevision( "staticapp" ) );
+
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).force( true ).build() );
+            assertNull( contentTypeService.getByName( GetContentTypeParams.from( experiment ) ) );
+            assertEquals( "My type", contentTypeService.getByName( GetContentTypeParams.from( shipped ) ).getTitle() );
+            assertEquals( 0, schemaRevision( "staticapp" ) );
+
+            // as shipped, the next installation takes no force
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( jar ).build() );
+            assertEquals( "My type", contentTypeService.getByName( GetContentTypeParams.from( shipped ) ).getTitle() );
+        } );
+    }
+
+    // the schema modified through the schema service goes with the application on uninstall, as it does on install-over: both take force
+    @Test
+    void uninstall_after_a_schema_change_through_the_schema_service_takes_force()
+    {
+        final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
+        final ContentTypeName typeName = ContentTypeName.from( "staticapp:mytype" );
+
+        adminContext().runWith( () -> {
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
+                "enonic.yaml", APP_DESCRIPTOR, //
+                "cms/cms.yaml", "kind: \"CMS\"", //
+                "cms/content-types/mytype.yaml", CONTENT_TYPE ) ) ).build() );
+            dynamicSchemaService.createOrUpdateContentType( CreateOrUpdateContentSchemaParams.create()
+                                                                .name( typeName )
+                                                                .resource( CONTENT_TYPE.replace( "My type", "Rewritten" ) )
+                                                                .build() );
+            assertEquals( 1, schemaRevision( "staticapp" ) );
+
+            assertThatThrownBy( () -> applicationService.uninstallApplication( UninstallApplicationParams.create().key( appKey ).build() ) )
+                .isInstanceOf( ApplicationConflictException.class )
+                .hasMessageContaining( "its schema was modified after it was installed" );
+            assertEquals( "Rewritten", contentTypeService.getByName( GetContentTypeParams.from( typeName ) ).getTitle() );
+
+            applicationService.uninstallApplication( UninstallApplicationParams.create().key( appKey ).force( true ).build() );
+            assertNull( applicationService.get( appKey ) );
+            assertNull( contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) );
         } );
     }
 
@@ -293,10 +378,10 @@ class PersistedSchemaLookupTest
         final ContentTypeName typeName = ContentTypeName.from( "staticapp:withfragment" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) ).build() );
 
             assertThatThrownBy( () -> contentTypeService.getByName( GetContentTypeParams.from( typeName ) ) )
                 .isInstanceOf( IllegalArgumentException.class )
@@ -320,11 +405,11 @@ class PersistedSchemaLookupTest
         final ContentTypeName typeName = ContentTypeName.from( "staticapp:withfragment" );
 
         adminContext().runWith( () -> {
-            applicationService.installGlobalApplication( createAppSource( "staticapp", "1.0.0", Map.of( //
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
                 "enonic.yaml", APP_DESCRIPTOR, //
                 "cms/cms.yaml", "kind: \"CMS\"", //
                 "cms/form-fragments/address.yaml", FRAGMENT_V1, //
-                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) );
+                "cms/content-types/withfragment.yaml", CONTENT_TYPE_WITH_FRAGMENT ) ) ).build() );
 
             final ContentTypeService thisNode = contentTypeService();
             assertEquals( List.of( "street" ), inputNames( thisNode.getByName( GetContentTypeParams.from( typeName ) ) ) );
@@ -365,7 +450,7 @@ class PersistedSchemaLookupTest
                 "cms/content-types/mytype/mytype.yaml", CONTENT_TYPE, //
                 "cms/content-types/broken/broken.yaml", INVALID_CONTENT_TYPE ) );
 
-            assertThatThrownBy( () -> applicationService.installGlobalApplication( source ) )
+            assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) )
                 .isInstanceOf( ApplicationBundleException.class )
                 .hasMessageContaining( "cms/content-types/broken.yaml: " )
                 .hasMessageContaining( "displayName" );

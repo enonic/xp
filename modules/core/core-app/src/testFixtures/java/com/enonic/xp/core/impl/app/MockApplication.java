@@ -33,12 +33,6 @@ public class MockApplication
     private Bundle bundle;
 
     @Override
-    public boolean isLocked()
-    {
-        return false;
-    }
-
-    @Override
     public ApplicationKey getKey()
     {
         return this.key;

@@ -103,13 +103,4 @@ public interface Application
      * @return {@code true} for a local application
      */
     boolean isLocal();
-
-    /**
-     * Returns whether the application is locked: while it is, the application can neither be installed over (uploaded or
-     * pulled) nor uninstalled. The flag is kept on the node of the application, never in its descriptor, and is set and reset
-     * through {@link ApplicationDescriptorService#createOrUpdate}.
-     *
-     * @return {@code true} when installing over and uninstalling the application are prevented, {@code false} by default
-     */
-    boolean isLocked();
 }

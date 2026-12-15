@@ -4,15 +4,19 @@ import java.time.Instant;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatcher;
 
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
 import com.enonic.xp.app.ApplicationDescriptorService;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
+import com.enonic.xp.app.InstallGlobalApplicationParams;
+import com.enonic.xp.app.UninstallApplicationParams;
 import com.enonic.xp.icon.Icon;
 import com.enonic.xp.impl.server.rest.model.ApplicationInfoJson;
 import com.enonic.xp.impl.server.rest.model.ApplicationActionResultJson;
@@ -28,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -56,7 +61,7 @@ class ApplicationResourceServiceTest
     void install()
     {
         final Application application = createApplication();
-        when( applicationService.installGlobalApplication( any( ByteSource.class ) ) ).thenReturn( application );
+        when( applicationService.installGlobalApplication( argThat( install( false ) ) ) ).thenReturn( application );
 
         final MultipartForm form = mockMultipartForm( ByteSource.wrap( "bytes".getBytes() ), "app-name" );
         final ApplicationInfoJson result = service.install( form );
@@ -78,7 +83,7 @@ class ApplicationResourceServiceTest
     @Test
     void install_error()
     {
-        when( applicationService.installGlobalApplication( any( ByteSource.class ) ) ).thenThrow( new RuntimeException() );
+        when( applicationService.installGlobalApplication( argThat( install( false ) ) ) ).thenThrow( new RuntimeException() );
 
         final MultipartForm form = mockMultipartForm( ByteSource.wrap( "bytes".getBytes() ), "app-name" );
         assertThrows( RuntimeException.class, () -> service.install( form ) );
@@ -88,7 +93,7 @@ class ApplicationResourceServiceTest
     void installUrl()
     {
         final Application application = createApplication();
-        when( applicationService.installGlobalApplication( any( ByteSource.class ) ) ).thenReturn( application );
+        when( applicationService.installGlobalApplication( argThat( install( false ) ) ) ).thenReturn( application );
         when( service.applicationLoader.load( any( String.class ), any(), any() ) ).thenReturn( ByteSource.wrap( "bytes".getBytes() ) );
 
         final ApplicationInstallParams params = createParams( "https://enonic.net", null );
@@ -138,8 +143,8 @@ class ApplicationResourceServiceTest
         final ApplicationParams params = createApplicationParams( "com.enonic.app1", "com.enonic.app2" );
         final ApplicationActionResultJson result = service.uninstall( params );
 
-        verify( applicationService ).uninstallApplication( ApplicationKey.from( "com.enonic.app1" ) );
-        verify( applicationService ).uninstallApplication( ApplicationKey.from( "com.enonic.app2" ) );
+        verify( applicationService ).uninstallApplication( argThat( uninstall( "com.enonic.app1", false ) ) );
+        verify( applicationService ).uninstallApplication( argThat( uninstall( "com.enonic.app2", false ) ) );
         assertThat( result.getResults() ).containsExactlyInAnyOrder( new ApplicationActionResultJson.ActionResult( "com.enonic.app1", true ),
                                                             new ApplicationActionResultJson.ActionResult( "com.enonic.app2", true ) );
     }
@@ -205,13 +210,61 @@ class ApplicationResourceServiceTest
     void uninstall_failure()
     {
         doThrow( new RuntimeException( "uninstall failed" ) ).when( applicationService )
-            .uninstallApplication( ApplicationKey.from( "com.enonic.app2" ) );
+            .uninstallApplication( argThat( uninstall( "com.enonic.app2", false ) ) );
 
         final ApplicationParams params = createApplicationParams( "com.enonic.app1", "com.enonic.app2" );
         final ApplicationActionResultJson result = service.uninstall( params );
 
         assertThat( result.getResults() ).containsExactlyInAnyOrder( new ApplicationActionResultJson.ActionResult( "com.enonic.app1", true ),
                                                             new ApplicationActionResultJson.ActionResult( "com.enonic.app2", false ) );
+    }
+
+    @Test
+    void uninstall_force_required()
+    {
+        final ApplicationKey key = ApplicationKey.from( "com.enonic.app1" );
+        doThrow( new ApplicationConflictException( key, "needs force" ) ).when( applicationService ).uninstallApplication( argThat( uninstall( key.toString(), false ) ) );
+
+        final ApplicationActionResultJson result = service.uninstall( createApplicationParams( "com.enonic.app1" ) );
+
+        assertThat( result.getResults() ).containsExactly(
+            ApplicationActionResultJson.ActionResult.forceRequired( "com.enonic.app1", "needs force" ) );
+    }
+
+    @Test
+    void uninstall_force()
+    {
+        final ApplicationParams params = createApplicationParams( "com.enonic.app1" );
+        params.setForce( true );
+
+        final ApplicationActionResultJson result = service.uninstall( params );
+
+        verify( applicationService ).uninstallApplication( argThat( uninstall( "com.enonic.app1", true ) ) );
+        assertThat( result.getResults() ).containsExactly( new ApplicationActionResultJson.ActionResult( "com.enonic.app1", true ) );
+    }
+
+    @Test
+    void install_force()
+    {
+        final Application application = createApplication();
+        when( applicationService.installGlobalApplication( argThat( install( true ) ) ) ).thenReturn( application );
+
+        final MultipartForm form = mockMultipartForm( ByteSource.wrap( "bytes".getBytes() ), "app-name" );
+        when( form.getAsString( "force" ) ).thenReturn( "true" );
+
+        assertEquals( "testapplication", service.install( form ).getKey() );
+    }
+
+    @Test
+    void installUrl_force()
+    {
+        final Application application = createApplication();
+        when( applicationService.installGlobalApplication( argThat( install( true ) ) ) ).thenReturn( application );
+        when( service.applicationLoader.load( any( String.class ), any(), any() ) ).thenReturn( ByteSource.wrap( "bytes".getBytes() ) );
+
+        final ApplicationInstallParams params = createParams( "https://enonic.net", null, true );
+
+        assertEquals( "testapplication", service.installUrl( params ).getKey() );
     }
 
     @Test
@@ -299,9 +352,15 @@ class ApplicationResourceServiceTest
 
     private static ApplicationInstallParams createParams( final String url, final String sha512 )
     {
+        return createParams( url, sha512, false );
+    }
+
+    private static ApplicationInstallParams createParams( final String url, final String sha512, final boolean force )
+    {
         final com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         final com.fasterxml.jackson.databind.node.ObjectNode node = mapper.createObjectNode();
         node.put( "URL", url );
+        node.put( "force", force );
         if ( sha512 != null )
         {
             node.put( "sha512", sha512 );
@@ -343,5 +402,15 @@ class ApplicationResourceServiceTest
         when( application.getModifiedTime() ).thenReturn( Instant.parse( "2012-01-01T00:00:00.00Z" ) );
         when( application.getClassLoader() ).thenReturn( getClass().getClassLoader() );
         return application;
+    }
+
+    private static ArgumentMatcher<InstallGlobalApplicationParams> install( final boolean force )
+    {
+        return params -> params.isForce() == force;
+    }
+
+    private static ArgumentMatcher<UninstallApplicationParams> uninstall( final String key, final boolean force )
+    {
+        return params -> params.getKey().equals( ApplicationKey.from( key ) ) && params.isForce() == force;
     }
 }

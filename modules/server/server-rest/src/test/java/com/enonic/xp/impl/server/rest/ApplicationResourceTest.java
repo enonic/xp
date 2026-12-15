@@ -18,6 +18,7 @@ import jakarta.ws.rs.sse.SseBroadcaster;
 import jakarta.ws.rs.sse.SseEventSink;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
@@ -131,6 +132,21 @@ class ApplicationResourceTest
             .getAsString();
 
         assertEquals( "{\"failure\":\"Failed to upload application\"}", jsonString );
+    }
+
+    @Test
+    void install_url_force_required()
+        throws Exception
+    {
+        when( this.applicationResourceService.installUrl( any() ) ).thenThrow(
+            new ApplicationConflictException( ApplicationKey.from( "myapp" ), "needs force" ) );
+
+        final String jsonString = request().path( "app/installUrl" )
+            .entity( "{\"URL\":\"https://enonic.net\"}", MediaType.APPLICATION_JSON_TYPE )
+            .post()
+            .getAsString();
+
+        assertEquals( "{\"failure\":\"needs force\",\"forceRequired\":true}", jsonString );
     }
 
     @Test
