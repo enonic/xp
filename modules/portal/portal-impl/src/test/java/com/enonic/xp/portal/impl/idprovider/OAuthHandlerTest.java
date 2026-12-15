@@ -83,8 +83,10 @@ import com.enonic.xp.web.vhost.impl.mapping.VirtualHostMapping;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -1976,6 +1978,37 @@ class OAuthHandlerTest
     }
 
     @Test
+    void a_url_reaches_the_mapping_that_serves_requests_to_it()
+        throws Exception
+    {
+        final VirtualHostIdProvidersMapping.Builder idProviders = VirtualHostIdProvidersMapping.create();
+        idProviders.addIdProviderWithSettings( IDP, VirtualHostIdProvider.create().flows( Set.of( "autologin" ) ).build() );
+        final VirtualHost root =
+            new VirtualHostMapping( "root", "site.example.com", "/", "/", idProviders.build(), 0, Map.of(), DispatchConstants.WEB_CONNECTOR,
+                                    PrincipalKeys.empty(), Set.of() );
+        final VirtualHost nested =
+            new VirtualHostMapping( "nested", "site.example.com", "/api", "/", idProviders.build(), 0, Map.of(), DispatchConstants.WEB_CONNECTOR,
+                                    PrincipalKeys.empty(), Set.of() );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( root, nested ) );
+        @SuppressWarnings("unchecked") final ArgumentCaptor<Iterable<VirtualHost>> mappings = ArgumentCaptor.forClass( Iterable.class );
+
+        final PortalRequest below = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        below.getParams().put( "resource", "https://site.example.com/api/x" );
+        handler.handle( below, IDP, "device/code", UNRESTRICTED );
+        verify( scopeService ).getScopes( mappings.capture(), anyBoolean() );
+        assertThat( mappings.getValue() ).as( "requests to the URL are served by the mapping with the longer source path" )
+            .extracting( VirtualHost::getName )
+            .containsExactly( "nested" );
+
+        clearInvocations( scopeService );
+        final PortalRequest above = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        above.getParams().put( "resource", "https://site.example.com" );
+        handler.handle( above, IDP, "device/code", UNRESTRICTED );
+        verify( scopeService ).getScopes( mappings.capture(), anyBoolean() );
+        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "root" );
+    }
+
+    @Test
     void the_scopes_offered_are_those_of_the_mappings_that_would_accept_the_token()
         throws Exception
     {
@@ -2495,6 +2528,7 @@ class OAuthHandlerTest
                             "admin", PrincipalKeys.from( "role:system.admin" ) ) );
         final VirtualHost api = mock( VirtualHost.class );
         when( api.getAudience() ).thenReturn( Set.of( "api" ) );
+        when( api.getSource() ).thenReturn( "/" );
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api ) );
         registered( cli().scope( List.of( "content:read", "content:write" ) ) );
 

@@ -2,6 +2,8 @@ package com.enonic.xp.portal.impl.idprovider;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -44,7 +46,10 @@ final class TokenReach
     }
 
     /**
-     * Returns the places where an access token of an ID provider with the specified audiences is accepted.
+     * Returns the places where an access token of an ID provider with the specified audiences is accepted. An audience
+     * that mappings declare reaches each of those mappings. An audience that is a URL reaches the mapping that serves
+     * requests to that URL: for each connector, the first mapping in matching order that matches its host and path.
+     * A mapping is a place only if it enables the {@code autologin} flow of the ID provider.
      *
      * @param idProvider the ID provider of the token
      * @param audience   the audiences of the token
@@ -56,9 +61,13 @@ final class TokenReach
     Reach of( final IdProviderKey idProvider, final Set<String> audience, final @Nullable VirtualHost current, final String scheme,
               final int port )
     {
-        final List<VirtualHost> accepting =
-            autologin( idProvider, current ).filter( mapping -> audience.stream().anyMatch( resource -> accepts( mapping, resource ) ) )
-                .toList();
+        final List<VirtualHost> mappings = mappings( current ).toList();
+        final Set<VirtualHost> reached = new LinkedHashSet<>();
+        audience.forEach( resource -> {
+            mappings.stream().filter( mapping -> mapping.getAudience().contains( resource ) ).forEach( reached::add );
+            reached.addAll( serving( mappings, resource ) );
+        } );
+        final List<VirtualHost> accepting = reached.stream().filter( mapping -> acceptsTokens( mapping, idProvider ) ).toList();
         final boolean managementByDefault = managementByDefault( idProvider ) &&
             audience.stream().anyMatch( resource -> reachesDefaultManagement( current, scheme, port, resource ) );
         return new Reach( accepting, managementByDefault );
@@ -74,10 +83,13 @@ final class TokenReach
      */
     Stream<VirtualHost> autologin( final IdProviderKey idProvider, final @Nullable VirtualHost current )
     {
-        return mappings( current ).filter( mapping -> {
-            final VirtualHostIdProvider settings = mapping.getIdProviders().get( idProvider );
-            return settings != null && settings.serves( IdProviderFlow.AUTOLOGIN );
-        } );
+        return mappings( current ).filter( mapping -> acceptsTokens( mapping, idProvider ) );
+    }
+
+    private static boolean acceptsTokens( final VirtualHost mapping, final IdProviderKey idProvider )
+    {
+        final VirtualHostIdProvider settings = mapping.getIdProviders().get( idProvider );
+        return settings != null && settings.serves( IdProviderFlow.AUTOLOGIN );
     }
 
     /**
@@ -93,15 +105,16 @@ final class TokenReach
     }
 
     /**
-     * Checks whether a mapping accepts a token for a resource. The resource must be an audience that the mapping declares, or a URL at or below the
-     * URL at which the source path of the mapping is served.
+     * Returns the mappings that serve requests to a URL: for each served connector, and for requests that a proxy
+     * forwarded and requests that came directly, the first of the mappings, which are in matching order, that matches
+     * the host and the path of the URL.
+     *
+     * @param mappings the mappings in matching order
+     * @param resource the URL
+     * @return the mappings, empty if the resource is no HTTP URL or no mapping serves it
      */
-    private static boolean accepts( final VirtualHost mapping, final String resource )
+    private static Set<VirtualHost> serving( final List<VirtualHost> mappings, final String resource )
     {
-        if ( mapping.getAudience().contains( resource ) )
-        {
-            return true;
-        }
         final URI uri;
         try
         {
@@ -109,17 +122,34 @@ final class TokenReach
         }
         catch ( URISyntaxException e )
         {
-            return false;
+            return Set.of();
         }
-        final String scheme = uri.getScheme();
         final String host = uri.getHost();
-        if ( host == null || !( "https".equals( scheme ) || "http".equals( scheme ) ) || !SERVED_CONNECTORS.contains( mapping.getConnector() ) ||
-            !mapping.matchesHost( host ) )
+        if ( host == null || !( "https".equals( uri.getScheme() ) || "http".equals( uri.getScheme() ) ) )
         {
-            return false;
+            return Set.of();
         }
-        final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-        return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
+        final String path = uri.getPath() == null || uri.getPath().isEmpty() ? "/" : uri.getPath();
+        final Set<VirtualHost> serving = new LinkedHashSet<>();
+        for ( final String connector : SERVED_CONNECTORS )
+        {
+            for ( final boolean forwarded : new boolean[]{true, false} )
+            {
+                mappings.stream()
+                    .filter( mapping -> connector.equals( mapping.getConnector() ) )
+                    .filter( mapping -> mapping.getForwarded().map( only -> only == forwarded ).orElse( true ) )
+                    .filter( mapping -> mapping.matchesHost( host ) && servesPath( mapping, path ) )
+                    .findFirst()
+                    .ifPresent( serving::add );
+            }
+        }
+        return serving;
+    }
+
+    private static boolean servesPath( final VirtualHost mapping, final String path )
+    {
+        final String source = mapping.getSource();
+        return "/".equals( source ) || path.equals( source ) || path.startsWith( source + "/" );
     }
 
     /**
@@ -149,10 +179,8 @@ final class TokenReach
         {
             return true;
         }
-        return mappings( current ).filter( mapping -> mapping.matchesHost( host ) ).noneMatch( mapping -> {
-            final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-            return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
-        } );
+        final String path = uri.getPath() == null || uri.getPath().isEmpty() ? "/" : uri.getPath();
+        return mappings( current ).noneMatch( mapping -> mapping.matchesHost( host ) && servesPath( mapping, path ) );
     }
 
     private static int port( final String scheme, final int port )
@@ -160,9 +188,16 @@ final class TokenReach
         return port > 0 ? port : "https".equals( scheme ) ? 443 : 80;
     }
 
+    /**
+     * Returns the mapping of the current request and the configured mappings in the order in which requests are
+     * matched: by order, then the longer source path first.
+     */
     private Stream<VirtualHost> mappings( final @Nullable VirtualHost current )
     {
-        return Stream.concat( Stream.ofNullable( current ), configuredMappings().stream() ).distinct();
+        return Stream.concat( Stream.ofNullable( current ), configuredMappings().stream() )
+            .distinct()
+            .sorted( Comparator.comparing( VirtualHost::getOrder )
+                         .thenComparing( VirtualHost::getSource, Comparator.comparing( String::length ).reversed() ) );
     }
 
     /**

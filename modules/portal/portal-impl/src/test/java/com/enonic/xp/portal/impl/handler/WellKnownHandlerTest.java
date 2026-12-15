@@ -335,6 +335,7 @@ class WellKnownHandlerTest
         when( web.getIdProviders() ).thenReturn( accepting );
         final VirtualHost other = mock( VirtualHost.class );
         when( other.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+        when( other.getSource() ).thenReturn( "/" );
         when( other.getIdProviders() ).thenReturn( accepting );
         when( virtualHostService.isEnabled() ).thenReturn( true );
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( web, other ) );
