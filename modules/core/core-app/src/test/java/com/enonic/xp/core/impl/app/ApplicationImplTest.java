@@ -58,21 +58,24 @@ class ApplicationImplTest
         assertTrue( application.isStarted() );
     }
 
-    // the time kept on the node of a persisted application moves with its schema and descriptor; the bundle's own time is the
-    // install alone, reported for an application without a node
+    // the times kept on the node of a persisted application: the install, and the last change of its schema and descriptor; the
+    // bundle's own time is the install alone, reported for both for an application without a node
     @Test
-    void modified_time_is_the_one_of_the_node_when_the_application_has_one()
+    void times_are_the_ones_of_the_node_when_the_application_has_one()
         throws Exception
     {
         final Bundle bundle = deployBundle();
         final ApplicationUrlResolver urlResolver = Mockito.mock( ApplicationUrlResolver.class );
-        final Instant edited = Instant.parse( "2026-10-12T10:00:00Z" );
+        final Instant installed = Instant.parse( "2026-10-12T10:00:00Z" );
+        final Instant edited = Instant.parse( "2026-10-13T10:00:00Z" );
 
         final ApplicationImpl persisted =
-            new ApplicationImpl( bundle, urlResolver, null, true, () -> Optional.of( edited ) );
+            new ApplicationImpl( bundle, urlResolver, null, true, () -> Optional.of( new ApplicationTimes( installed, edited ) ) );
+        assertEquals( installed, persisted.getInstalledTime() );
         assertEquals( edited, persisted.getModifiedTime() );
 
         final ApplicationImpl withoutNode = new ApplicationImpl( bundle, urlResolver, null, false, Optional::empty );
+        assertEquals( Instant.ofEpochMilli( bundle.getLastModified() ), withoutNode.getInstalledTime() );
         assertEquals( Instant.ofEpochMilli( bundle.getLastModified() ), withoutNode.getModifiedTime() );
     }
 

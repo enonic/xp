@@ -57,8 +57,16 @@ public interface Application
     ClassLoader getClassLoader();
 
     /**
+     * Returns the time the application was last installed or created.
+     *
+     * @return the install time
+     */
+    Instant getInstalledTime();
+
+    /**
      * Returns the time the application was last installed or created, or its schema, descriptor or icon was last changed
-     * through the schema and application descriptor services, whichever is later.
+     * through the schema and application descriptor services, whichever is later. Equal to {@link #getInstalledTime()} until
+     * the first change.
      *
      * @return the modification time
      */

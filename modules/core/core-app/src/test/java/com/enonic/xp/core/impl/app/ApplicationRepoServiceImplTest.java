@@ -71,7 +71,11 @@ class ApplicationRepoServiceImplTest
 
         this.service.upsertApplicationNode( app, ByteSource.wrap( "myBinary".getBytes() ) );
 
-        Mockito.verify( this.nodeService, Mockito.times( 1 ) ).create( Mockito.isA( CreateNodeParams.class ) );
+        final ArgumentCaptor<CreateNodeParams> captor = ArgumentCaptor.forClass( CreateNodeParams.class );
+        Mockito.verify( this.nodeService, Mockito.times( 1 ) ).create( captor.capture() );
+        final PropertyTree data = captor.getValue().getData();
+        assertNotNull( data.getInstant( ApplicationPropertyNames.INSTALLED_TIME ) );
+        assertEquals( data.getInstant( ApplicationPropertyNames.INSTALLED_TIME ), data.getInstant( ApplicationPropertyNames.MODIFIED_TIME ) );
     }
 
     @Test
@@ -79,11 +83,35 @@ class ApplicationRepoServiceImplTest
     {
         final AppInfo app = createApp();
 
-        Mockito.when( this.nodeService.getByPath( APP_PATH ) ).thenReturn( applicationNode( new PropertyTree() ) );
+        final PropertyTree data = new PropertyTree();
+        data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, Instant.parse( "2026-10-12T10:00:00Z" ) );
+        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Instant.parse( "2026-10-13T10:00:00Z" ) );
+        // the install writes the properties of the node anew
+        final AtomicReference<PropertyTree> edited = new AtomicReference<>();
+        stubApplicationNode( data, edited::set );
+        final Instant before = Millis.now();
 
         this.service.upsertApplicationNode( app, ByteSource.wrap( "myBinary".getBytes() ) );
 
+        // an install over the installed application is an install: both times move to it
         Mockito.verify( this.nodeService, Mockito.times( 1 ) ).update( Mockito.isA( UpdateNodeParams.class ) );
+        assertThat( edited.get().getInstant( ApplicationPropertyNames.INSTALLED_TIME ) ).isAfterOrEqualTo( before );
+        assertEquals( edited.get().getInstant( ApplicationPropertyNames.INSTALLED_TIME ),
+                      edited.get().getInstant( ApplicationPropertyNames.MODIFIED_TIME ) );
+    }
+
+    // an application migrated from the legacy repository keeps the install the legacy node recorded
+    @Test
+    void create_node_with_the_given_install_time()
+    {
+        final Instant installed = Instant.parse( "2025-03-01T10:00:00Z" );
+
+        this.service.upsertApplicationNode( createApp(), ByteSource.wrap( "myBinary".getBytes() ), installed );
+
+        final ArgumentCaptor<CreateNodeParams> captor = ArgumentCaptor.forClass( CreateNodeParams.class );
+        Mockito.verify( this.nodeService ).create( captor.capture() );
+        assertEquals( installed, captor.getValue().getData().getInstant( ApplicationPropertyNames.INSTALLED_TIME ) );
+        assertEquals( installed, captor.getValue().getData().getInstant( ApplicationPropertyNames.MODIFIED_TIME ) );
     }
 
     // the node of a codeless application carries what the manifest of a bundle would, and no bundle binary
@@ -408,7 +436,9 @@ class ApplicationRepoServiceImplTest
 
         assertEquals( "myapp", captor.getValue().getName().toString() );
         assertEquals( ApplicationRepoServiceImpl.APPLICATIONS_ROOT, captor.getValue().getParent() );
-        assertNotNull( captor.getValue().getData().getInstant( "modifiedTime" ) );
+        assertNotNull( captor.getValue().getData().getInstant( ApplicationPropertyNames.INSTALLED_TIME ) );
+        assertEquals( captor.getValue().getData().getInstant( ApplicationPropertyNames.INSTALLED_TIME ),
+                      captor.getValue().getData().getInstant( ApplicationPropertyNames.MODIFIED_TIME ) );
         // created without a schema: nothing changed since
         assertEquals( 0, captor.getValue().getData().getLong( ApplicationPropertyNames.SCHEMA_REVISION ) );
         assertNull( captor.getValue().getData().getBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF ) );
@@ -476,7 +506,9 @@ class ApplicationRepoServiceImplTest
     {
         final PropertyTree data = descriptorData( "old", null );
         data.setLong( ApplicationPropertyNames.SCHEMA_REVISION, 2L );
-        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Instant.parse( "2026-10-12T10:00:00Z" ) );
+        final Instant installed = Instant.parse( "2026-10-12T10:00:00Z" );
+        data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, installed );
+        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, installed );
         final PropertyTree edited = stubUpdate( data );
         final Instant before = Millis.now();
 
@@ -486,6 +518,7 @@ class ApplicationRepoServiceImplTest
         assertEquals( "new", edited.getString( SchemaNodePropertyNames.DESCRIPTOR ) );
         assertEquals( 3, edited.getLong( ApplicationPropertyNames.SCHEMA_REVISION ) );
         assertThat( edited.getInstant( ApplicationPropertyNames.MODIFIED_TIME ) ).isAfterOrEqualTo( before );
+        assertEquals( installed, edited.getInstant( ApplicationPropertyNames.INSTALLED_TIME ) );
     }
 
     @Test
@@ -493,7 +526,9 @@ class ApplicationRepoServiceImplTest
     {
         final PropertyTree data = new PropertyTree();
         data.setLong( ApplicationPropertyNames.SCHEMA_REVISION, 2L );
-        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Instant.parse( "2026-10-12T10:00:00Z" ) );
+        final Instant installed = Instant.parse( "2026-10-12T10:00:00Z" );
+        data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, installed );
+        data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, installed );
         final PropertyTree edited = stubApplicationNode( data );
         final Instant before = Millis.now();
 
@@ -502,6 +537,7 @@ class ApplicationRepoServiceImplTest
         Mockito.verify( this.nodeService ).update( Mockito.any( UpdateNodeParams.class ) );
         assertEquals( 3, edited.getLong( ApplicationPropertyNames.SCHEMA_REVISION ) );
         assertThat( edited.getInstant( ApplicationPropertyNames.MODIFIED_TIME ) ).isAfterOrEqualTo( before );
+        assertEquals( installed, edited.getInstant( ApplicationPropertyNames.INSTALLED_TIME ) );
     }
 
     @Test

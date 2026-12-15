@@ -3,6 +3,7 @@ package com.enonic.xp.core.impl.app;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -47,13 +48,19 @@ public class ApplicationRepoServiceImpl
     @Override
     public Node upsertApplicationNode( final AppInfo application, final ByteSource source )
     {
+        return upsertApplicationNode( application, source, Millis.now() );
+    }
+
+    @Override
+    public Node upsertApplicationNode( final AppInfo application, final ByteSource source, final Instant installedTime )
+    {
         if ( doGetNodeByName( application.name ) != null )
         {
-            return this.nodeService.update( ApplicationNodeTransformer.toUpdateNodeParams( application, source ) );
+            return this.nodeService.update( ApplicationNodeTransformer.toUpdateNodeParams( application, source, installedTime ) );
         }
         else
         {
-            return this.nodeService.create( ApplicationNodeTransformer.toCreateNodeParams( application, source ) );
+            return this.nodeService.create( ApplicationNodeTransformer.toCreateNodeParams( application, source, installedTime ) );
         }
     }
 
@@ -62,7 +69,9 @@ public class ApplicationRepoServiceImpl
     {
         return ApplicationHelper.runAsAdmin( () -> {
             final PropertyTree data = new PropertyTree();
-            data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, Millis.now() );
+            final Instant now = Millis.now();
+            data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, now );
+            data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, now );
             data.setLong( ApplicationPropertyNames.SCHEMA_REVISION, 0L );
             return this.nodeService.create( CreateNodeParams.create()
                                                 .parent( APPLICATIONS_ROOT )

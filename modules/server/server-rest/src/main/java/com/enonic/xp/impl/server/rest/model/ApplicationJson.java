@@ -51,6 +51,11 @@ public class ApplicationJson
         return info.getVendorUrl();
     }
 
+    public Instant getInstalledTime()
+    {
+        return info.getInstalledTime();
+    }
+
     public Instant getModifiedTime()
     {
         return info.getModifiedTime();

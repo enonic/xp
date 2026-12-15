@@ -468,6 +468,7 @@ class ApplicationServiceTest
             assertEquals( 0, schemaRevision( "staticapp" ) );
             final Instant installed = applicationService.getInstalledApplication( appKey ).getModifiedTime();
             assertThat( installed ).isAfterOrEqualTo( before );
+            assertEquals( installed, applicationService.getInstalledApplication( appKey ).getInstalledTime() );
 
             // the title alone is changed, the description and icon stay
             final ApplicationDescriptor edited = applicationDescriptorService.createOrUpdate(
@@ -479,6 +480,8 @@ class ApplicationServiceTest
             assertEquals( 1, schemaRevision( "staticapp" ) );
             final Instant titleEdited = applicationService.getInstalledApplication( appKey ).getModifiedTime();
             assertThat( titleEdited ).isAfterOrEqualTo( installed );
+            // the install time stays through every edit
+            assertEquals( installed, applicationService.getInstalledApplication( appKey ).getInstalledTime() );
 
             // visible at once through the service and the resources
             assertEquals( "Edited", applicationDescriptorService.get( appKey ).getTitle() );
@@ -508,6 +511,7 @@ class ApplicationServiceTest
             assertEquals( 3, schemaRevision( "staticapp" ) );
             final Instant iconRemoved = applicationService.getInstalledApplication( appKey ).getModifiedTime();
             assertThat( iconRemoved ).isAfterOrEqualTo( iconReplaced );
+            assertEquals( installed, applicationService.getInstalledApplication( appKey ).getInstalledTime() );
 
             // a new version of the bundle persists its own descriptor over the edited one: the edits of the codeless application
             // are lost, which takes force
@@ -521,9 +525,11 @@ class ApplicationServiceTest
             assertEquals( "Shipped again", applicationDescriptorService.get( appKey ).getTitle() );
             assertEquals( "<svg>again</svg>",
                           new String( applicationDescriptorService.get( appKey ).getIcon().toByteArray(), StandardCharsets.UTF_8 ) );
-            // as shipped again: nothing changed since, the modification time is the one of the install
+            // as shipped again: nothing changed since, the modification time is the one of the new install
             assertEquals( 0, schemaRevision( "staticapp" ) );
-            assertThat( applicationService.getInstalledApplication( appKey ).getModifiedTime() ).isAfterOrEqualTo( beforeReinstall );
+            final Application reinstalled = applicationService.getInstalledApplication( appKey );
+            assertThat( reinstalled.getInstalledTime() ).isAfterOrEqualTo( beforeReinstall );
+            assertEquals( reinstalled.getInstalledTime(), reinstalled.getModifiedTime() );
         } );
     }
 

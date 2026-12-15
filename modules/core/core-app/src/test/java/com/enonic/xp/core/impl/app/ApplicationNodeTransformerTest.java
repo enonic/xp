@@ -1,5 +1,7 @@
 package com.enonic.xp.core.impl.app;
 
+import java.time.Instant;
+
 import org.junit.jupiter.api.Test;
 
 import com.google.common.io.ByteSource;
@@ -31,9 +33,12 @@ class ApplicationNodeTransformerTest
 
         final ByteSource appSource = ByteSource.wrap( ByteStreams.toByteArray( newBundle( "myBundle", true ).build() ) );
 
-        final CreateNodeParams createNodeParams = ApplicationNodeTransformer.toCreateNodeParams( app, appSource );
+        final Instant installed = Instant.parse( "2025-03-01T10:00:00Z" );
+        final CreateNodeParams createNodeParams = ApplicationNodeTransformer.toCreateNodeParams( app, appSource, installed );
 
         final PropertyTree data = createNodeParams.getData();
+        assertEquals( installed, data.getInstant( ApplicationPropertyNames.INSTALLED_TIME ) );
+        assertEquals( installed, data.getInstant( ApplicationPropertyNames.MODIFIED_TIME ) );
 
         final BinaryReference binaryReference = data.getBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF );
 
@@ -61,7 +66,7 @@ class ApplicationNodeTransformerTest
          app.title = "displayName";
 
         final ByteSource updatedSource = ByteSource.wrap( ByteStreams.toByteArray( newBundle( "myBundleUpdated", true ).build() ) );
-        final UpdateNodeParams updateNodeParams = ApplicationNodeTransformer.toUpdateNodeParams( app, updatedSource );
+        final UpdateNodeParams updateNodeParams = ApplicationNodeTransformer.toUpdateNodeParams( app, updatedSource, Instant.now() );
 
         final BinaryAttachments binaryAttachments = updateNodeParams.getBinaryAttachments();
 

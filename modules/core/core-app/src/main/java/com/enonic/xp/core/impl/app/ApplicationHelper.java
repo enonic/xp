@@ -3,7 +3,7 @@ package com.enonic.xp.core.impl.app;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.jar.Manifest;
@@ -469,16 +469,21 @@ public final class ApplicationHelper
 
     /**
      * The time the application was last installed or created, or its schema, descriptor or icon last changed, whichever is
-     * later: kept on the application node, the node's own timestamp standing in for a node written without it. Empty for no node.
+     * later: kept on the application node, the node's own timestamp standing in for a node written without it.
      */
-    static Optional<Instant> modifiedTime( final Node applicationNode )
+    static Instant modifiedTime( final Node applicationNode )
     {
-        if ( applicationNode == null )
-        {
-            return Optional.empty();
-        }
-        final Instant modified = applicationNode.data().getInstant( ApplicationPropertyNames.MODIFIED_TIME );
-        return Optional.of( modified != null ? modified : applicationNode.getTimestamp() );
+        return Objects.requireNonNullElseGet( applicationNode.data().getInstant( ApplicationPropertyNames.MODIFIED_TIME ),
+                                              applicationNode::getTimestamp );
+    }
+
+    /**
+     * The times kept on the application node: when the application was last installed or created, and the
+     * {@link #modifiedTime modification time}.
+     */
+    static ApplicationTimes times( final Node applicationNode )
+    {
+        return new ApplicationTimes( applicationNode.data().getInstant( ApplicationPropertyNames.INSTALLED_TIME ), modifiedTime( applicationNode ) );
     }
 
     /**

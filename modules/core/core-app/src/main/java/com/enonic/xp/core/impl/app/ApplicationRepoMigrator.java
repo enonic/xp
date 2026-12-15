@@ -1,7 +1,9 @@
 package com.enonic.xp.core.impl.app;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,6 +15,7 @@ import com.enonic.xp.app.ApplicationRepoConstants;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.impl.app.event.ApplicationClusterEvents;
+import com.enonic.xp.core.internal.Millis;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.node.DeleteNodeParams;
 import com.enonic.xp.node.ListNodesParams;
@@ -127,6 +130,9 @@ public final class ApplicationRepoMigrator
         }
 
         final boolean started = Boolean.TRUE.equals( legacyNode.data().getBoolean( ApplicationPropertyNames.STARTED ) );
+        // the legacy node recorded the last install of the application as its modified time; a node without one is installed now
+        final Instant installedTime =
+            Objects.requireNonNullElseGet( legacyNode.data().getInstant( ApplicationPropertyNames.MODIFIED_TIME ), Millis::now );
 
         ApplicationHelper.runAsAdmin( () -> {
             try
@@ -136,7 +142,7 @@ public final class ApplicationRepoMigrator
                 {
                     repoService.deleteApplicationNode( applicationKey );
                 }
-                repoService.upsertApplicationNode( prepared.appInfo(), bundle );
+                repoService.upsertApplicationNode( prepared.appInfo(), bundle, installedTime );
                 repoService.persistApplicationSchema( applicationKey, prepared.schemaResources() );
                 if ( started )
                 {

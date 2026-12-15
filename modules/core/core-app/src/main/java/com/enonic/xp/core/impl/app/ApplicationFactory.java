@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
-import java.util.function.Function;
 
 import org.osgi.framework.Bundle;
 
@@ -38,13 +37,13 @@ public final class ApplicationFactory
         final ApplicationKey appKey = ApplicationHelper.getApplicationKey( bundle );
         // kept on the application node, read anew on every call: it changes while the bundle stays installed
         return new ApplicationImpl( bundle, createUrlResolver( bundle, null ), null, persisted,
-                                    () -> persisted ? readNode( appKey, ApplicationHelper::modifiedTime ) : Optional.empty() );
+                                    () -> persisted ? readNode( appKey ).map( ApplicationHelper::times ) : Optional.empty() );
     }
 
-    private <T> T readNode( final ApplicationKey appKey, final Function<Node, T> read )
+    private Optional<Node> readNode( final ApplicationKey appKey )
     {
-        final Callable<T> call = () -> read.apply( nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( appKey ) ) );
-        return ApplicationHelper.runAsAdmin( call );
+        final Callable<Node> call = () -> nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( appKey ) );
+        return Optional.ofNullable( ApplicationHelper.runAsAdmin( call ) );
     }
 
     ApplicationUrlResolver createUrlResolver( final Bundle bundle, final String source )

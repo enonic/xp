@@ -441,6 +441,7 @@ class ApplicationApiHandlerTest
         when( application.getMinSystemVersion() ).thenReturn( "5.0" );
         when( application.getMaxSystemVersion() ).thenReturn( "5.1" );
         when( application.isStarted() ).thenReturn( true );
+        when( application.getInstalledTime() ).thenReturn( Instant.parse( "2011-01-01T00:00:00.00Z" ) );
         when( application.getModifiedTime() ).thenReturn( Instant.parse( "2012-01-01T00:00:00.00Z" ) );
         return application;
     }

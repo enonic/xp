@@ -1,5 +1,6 @@
 package com.enonic.xp.core.impl.app;
 
+import java.time.Instant;
 import java.util.Map;
 
 import com.google.common.io.ByteSource;
@@ -23,6 +24,12 @@ public interface ApplicationRepoService
      * place of the manifest and no binary; the binary of a bundle the node held before is dropped.
      */
     Node upsertApplicationNode( AppInfo application, ByteSource source );
+
+    /**
+     * As {@link #upsertApplicationNode(AppInfo, ByteSource)}, with the node carrying the given time as the one the application
+     * was installed at: for an application migrated from the legacy repository, which recorded its last install.
+     */
+    Node upsertApplicationNode( AppInfo application, ByteSource source, Instant installedTime );
 
     /**
      * Creates the node of an application that has no bundle: it carries nothing but its modified time, the descriptor
