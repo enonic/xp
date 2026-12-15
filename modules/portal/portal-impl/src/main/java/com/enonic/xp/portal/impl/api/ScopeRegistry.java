@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
@@ -159,30 +158,40 @@ public class ScopeRegistry
     }
 
     /**
-     * Returns the scope that every request to the API at the specified path requires, for use in an authentication
-     * challenge. The API is identified by the first path segment of the form {@code <application>:<api>} that is the
-     * first segment or follows an {@code api} or {@code _} segment.
+     * Returns the scopes that a request to the API at the specified path may require, for use in an authentication
+     * challenge: the scope of the API, or the scopes that its handler supports. The API is identified by the first
+     * path segment of the form {@code <application>:<api>} that is the first segment or follows an {@code api} or
+     * {@code _} segment. The {@code global} scope is omitted.
      *
      * @param mapping the vhost mapping of the request
      * @param path    the request path within the target of the mapping
-     * @return the scope identifier, or empty if the path identifies no API, the API requires no single scope, or the
-     * scope cannot be granted for the mapping
+     * @return the scope identifiers in alphabetical order, empty if the path identifies no API, the API supports no
+     * scope, or none of its scopes can be granted for the mapping
      */
-    public Optional<String> getRequiredScope( final VirtualHost mapping, final String path )
+    public List<String> getChallengeScopes( final VirtualHost mapping, final String path )
     {
         final String[] segments = path.split( "/" );
         for ( int i = 1; i < segments.length; i++ )
         {
             if ( segments[i].contains( ":" ) && ( i == 1 || "api".equals( segments[i - 1] ) || "_".equals( segments[i - 1] ) ) )
             {
-                return descriptor( segments[i] ).flatMap( ApiDescriptor::getScope )
-                    .filter( scope -> getScopes( List.of( mapping ), false ).get( scope ).isPresent() );
+                final Set<String> supported = supportedScopes( segments[i] );
+                if ( supported.isEmpty() )
+                {
+                    return List.of();
+                }
+                final Scopes grantable = getScopes( List.of( mapping ), false );
+                return supported.stream()
+                    .filter( scope -> !XpScopes.GLOBAL.equals( scope ) )
+                    .filter( scope -> grantable.get( scope ).isPresent() )
+                    .sorted()
+                    .toList();
             }
         }
-        return Optional.empty();
+        return List.of();
     }
 
-    private Optional<ApiDescriptor> descriptor( final String name )
+    private Set<String> supportedScopes( final String name )
     {
         final DescriptorKey key;
         try
@@ -191,10 +200,15 @@ public class ScopeRegistry
         }
         catch ( IllegalArgumentException e )
         {
-            return Optional.empty();
+            return Set.of();
         }
         final DynamicUniversalApiHandler handler = universalApiHandlerRegistry.getApiHandler( key );
-        return handler != null ? Optional.of( handler.getApiDescriptor() ) : Optional.ofNullable( apiDescriptorService.getByKey( key ) );
+        if ( handler != null )
+        {
+            return handler.getSupportedScopes();
+        }
+        final ApiDescriptor api = apiDescriptorService.getByKey( key );
+        return api != null ? api.getSupportedScopes() : Set.of();
     }
 
     private record Offer(Scopes scopes, Set<String> conflicts)

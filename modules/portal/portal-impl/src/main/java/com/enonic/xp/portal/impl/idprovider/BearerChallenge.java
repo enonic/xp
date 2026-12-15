@@ -1,5 +1,6 @@
 package com.enonic.xp.portal.impl.idprovider;
 
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,7 +13,7 @@ import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
 
 /**
- * A bearer challenge (RFC 6750) as XP sends it. The challenge names the scope that the requested API requires and
+ * A bearer challenge (RFC 6750) as XP sends it. The challenge names the scopes that the requested API supports and
  * the protected resource metadata of the request (RFC 9728), which tells the client where to get a token.
  */
 @NullMarked
@@ -37,12 +38,12 @@ final class BearerChallenge
     }
 
     /**
-     * Completes a bearer challenge for a request. Adds the scope that the requested API requires, unless the
+     * Completes a bearer challenge for a request. Adds the scopes that the requested API supports, unless the
      * challenge names a scope already, and the resource metadata URL of the request.
      *
      * @param challenge     the challenge
      * @param request       the request
-     * @param scopeRegistry the registry that resolves the required scope, or {@code null} to add no scope
+     * @param scopeRegistry the registry that resolves the scopes, or {@code null} to add no scope
      * @return the completed challenge
      */
     static String complete( final String challenge, final HttpServletRequest request, final @Nullable ScopeRegistry scopeRegistry )
@@ -53,9 +54,10 @@ final class BearerChallenge
         {
             return withResourceMetadata( challenge, request );
         }
-        final String scoped = scopeRegistry.getRequiredScope( mapping, path )
-            .map( scope -> challenge + ( challenge.trim().length() > 6 ? ", " : " " ) + SCOPE + "=\"" + scope + "\"" )
-            .orElse( challenge );
+        final List<String> scopes = scopeRegistry.getChallengeScopes( mapping, path );
+        final String scoped = scopes.isEmpty()
+            ? challenge
+            : challenge + ( challenge.trim().length() > 6 ? ", " : " " ) + SCOPE + "=\"" + String.join( " ", scopes ) + "\"";
         return withResourceMetadata( scoped, request );
     }
 

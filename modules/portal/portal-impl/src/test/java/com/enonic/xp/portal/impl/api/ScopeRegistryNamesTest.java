@@ -210,7 +210,7 @@ class ScopeRegistryNamesTest
     }
 
     @Test
-    void the_scope_an_api_requires_of_every_request()
+    void the_scopes_a_challenge_names_for_an_api()
     {
         when( apiDescriptorService.getByKey( any() ) ).thenAnswer( invocation -> {
             final DescriptorKey key = invocation.getArgument( 0 );
@@ -223,14 +223,15 @@ class ScopeRegistryNamesTest
         final VirtualHost orders = mapping( "/api/com.example.orders:api" );
         final VirtualHost all = mapping( "/api" );
 
-        assertThat( service.getRequiredScope( orders, "/api/com.example.orders:api/list" ) ).contains( "read" );
-        assertThat( service.getRequiredScope( all, "/api/com.example.orders:detail" ) ).contains( "orders.detail" );
-        assertThat( service.getRequiredScope( all, "/site/shop/_/com.example.orders:detail/1" ) ).contains( "orders.detail" );
-        assertThat( service.getRequiredScope( all, "/api/com.example.orders:api" ) ).as( "an ambiguous scope" ).isEmpty();
-        assertThat( service.getRequiredScope( all, "/api/com.example.bookings:shared" ) ).as( "no single scope" ).isEmpty();
-        assertThat( service.getRequiredScope( all, "/api/com.example.orders:none" ) ).as( "no such API" ).isEmpty();
-        assertThat( service.getRequiredScope( all, "/some/page:1" ) ).as( "no API in the path" ).isEmpty();
-        assertThat( service.getRequiredScope( all, "/" ) ).isEmpty();
+        assertThat( service.getChallengeScopes( orders, "/api/com.example.orders:api/list" ) ).containsExactly( "read" );
+        assertThat( service.getChallengeScopes( all, "/api/com.example.orders:detail" ) ).containsExactly( "orders.detail" );
+        assertThat( service.getChallengeScopes( all, "/site/shop/_/com.example.orders:detail/1" ) ).containsExactly( "orders.detail" );
+        assertThat( service.getChallengeScopes( all, "/api/com.example.orders:api" ) ).as( "an ambiguous scope" ).isEmpty();
+        assertThat( service.getChallengeScopes( all, "/api/com.example.bookings:shared" ) ).as( "every scope it supports" )
+            .containsExactly( "cms.read", "orders" );
+        assertThat( service.getChallengeScopes( all, "/api/com.example.orders:none" ) ).as( "no such API" ).isEmpty();
+        assertThat( service.getChallengeScopes( all, "/some/page:1" ) ).as( "no API in the path" ).isEmpty();
+        assertThat( service.getChallengeScopes( all, "/" ) ).isEmpty();
     }
 
     private static VirtualHost mapping( final String target )

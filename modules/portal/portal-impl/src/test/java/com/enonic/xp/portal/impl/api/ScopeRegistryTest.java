@@ -189,6 +189,14 @@ class ScopeRegistryTest
     }
 
     @Test
+    void a_challenge_names_the_scopes_a_handler_supports_without_the_global_one()
+    {
+        final VirtualHost management = mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/" );
+
+        assertThat( service.getChallengeScopes( management, "/server:snapshot/list" ) ).containsExactly( "xp.read" );
+    }
+
+    @Test
     void a_handler_a_mappings_filter_rejects_is_not_asked_for_its_scopes()
     {
         final UniversalApiHandler rejected = mock( UniversalApiHandler.class );

@@ -2,7 +2,7 @@ package com.enonic.xp.portal.impl.idprovider;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -68,13 +68,13 @@ class BearerChallengeResponseWrapperTest
         when( request.getServerName() ).thenReturn( "example.com" );
         when( request.getServerPort() ).thenReturn( 443 );
         final ScopeRegistry scopeRegistry = mock( ScopeRegistry.class );
-        when( scopeRegistry.getRequiredScope( mapping, "/api/com.example.orders:api" ) ).thenReturn( Optional.of( "orders.read" ) );
+        when( scopeRegistry.getChallengeScopes( mapping, "/api/com.example.orders:api" ) ).thenReturn( List.of( "orders", "orders.read" ) );
 
         final BearerChallengeResponseWrapper wrapper = new BearerChallengeResponseWrapper( request, response, scopeRegistry );
         wrapper.addHeader( "WWW-Authenticate", "Bearer" );
         wrapper.setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"orders\"" );
 
-        verify( response ).addHeader( "WWW-Authenticate", "Bearer scope=\"orders.read\", " +
+        verify( response ).addHeader( "WWW-Authenticate", "Bearer scope=\"orders orders.read\", " +
             "resource_metadata=\"https://example.com/.well-known/oauth-protected-resource/api/com.example.orders:api\"" );
         verify( response ).setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"orders\", " +
             "resource_metadata=\"https://example.com/.well-known/oauth-protected-resource/api/com.example.orders:api\"" );
