@@ -1,5 +1,7 @@
 package com.enonic.xp.security.auth;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -12,6 +14,7 @@ import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
 import com.enonic.xp.app.ApplicationKey;
+import com.enonic.xp.security.token.Grant;
 
 import static java.util.Objects.requireNonNull;
 
@@ -42,7 +45,7 @@ public final class AccessTokenInfo
         this.issuer = requireNonNull( builder.issuer, "issuer is required" );
         this.clientId = builder.clientId;
         this.grantId = builder.grantId;
-        this.scope = builder.scope.build();
+        this.scope = ImmutableSet.copyOf( builder.scope );
         this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
         this.audience = builder.audience.build();
     }
@@ -135,9 +138,9 @@ public final class AccessTokenInfo
 
         private @Nullable String grantId;
 
-        private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
+        private final Set<String> scope = new LinkedHashSet<>();
 
-        private Map<String, ApplicationKey> scopeApplications = Map.of();
+        private final Map<String, ApplicationKey> scopeApplications = new LinkedHashMap<>();
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
@@ -173,23 +176,31 @@ public final class AccessTokenInfo
         }
 
         /**
-         * Adds scopes.
+         * Adds scopes of a token of another issuer. Such a scope has no application.
+         *
+         * @param scope the scope identifiers
+         * @return this builder
          */
         public Builder scope( final Iterable<String> scope )
         {
-            this.scope.addAll( scope );
+            scope.forEach( this.scope::add );
             return this;
         }
 
         /**
-         * Sets the application of each scope the request was granted.
+         * Adds scopes of a token issued under an XP grant, each with the application it is a scope of. This call
+         * alone adds them.
          *
-         * @param scopeApplications the application of each granted scope, by scope identifier
+         * @param scopeApplications the application of each scope, by scope identifier, as
+         *                          {@link Grant#getScopeApplications()} returns them
          * @return this builder
          */
         public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
         {
-            this.scopeApplications = scopeApplications;
+            scopeApplications.forEach( ( id, application ) -> {
+                this.scope.add( id );
+                this.scopeApplications.put( id, requireNonNull( application, "application is required" ) );
+            } );
             return this;
         }
 

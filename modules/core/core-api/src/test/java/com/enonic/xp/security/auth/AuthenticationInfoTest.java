@@ -144,12 +144,13 @@ class AuthenticationInfoTest
             .issuer( "https://issuer.example" )
             .clientId( "cli" )
             .grantId( "grant-1" )
-            .scope( Set.of( "content:read", "profile" ) )
+            .scope( Set.of( "email" ) )
             .audience( Set.of( "xp-api" ) )
             .scopeApplications( Map.of( "content:read", ApplicationKey.SYSTEM, "profile", ApplicationKey.from( "com.example.orders" ) ) )
             .build();
         final AuthenticationInfo viaToken =
             AuthenticationInfo.create().user( user ).principals( RoleKeys.ADMIN_LOGIN ).accessToken( token ).build();
+        assertEquals( Set.of( "email", "content:read", "profile" ), token.getScope() );
         assertEquals( token, viaToken.getAccessToken() );
         assertEquals( token, AuthenticationInfo.copyOf( viaToken ).build().getAccessToken() );
         assertNotEquals( plain, viaToken );

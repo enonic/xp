@@ -211,7 +211,6 @@ class AccessTokenFilterTest
                 .issuer( "xp" )
                 .clientId( "my-cli" )
                 .grantId( "grant-1" )
-                .scope( Set.of( "content:read" ) )
                 .scopeApplications( Map.of( "content:read", ApplicationKey.SYSTEM ) )
                 .audience( Set.of( "api" ) )
                 .build() );
