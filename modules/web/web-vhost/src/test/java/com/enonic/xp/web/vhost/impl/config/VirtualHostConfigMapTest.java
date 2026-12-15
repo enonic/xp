@@ -321,6 +321,28 @@ class VirtualHostConfigMapTest
     }
 
     @Test
+    void testIdProvider_issuesFor_urlOfUnmappedManagementEndpoint()
+    {
+        map.put( "mapping.site.host", "example.com" );
+        map.put( "mapping.site.idProvider.system", "default" );
+        map.put( "mapping.site.idProvider.system.issuesFor", "http://localhost:4848" );
+        map.put( "mapping.site.idProvider.other", "enabled" );
+
+        assertEquals( Set.of( "http://localhost:4848" ),
+                      new VirtualHostConfigMap( map ).buildMappings().get( 0 ).getIdProviders().get( IdProviderKey.system() ).getIssuesFor() );
+
+        map.put( "mapping.site.idProvider.other.issuesFor", "http://localhost:4848" );
+        assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).as( "only the system id provider" )
+            .isInstanceOf( IllegalArgumentException.class );
+        map.remove( "mapping.site.idProvider.other.issuesFor" );
+
+        map.put( "mapping.mgmt.endpoint", "management" );
+        assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).as( "the management endpoint has a mapping" )
+            .isInstanceOf( IllegalArgumentException.class )
+            .hasMessageContaining( "[http://localhost:4848]" );
+    }
+
+    @Test
     void testIdProvider_authorizationServer_keptAsWritten()
     {
         // an issuer is compared as a string, and some end with a slash

@@ -59,8 +59,9 @@ final class TokenReach
      * Checks whether an ID provider issues tokens for an audience on the mapping of the issuer. It issues tokens for
      * an audience that the mapping declares, for an audience of another mapping that the {@code issuesFor} setting of
      * the ID provider on the mapping lists, and for a URL at or below the URL of the mapping that no mapping declares
-     * as its audience. With virtual hosts disabled, the system ID provider on the web endpoint also issues tokens for
-     * the management endpoint.
+     * as its audience. The system ID provider also issues tokens for a management endpoint that is served without a
+     * mapping: with virtual hosts disabled, on the web endpoint; with virtual hosts enabled, for a URL that the
+     * {@code issuesFor} setting lists.
      *
      * @param idProvider the ID provider
      * @param resource   the audience
@@ -83,7 +84,8 @@ final class TokenReach
         {
             return settings != null && settings.getIssuesFor().contains( resource );
         }
-        return isOwn( issuer, resource ) || isDefaultManagement( idProvider, issuer, resource );
+        return isOwn( issuer, resource ) || isDefaultManagement( idProvider, issuer, resource ) ||
+            isListedManagement( idProvider, here, resource );
     }
 
     /**
@@ -113,7 +115,7 @@ final class TokenReach
             {
                 reached.add( here );
             }
-            else if ( isDefaultManagement( idProvider, issuer, resource ) )
+            else if ( isDefaultManagement( idProvider, issuer, resource ) || isListedManagement( idProvider, here, resource ) )
             {
                 managementByDefault = true;
             }
@@ -181,6 +183,41 @@ final class TokenReach
         final String host = uri.getHost();
         return host != null && ( "https".equals( scheme ) || "http".equals( scheme ) ) && host.equalsIgnoreCase( issuer.host() ) &&
             port( scheme, uri.getPort() ) != port( issuer.scheme(), issuer.port() );
+    }
+
+    /**
+     * Checks whether an audience is the URL of the management endpoint that is served without a mapping while virtual
+     * hosts are enabled: the {@code issuesFor} setting of the system ID provider on the mapping of the issuer lists
+     * it, it is an HTTP URL, no mapping declares it, and no mapping is configured for the management endpoint.
+     */
+    private boolean isListedManagement( final IdProviderKey idProvider, final @Nullable VirtualHost here, final String resource )
+    {
+        if ( here == null || !virtualHostService.isEnabled() || !IdProviderKey.system().equals( idProvider ) )
+        {
+            return false;
+        }
+        final VirtualHostIdProvider settings = here.getIdProviders().get( idProvider );
+        if ( settings == null || !settings.getIssuesFor().contains( resource ) || !isHttpUrl( resource ) )
+        {
+            return false;
+        }
+        return virtualHostService.getVirtualHosts()
+            .stream()
+            .noneMatch( mapping -> DispatchConstants.MANAGEMENT_CONNECTOR.equals( mapping.getConnector() ) ||
+                mapping.getAudience().contains( resource ) );
+    }
+
+    private static boolean isHttpUrl( final String resource )
+    {
+        try
+        {
+            final URI uri = new URI( resource );
+            return uri.getHost() != null && ( "https".equals( uri.getScheme() ) || "http".equals( uri.getScheme() ) );
+        }
+        catch ( URISyntaxException e )
+        {
+            return false;
+        }
     }
 
     private static int port( final String scheme, final int port )

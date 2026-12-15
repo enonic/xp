@@ -82,21 +82,38 @@ final class VirtualHostConfigMap
 
     /**
      * An audience that an id provider issues tokens for is an audience that a mapping declares: an entry that no
-     * mapping declares would be refused at every login.
+     * mapping declares would be refused at every login. While no mapping is configured for the management endpoint,
+     * an entry of the system id provider that is an http or https URL is taken for the URL of that endpoint.
      */
     private static void validateIssuesFor( final List<VirtualHostMapping> mappings )
     {
         final Set<String> declared =
             mappings.stream().flatMap( mapping -> mapping.getAudience().stream() ).collect( Collectors.toUnmodifiableSet() );
+        final boolean managementUnmapped =
+            mappings.stream().noneMatch( mapping -> DispatchConstants.MANAGEMENT_CONNECTOR.equals( mapping.getConnector() ) );
         mappings.forEach( mapping -> mapping.getIdProviders().forEach( ( idProvider, settings ) -> settings.getIssuesFor()
             .stream()
             .filter( audience -> !declared.contains( audience ) )
+            .filter( audience -> !( managementUnmapped && IdProviderKey.system().equals( idProvider ) && isHttpUrl( audience ) ) )
             .findFirst()
             .ifPresent( audience -> {
                 throw new IllegalArgumentException(
                     "Unknown audience [" + audience + "] in issuesFor of id provider [" + idProvider + "] in vhost mapping [" +
                         mapping.getName() + "], must be an audience of a vhost mapping" );
             } ) ) );
+    }
+
+    private static boolean isHttpUrl( final String value )
+    {
+        try
+        {
+            final URI uri = new URI( value );
+            return uri.getHost() != null && ( "https".equals( uri.getScheme() ) || "http".equals( uri.getScheme() ) );
+        }
+        catch ( URISyntaxException e )
+        {
+            return false;
+        }
     }
 
     private VirtualHostMapping buildMapping( final String name )

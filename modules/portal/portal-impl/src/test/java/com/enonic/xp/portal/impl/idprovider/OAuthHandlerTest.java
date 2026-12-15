@@ -2091,6 +2091,41 @@ class OAuthHandlerTest
             .isNull();
     }
 
+    private @Nullable Boolean listedManagement( final String resource )
+        throws Exception
+    {
+        if ( body( deviceCode( issuing( "admin.example.com", "http://localhost:4848", "management" ), resource ) ).has( "error" ) )
+        {
+            return null;
+        }
+        final ArgumentCaptor<Boolean> management = ArgumentCaptor.forClass( Boolean.class );
+        verify( scopeService ).getScopes( any(), management.capture() );
+        return management.getValue();
+    }
+
+    @Test
+    void a_listed_url_is_the_management_endpoint_while_that_endpoint_has_no_mapping()
+        throws Exception
+    {
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mapping( "api.example.com", "/", Set.of( "api" ) ) ) );
+
+        assertThat( listedManagement( "http://localhost:4848" ) ).isTrue();
+        assertThat( listedManagement( "http://localhost:4849" ) ).as( "a URL that is not listed" ).isNull();
+        assertThat( listedManagement( "management" ) ).as( "a listed name that no mapping declares" ).isNull();
+
+        final VirtualHost mgmt = new VirtualHostMapping( "mgmt", "mgmt.example.com", "/", "/", VirtualHostIdProvidersMapping.create().build(), 0,
+                                                         Map.of(), DispatchConstants.MANAGEMENT_CONNECTOR );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mgmt ) );
+        assertThat( listedManagement( "http://localhost:4848" ) ).as( "the management endpoint has a mapping" ).isNull();
+
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
+        final PortalRequest other = request( IdProviderKey.from( "other" ), HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        other.setVirtualHost( issuing( "admin.example.com", "http://localhost:4848" ) );
+        other.getParams().put( "resource", "http://localhost:4848" );
+        assertThat( body( handler.handle( other, IdProviderKey.from( "other" ), "device/code", UNRESTRICTED ) ).get( "error" ).asText() ).as(
+            "only the system id provider" ).isEqualTo( "invalid_target" );
+    }
+
     @Test
     void a_resource_is_a_url_of_the_issuing_mapping_or_a_listed_audience()
         throws Exception
