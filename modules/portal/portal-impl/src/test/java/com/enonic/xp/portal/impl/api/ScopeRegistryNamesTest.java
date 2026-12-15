@@ -25,6 +25,7 @@ import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.site.SiteService;
@@ -58,9 +59,11 @@ class ScopeRegistryNamesTest
 
     private final AdminToolDescriptorService adminToolDescriptorService = mock( AdminToolDescriptorService.class );
 
+    private final AccessTokenService accessTokenService = mock( AccessTokenService.class );
+
     private final ScopeRegistry service =
         new ScopeRegistry( applicationService, scopeDescriptorService, apiDescriptorService, new DynamicUniversalApiHandlerRegistry(),
-                           mock( SiteService.class ), mock( WebappService.class ), adminToolDescriptorService );
+                           mock( SiteService.class ), mock( WebappService.class ), adminToolDescriptorService, accessTokenService );
 
     private static Scope scope( final ApplicationKey application, final String id, final String... includes )
     {
@@ -105,9 +108,14 @@ class ScopeRegistryNamesTest
 
     private static <T> T withToken( final Callable<T> call, final String... scope )
     {
+        return withTokenOf( "xp", call, scope );
+    }
+
+    private static <T> T withTokenOf( final String issuer, final Callable<T> call, final String... scope )
+    {
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
-            .accessToken( AccessTokenInfo.create().issuer( "xp" ).scope( List.of( scope ) ).build() )
+            .accessToken( AccessTokenInfo.create().issuer( issuer ).scope( List.of( scope ) ).build() )
             .build();
         return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( call );
     }
@@ -117,6 +125,7 @@ class ScopeRegistryNamesTest
     {
         final Applications applications = Applications.from( application( ORDERS ), application( BOOKINGS ), application( PLAIN ) );
         when( applicationService.getInstalledApplications() ).thenReturn( applications );
+        when( accessTokenService.getIssuer() ).thenReturn( "xp" );
         when( adminToolDescriptorService.getAll() ).thenReturn( AdminToolDescriptors.from( List.of() ) );
         when( scopeDescriptorService.getByApplication( any() ) ).thenReturn( Scopes.empty() );
         when( scopeDescriptorService.getByApplication( ORDERS ) ).thenReturn(
@@ -196,6 +205,28 @@ class ScopeRegistryNamesTest
         assertThat( servedBy( "/api/com.example.plain:api" ) ).isEmpty();
         assertThat( withToken( () -> service.hasScope( PLAIN, "read" ), "read", "orders" ) ).isFalse();
         assertThat( withToken( () -> service.hasScope( "read" ), "read", "orders" ) ).isFalse();
+    }
+
+    @Test
+    void an_id_several_applications_define_is_no_scope_of_a_token_another_issuer_issued()
+    {
+        final String other = "https://idp.example.com";
+
+        assertThat( withToken( () -> service.hasScope( BOOKINGS, "read" ), "read" ) ).as( "a token of this XP" ).isTrue();
+        assertThat( withTokenOf( other, () -> service.hasScope( BOOKINGS, "read" ), "read" ) ).isFalse();
+        assertThat( withTokenOf( other, () -> service.hasScope( ORDERS, "read" ), "read" ) ).isFalse();
+        assertThat( withTokenOf( other, () -> service.hasScope( ORDERS, "read" ), "orders" ) ).as( "included by a scope of one application" )
+            .isTrue();
+        assertThat( withTokenOf( other, () -> service.hasScope( ORDERS, "orders.detail" ), "orders.detail" ) ).isTrue();
+        assertThat( withTokenOf( other, () -> service.hasScope( BOOKINGS, "read" ), "global" ) ).isTrue();
+    }
+
+    @Test
+    void a_target_that_refers_to_the_host_counts_for_every_api_it_may_reach()
+    {
+        assertThat( servedBy( "/api/com.example.$1:api" ) ).as( "offers nothing itself" ).isEmpty();
+        assertThat( conflictsWhereServedBy( "/api/com.example.orders:api", "/api/com.example.$1:api" ) ).containsExactly( "read" );
+        assertThat( servedBy( "/api/com.example.orders:api", "/api/com.example.${app}:api" ).getIds() ).containsExactly( "global", "orders" );
     }
 
     @Test

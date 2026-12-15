@@ -24,6 +24,7 @@ import com.enonic.xp.descriptor.DescriptorKeys;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
+import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.site.SiteDescriptor;
@@ -65,7 +66,7 @@ class ScopeRegistryTest
 
     private final ScopeRegistry service =
         new ScopeRegistry( applicationService, scopeDescriptorService, apiDescriptorService, registry, siteService, webappService,
-                           adminToolDescriptorService );
+                           adminToolDescriptorService, mock( AccessTokenService.class ) );
 
     private static ApiDescriptor api( final ApplicationKey app, final String name, final String mount, final String... scope )
     {
