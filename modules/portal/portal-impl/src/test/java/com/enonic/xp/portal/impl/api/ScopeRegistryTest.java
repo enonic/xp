@@ -195,6 +195,8 @@ class ScopeRegistryTest
         final VirtualHost management = mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/" );
 
         assertThat( service.getChallengeScopes( management, "/server:snapshot/list" ) ).containsExactly( "xp.read" );
+        assertThat( service.getChallengeScopes( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:snapshot, *" ),
+                                                "/server:snapshot/list" ) ).as( "an API the filter rejects" ).isEmpty();
     }
 
     @Test
@@ -236,6 +238,7 @@ class ScopeRegistryTest
         assertThat( servedBy( web, "/api/com.example.orders:plain" ) ).isEmpty();
         assertThat( servedBy( web, "/webapp/com.example.orders" ) ).containsExactly( "global", "com.example.orders:use" );
         assertThat( servedBy( web, "/webapp/com.example.shop" ) ).isEmpty();
+        assertThat( servedBy( web, "/webapp" ) ).as( "every web application" ).containsExactly( "global", "com.example.orders:use" );
         assertThat( servedBy( web, "/site/shop/master/store" ) ).containsExactly( "global", "com.example.shop:edit" );
         assertThat( servedBy( web, "/admin" ) ).containsExactly( "global", "com.example.shop:edit", "com.example.shop:admin" );
         assertThat( servedBy( web, "/" ) ).as( "everything mounted somewhere on the web endpoint" )

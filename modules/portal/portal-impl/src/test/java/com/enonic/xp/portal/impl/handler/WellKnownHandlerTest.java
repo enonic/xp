@@ -283,6 +283,19 @@ class WellKnownHandlerTest
     }
 
     @Test
+    void an_id_several_applications_define_is_not_advertised_for_an_authorization_server_elsewhere()
+    {
+        final VirtualHost web = acceptingTokens( Map.of( IdProviderKey.from( "okta" ), VirtualHostIdProvider.create()
+            .flows( Set.of( "autologin" ) )
+            .authorizationServer( "https://tenant.okta.com/" )
+            .build() ), false );
+        when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
+        when( scopeService.getAmbiguousIds() ).thenReturn( Set.of( "read" ) );
+
+        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders" ) );
+    }
+
+    @Test
     void an_id_provider_whose_tokens_the_mapping_does_not_accept_adds_no_scopes()
     {
         final Map<IdProviderKey, VirtualHostIdProvider> idProviders = new LinkedHashMap<>();

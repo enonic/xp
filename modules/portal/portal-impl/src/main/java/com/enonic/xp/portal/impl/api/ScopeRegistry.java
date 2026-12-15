@@ -69,7 +69,8 @@ import com.enonic.xp.webapp.WebappService;
  * ({@code /<application>:<api>});</li>
  * <li>web endpoint, target under {@code /api}: the APIs mounted on {@code web}, or the single API that the target
  * specifies;</li>
- * <li>web endpoint, target under {@code /webapp/<app>}: the APIs mounted by that web application;</li>
+ * <li>web endpoint, target under {@code /webapp/<app>}: the APIs mounted by that web application; target
+ * {@code /webapp}: the APIs mounted by any web application;</li>
  * <li>web endpoint, target under {@code /site}: the APIs that any installed application mounts on sites, because the
  * sites below a target are determined by content;</li>
  * <li>web endpoint, target under {@code /admin}: the APIs mounted on admin tools and on sites;</li>
@@ -93,7 +94,9 @@ public class ScopeRegistry
 
     private static final String API_BASE = "/api";
 
-    private static final String WEBAPP_PREFIX = "/webapp/";
+    private static final String WEBAPP_BASE = "/webapp";
+
+    private static final String WEBAPP_PREFIX = WEBAPP_BASE + "/";
 
     private static final String SITE_BASE = "/site";
 
@@ -155,6 +158,19 @@ public class ScopeRegistry
     }
 
     /**
+     * Returns the scope identifiers that two or more installed applications define. Such an identifier is not counted
+     * as a scope of an access token that another issuer than this XP instance issued.
+     *
+     * @return the identifiers
+     */
+    public Set<String> getAmbiguousIds()
+    {
+        final Map<String, Long> definers =
+            defined().values().stream().flatMap( Scopes::stream ).collect( Collectors.groupingBy( Scope::getId, Collectors.counting() ) );
+        return definers.entrySet().stream().filter( entry -> entry.getValue() > 1 ).map( Map.Entry::getKey ).collect( Collectors.toSet() );
+    }
+
+    /**
      * Returns the current context, with the identifiers that several applications define removed from an access token
      * that another issuer than this XP instance issued.
      */
@@ -167,12 +183,9 @@ public class ScopeRegistry
         {
             return context;
         }
-        final Map<String, Long> definers =
-            defined().values().stream().flatMap( Scopes::stream ).collect( Collectors.groupingBy( Scope::getId, Collectors.counting() ) );
-        final Set<String> kept = accessToken.getScope()
-            .stream()
-            .filter( id -> definers.getOrDefault( id, 0L ) < 2 )
-            .collect( Collectors.toCollection( LinkedHashSet::new ) );
+        final Set<String> ambiguous = getAmbiguousIds();
+        final Set<String> kept =
+            accessToken.getScope().stream().filter( id -> !ambiguous.contains( id ) ).collect( Collectors.toCollection( LinkedHashSet::new ) );
         if ( kept.size() == accessToken.getScope().size() )
         {
             return context;
@@ -231,7 +244,7 @@ public class ScopeRegistry
      * @param mapping the vhost mapping of the request
      * @param path    the request path within the target of the mapping
      * @return the scope identifiers in alphabetical order, empty if the path identifies no API, the API supports no
-     * scope, or none of its scopes can be granted for the mapping
+     * scope, the API filter of the mapping rejects the API, or none of its scopes can be granted for the mapping
      */
     public List<String> getChallengeScopes( final VirtualHost mapping, final String path )
     {
@@ -240,7 +253,7 @@ public class ScopeRegistry
         {
             if ( segments[i].contains( ":" ) && ( i == 1 || "api".equals( segments[i - 1] ) || "_".equals( segments[i - 1] ) ) )
             {
-                final Set<String> supported = supportedScopes( segments[i] );
+                final Set<String> supported = supportedScopes( mapping, segments[i] );
                 if ( supported.isEmpty() )
                 {
                     return List.of();
@@ -256,7 +269,7 @@ public class ScopeRegistry
         return List.of();
     }
 
-    private Set<String> supportedScopes( final String name )
+    private Set<String> supportedScopes( final VirtualHost mapping, final String name )
     {
         final DescriptorKey key;
         try
@@ -264,6 +277,10 @@ public class ScopeRegistry
             key = DescriptorKey.from( name );
         }
         catch ( IllegalArgumentException e )
+        {
+            return Set.of();
+        }
+        if ( mapping.getApiFilter().filter( filter -> !filter.accept( key ) ).isPresent() )
         {
             return Set.of();
         }
@@ -456,6 +473,12 @@ public class ScopeRegistry
         if ( under( target, API_BASE ) )
         {
             return underApi( target, "web" );
+        }
+        if ( WEBAPP_BASE.equals( target ) )
+        {
+            final Set<DescriptorKey> mounted = new HashSet<>();
+            applications().forEach( application -> mounted.addAll( webappMounts( application ) ) );
+            return api -> mounted.contains( api.getKey() );
         }
         if ( target.startsWith( WEBAPP_PREFIX ) )
         {
