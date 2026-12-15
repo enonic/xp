@@ -63,8 +63,9 @@ class ScopeTest
     void xp_scopes()
     {
         final Scopes xp = XpScopes.all();
-        assertThat( xp.getIds() ).containsExactly( "global", "cms", "cms.read", "app.read", "iam.read" );
+        assertThat( xp.getIds() ).containsExactly( "global", "xp.read", "cms", "cms.read", "app.read", "iam.read" );
         assertThat( xp.expand( Set.of( "cms" ) ) ).containsExactlyInAnyOrder( "cms", "cms.read" );
+        assertThat( xp.expand( Set.of( "xp.read" ) ) ).containsExactlyInAnyOrder( "xp.read", "cms.read", "app.read", "iam.read" );
         assertThat( xp.expand( Set.of( "global" ) ) ).containsExactlyInAnyOrder( xp.getIds().toArray( String[]::new ) );
         assertThat( xp.expand( Set.of( "app.read" ) ) ).containsExactly( "app.read" );
     }
