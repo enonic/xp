@@ -48,10 +48,10 @@ public abstract class ManagementApiHandler
     private static final Area NONE = new Area( XpScopes.GLOBAL, XpScopes.GLOBAL );
 
     /**
-     * The area of XP each management API belongs to, which names the scope a request requires: one for reading, one
-     * for anything else. An API in no area of its own requires the global scope. As the scope depends on the
-     * request, the APIs are registered without a scope and check it themselves, once the route is known. An API that
-     * is not listed requires no scope.
+     * Maps each management API to its area, which determines the scope that a request requires: one scope for read
+     * requests and one for all other requests. An API without an area of its own requires the global scope. Because
+     * the required scope depends on the request, the APIs are registered without a scope and perform the check after
+     * the route is resolved. An API that is not listed requires no scope.
      */
     private static final Map<String, Area> AREAS =
         Map.ofEntries( Map.entry( "server:content", CONTENT ), Map.entry( "server:project", CONTENT ), Map.entry( "server:app", APP ),
@@ -176,8 +176,8 @@ public abstract class ManagementApiHandler
     }
 
     /**
-     * A route that reads requires the read scope of the API's area, any other the area's own; a wider scope of XP's
-     * includes them. A route of an API that is not listed requires none.
+     * Returns the scope that a route requires: the read scope of the area of the API for a read route, the scope of
+     * the area for any other route. A route of an API that is not listed requires no scope.
      */
     private Optional<String> scopeOf( final Route route )
     {
