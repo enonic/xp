@@ -41,15 +41,13 @@ export interface Application {
     started: boolean;
     system: boolean;
     /**
-     * Whether the application is codeless: it has no bundle, installed from a jar without a manifest or created with
-     * {@link createOrUpdate}. It is always started and can neither be started nor stopped, and its descriptor is edited with
-     * {@link createOrUpdate}.
+     * Whether the application is codeless: an application without code, created with {@link createOrUpdate}. A codeless
+     * application is always started and can neither be started nor stopped.
      */
     codeless: boolean;
     /**
-     * Whether this cluster node runs the application. An application the application filter of this node excludes is listed
-     * here with its descriptor and icon only, and can neither be started nor stopped here; a codeless application the filter
-     * excludes serves its schema on the other cluster nodes only.
+     * Whether the application runs on this cluster node. An application the application filter of this node excludes does not
+     * run here and can neither be started nor stopped on this node.
      */
     onThisNode: boolean;
 }
