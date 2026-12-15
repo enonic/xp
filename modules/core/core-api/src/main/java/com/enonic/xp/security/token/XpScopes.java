@@ -9,42 +9,46 @@ import com.enonic.xp.annotation.PublicApi;
 import com.enonic.xp.app.ApplicationKey;
 
 /**
- * The scopes XP defines for its own facilities. {@link #GLOBAL} is everything. Narrower scopes, named {@code <area>} and {@code <area>.read}, exist where granting an area on its own
- * stays within it: changing applications or users is as good as everything, so only reading them has a scope.
+ * Defines the scopes that are built into XP.
  * <p>
- * XP's management APIs accept them: reading an API takes the read scope of its area, anything else the area's own, or
- * {@link #GLOBAL} where the area has none. An API in no area takes {@link #GLOBAL}. An application's API may accept
- * them too.
+ * {@link #GLOBAL} grants unrestricted access. The other scopes are named {@code <area>} or {@code <area>.read}. An
+ * area has a scope only where access to it remains limited to that area. Modifying applications or users is
+ * equivalent to unrestricted access, therefore those areas have a read scope only.
  * <p>
- * Their ids have no application prefix, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
- * phrases word them, and the titles and descriptions here are what is shown in a language it has no phrase for.
+ * The management APIs require these scopes. A read request requires the read scope of the area of the API. Any other
+ * request requires the scope of the area, or {@link #GLOBAL} if the area has no such scope. An API that belongs to
+ * no area requires {@link #GLOBAL}. An API of an application may require these scopes as well.
+ * <p>
+ * The scope identifiers have no application prefix. The scopes belong to the {@link ApplicationKey#SYSTEM system}
+ * application, which provides their localized titles and descriptions. The titles and descriptions defined in this
+ * class are used when no localized phrase is available.
  */
 @PublicApi
 @NullMarked
 public final class XpScopes
 {
     /**
-     * Everything.
+     * Unrestricted access. Includes every other built-in scope.
      */
     public static final String GLOBAL = "global";
 
     /**
-     * Content and projects.
+     * Read and write access to content and projects.
      */
     public static final String CMS = "cms";
 
     /**
-     * Reading content and projects.
+     * Read access to content and projects.
      */
     public static final String CMS_READ = "cms.read";
 
     /**
-     * Reading which applications are installed and how they are doing.
+     * Read access to the installed applications and their state.
      */
     public static final String APP_READ = "app.read";
 
     /**
-     * Reading id providers and their users, groups and roles.
+     * Read access to ID providers and their users, groups and roles.
      */
     public static final String IAM_READ = "iam.read";
 
@@ -55,7 +59,9 @@ public final class XpScopes
     }
 
     /**
-     * XP's scopes: the widest first.
+     * Returns the built-in scopes, ordered from the broadest to the narrowest.
+     *
+     * @return the built-in scopes
      */
     public static Scopes all()
     {
@@ -87,7 +93,7 @@ public final class XpScopes
     }
 
     /**
-     * The key of a scope's phrase among the system application's: {@code system.scope.<id>.<what>}.
+     * Returns the localization key of a scope phrase in the system application: {@code system.scope.<id>.<what>}.
      */
     private static String i18nKey( final String id, final String what )
     {
