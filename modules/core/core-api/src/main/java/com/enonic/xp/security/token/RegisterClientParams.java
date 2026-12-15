@@ -128,15 +128,6 @@ public final class RegisterClientParams
         }
 
         /**
-         * Adds audiences to the most the client will ask for.
-         */
-        public Builder resource( final Iterable<String> resource )
-        {
-            client.resource( resource );
-            return this;
-        }
-
-        /**
          * @throws NullPointerException     when the id provider is missing
          * @throws IllegalArgumentException when a value is invalid, see {@link Client.Builder#build()}
          */

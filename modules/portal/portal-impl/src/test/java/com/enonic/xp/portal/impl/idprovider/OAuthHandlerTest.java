@@ -1450,20 +1450,22 @@ class OAuthHandlerTest
     void a_grant_changed_between_the_lookup_and_the_redeem_is_checked_again()
         throws Exception
     {
-        final java.util.function.Function<Set<String>, Grant> grant = audience -> Grant.create()
+        final java.util.function.BiFunction<Set<String>, Set<String>, Grant> scoped = ( audience, scope ) -> Grant.create()
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .grantedScopes( Set.of() )
+            .grantedScopes( scope.stream().map( GrantedScope::of ).toList() )
             .audience( audience )
             .restriction( RoleRestriction.none() )
             .createdAt( now )
             .rotatedAt( now )
             .expiresAt( now.plusSeconds( 3600 ) )
             .build();
-        registered( cli().resource( Set.of( "api" ) ) );
-        when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant.apply( Set.of( "api" ) ) ) );
-        when( grantService.redeem( any() ) ).thenReturn( Optional.of( new GrantWithRefreshToken( grant.apply( Set.of( "api", "mgmt" ) ), "refresh-2" ) ) );
+        final java.util.function.Function<Set<String>, Grant> grant = audience -> scoped.apply( audience, Set.of() );
+        registered( cli().scope( Set.of( "content:read" ) ) );
+        when( grantService.lookup( any() ) ).thenReturn( Optional.of( scoped.apply( Set.of( "api" ), Set.of( "content:read" ) ) ) );
+        when( grantService.redeem( any() ) ).thenReturn( Optional.of(
+            new GrantWithRefreshToken( scoped.apply( Set.of( "api" ), Set.of( "content:read", "content:write" ) ), "refresh-2" ) ) );
         final PortalResponse widened = handler.handle(
             request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) ), IDP,
             "token", UNRESTRICTED );
@@ -2451,7 +2453,7 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_refresh_beyond_the_clients_lists_ends_the_grant()
+    void a_refresh_beyond_the_clients_scope_list_ends_the_grant()
         throws Exception
     {
         final Grant grant = Grant.create()
@@ -2467,7 +2469,7 @@ class OAuthHandlerTest
             .build();
         when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant ) );
         when( grantService.redeem( any() ) ).thenReturn( Optional.of( new GrantWithRefreshToken( grant, "refresh-2" ) ) );
-        registered( cli().resource( Set.of( "mgmt" ) ) );
+        registered( cli().scope( Set.of( "content:write" ) ) );
 
         final PortalResponse refused = handler.handle(
             request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) ),
@@ -2478,7 +2480,7 @@ class OAuthHandlerTest
         verify( accessTokenService, Mockito.never() ).issue( any() );
         verify( grantService, never() ).redeem( any() );
 
-        registered( cli().resource( Set.of( "api", "mgmt" ) ).scope( Set.of( "content:read", "content:write" ) ) );
+        registered( cli().scope( Set.of( "content:read", "content:write" ) ) );
         final PortalResponse ok = handler.handle(
             request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) ),
             IDP, "token", UNRESTRICTED );
@@ -2486,7 +2488,7 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_clients_lists_cap_and_default_what_it_asks_for()
+    void a_clients_scope_list_caps_and_defaults_what_it_asks_for()
         throws Exception
     {
         withScopes( Map.of( "content:read", PrincipalKeys.from( "role:cms.cm.app" ), "content:write", PrincipalKeys.from( "role:cms.cm.app" ),
@@ -2494,23 +2496,18 @@ class OAuthHandlerTest
         final VirtualHost api = mock( VirtualHost.class );
         when( api.getAudience() ).thenReturn( Set.of( "api" ) );
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api ) );
-        registered( cli().scope( List.of( "content:read", "content:write" ) ).resource( List.of( "api" ) ) );
+        registered( cli().scope( List.of( "content:read", "content:write" ) ) );
 
         final PortalRequest beyondScope = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read admin" ) );
         PortalResponse refused = handler.handle( beyondScope, IDP, "device/code", UNRESTRICTED );
         assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_scope" );
         assertThat( body( refused ).get( "error_description" ).asText() ).contains( "beyond the client's" );
 
-        final PortalRequest beyondResource = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read" ) );
-        beyondResource.getParams().put( "resource", "xp" );
-        refused = handler.handle( beyondResource, IDP, "device/code", UNRESTRICTED );
-        assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_target" );
-
         final JsonNode defaults =
             body( handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) ), IDP, "device/code", UNRESTRICTED ) );
         approve( defaults.get( "user_code" ).asText(), "content:read", "content:write" );
         assertThat( scopeIds( lastContextOfConfirm ) ).as( "nothing asked: the client's list" ).containsExactly( "content:read", "content:write" );
-        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "api" ) );
+        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "https://admin.example.com" ) );
 
         final PortalRequest subset = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read" ) );
         subset.getParams().put( "resource", "api" );
@@ -2520,30 +2517,10 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_clients_resource_is_matched_as_registered_slash_and_all()
-        throws Exception
-    {
-        final String withSlash = "https://x.example.com/api/mcp/";
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mapping( "~.*\\.example\\.com", "/api/mcp", Set.of() ) ) );
-        registered( cli().resource( List.of( withSlash ) ) );
-
-        final PortalRequest exact = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        exact.getParams().put( "resource", withSlash );
-        final JsonNode issued = body( handler.handle( exact, IDP, "device/code", UNRESTRICTED ) );
-        approve( issued.get( "user_code" ).asText() );
-        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( withSlash ) );
-
-        final PortalRequest without = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        without.getParams().put( "resource", "https://x.example.com/api/mcp" );
-        final PortalResponse refused = handler.handle( without, IDP, "device/code", UNRESTRICTED );
-        assertThat( body( refused ).get( "error" ).asText() ).as( "another name than the registered one" ).isEqualTo( "invalid_target" );
-    }
-
-    @Test
     void a_clients_lifetime_reaches_its_grant()
         throws Exception
     {
-        registered( cli().resource( List.of( "https://admin.example.com" ) ).grantTtl( Duration.ofDays( 7 ) ) );
+        registered( cli().grantTtl( Duration.ofDays( 7 ) ) );
         final PortalRequest forXp = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
         forXp.getParams().put( "resource", "https://admin.example.com" );
         final JsonNode issued = body( handler.handle( forXp, IDP, "device/code", UNRESTRICTED ) );
@@ -3045,8 +3022,7 @@ class OAuthHandlerTest
                 .grantTypes( declared.getGrantTypes() )
                 .redirectUris( declared.getRedirectUris() )
                 .scope( declared.getScope() )
-                .resource( declared.getResource() )
-                .build();
+                    .build();
         } );
 
         final PortalResponse created = handler.handle( registration( """
@@ -3065,7 +3041,7 @@ class OAuthHandlerTest
         assertThat( body.get( "client_uri" ).asText() ).isEqualTo( "https://claude.ai" );
         assertThat( body.get( "redirect_uris" ).get( 0 ).asText() ).isEqualTo( "https://claude.ai/api/mcp/auth_callback" );
         assertThat( body.get( "scope" ).asText() ).isEqualTo( "content:read profile" );
-        assertThat( body.get( "resource" ).get( 0 ).asText() ).isEqualTo( "https://example.com/api/mcp" );
+        assertThat( body.has( "resource" ) ).as( "a client has no list of resources" ).isFalse();
         assertThat( body.has( "client_secret" ) ).isFalse();
 
         final ArgumentCaptor<RegisterClientParams> params = ArgumentCaptor.forClass( RegisterClientParams.class );

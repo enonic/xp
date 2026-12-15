@@ -29,7 +29,6 @@ class ClientHandlersTest
         .grantTypes( List.of( GrantTypes.AUTHORIZATION_CODE, GrantTypes.REFRESH_TOKEN ) )
         .redirectUris( List.of( "https://claude.ai/api/mcp/auth_callback" ) )
         .scope( List.of( "content:read" ) )
-        .resource( List.of( "https://example.com/api/mcp" ) )
         .grantTtl( Duration.ofDays( 30 ) )
         .build();
 

@@ -11,7 +11,6 @@ exports.createClientDefaults = function () {
         'grantTypes': [],
         'redirectUris': [],
         'scope': [],
-        'resource': [],
         'enabled': true
     }, result);
 };

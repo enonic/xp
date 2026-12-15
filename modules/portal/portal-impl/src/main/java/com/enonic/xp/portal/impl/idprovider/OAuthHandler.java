@@ -354,16 +354,11 @@ public class OAuthHandler
 
     /**
      * Resolves the {@code scope} and {@code resource} parameters against the declared scopes,
-     * what XP serves, and the client's lists.
+     * what XP serves, and the client's scope list.
      */
     private Asked asked( final PortalRequest request, final IdProviderKey idProvider, final Client client )
     {
-        final Set<String> clientResource = client.getResource();
-        final Set<String> requestedAudience = withinClient( audience( request ), clientResource );
-        if ( requestedAudience == null )
-        {
-            return Asked.refused( "invalid_target", "Resource beyond the client's: " + clientResource );
-        }
+        final Set<String> requestedAudience = audience( request );
         final Set<String> audience;
         if ( requestedAudience.isEmpty() )
         {
@@ -600,7 +595,7 @@ public class OAuthHandler
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "The code was not issued to this client, redirect_uri and verifier" );
         }
-        final PortalResponse beyond = beyondClient( client.get(), issued.scope().keySet(), issued.audience() );
+        final PortalResponse beyond = beyondClient( client.get(), issued.scope().keySet() );
         if ( beyond != null )
         {
             return beyond;
@@ -667,7 +662,6 @@ public class OAuthHandler
                                                      .grantTypes( grantTypes.isEmpty() ? List.of( GrantTypes.AUTHORIZATION_CODE ) : grantTypes )
                                                      .redirectUris( strings( metadata, "redirect_uris" ) )
                                                      .scope( scopes( text( metadata, "scope" ) ) )
-                                                     .resource( strings( metadata, "resource" ) )
                                                      .build() );
         }
         catch ( IllegalArgumentException e )
@@ -689,10 +683,6 @@ public class OAuthHandler
         if ( !registered.getScope().isEmpty() )
         {
             body.put( "scope", String.join( " ", registered.getScope() ) );
-        }
-        if ( !registered.getResource().isEmpty() )
-        {
-            body.put( "resource", List.copyOf( registered.getResource() ) );
         }
         return json( HttpStatus.CREATED, body );
     }
@@ -1117,7 +1107,7 @@ public class OAuthHandler
             {
                 final Optional<Client> client = client( idProvider, clientId );
                 final PortalResponse refused = Optional.ofNullable( refusal( clientId, client, GrantTypes.DEVICE_CODE ) )
-                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope().keySet(), pending.audience() ) ) )
+                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope().keySet() ) ) )
                     .orElse( null );
                 if ( refused != null )
                 {
@@ -1249,14 +1239,14 @@ public class OAuthHandler
     }
 
     /**
-     * Why a refresh is refused for the grant as it is: beyond the client's lists, which ends the
+     * Why a refresh is refused for the grant as it is: beyond the client's scope list, which ends the
      * grant, or asking for a resource the grant does not hold. Checked before the refresh token is
      * redeemed, so a refusal leaves it as it was, and again on the grant as redeemed, since the
      * grant may have been changed in between.
      */
     private @Nullable PortalResponse refusedAtRefresh( final PortalRequest request, final Client client, final Grant grant )
     {
-        final PortalResponse beyond = beyondClient( client, grant.getScope(), grant.getAudience() );
+        final PortalResponse beyond = beyondClient( client, grant.getScope() );
         if ( beyond != null )
         {
             grantService.revoke( grant.getSubject(), grant.getId() );
@@ -1377,20 +1367,15 @@ public class OAuthHandler
     }
 
     /**
-     * Why a registered client may not hold a grant for these scopes and audiences now, as an OAuth
+     * Why a registered client may not hold a grant for these scopes now, as an OAuth
      * error, or null if it may. A list on the client bounds its grants, those made before the list
      * was set included; a grant for everything is beyond any list.
      */
-    private static @Nullable PortalResponse beyondClient( final Client client, final Set<String> scope, final Set<String> audience )
+    private static @Nullable PortalResponse beyondClient( final Client client, final Set<String> scope )
     {
         if ( exceeds( scope, client.getScope() ) )
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "The grant's scope is beyond the client's: " + client.getScope() );
-        }
-        if ( exceeds( audience, client.getResource() ) )
-        {
-            return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant",
-                               "The grant's audience is beyond the client's resources: " + client.getResource() );
         }
         return null;
     }

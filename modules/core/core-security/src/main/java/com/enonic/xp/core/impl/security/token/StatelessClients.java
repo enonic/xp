@@ -68,7 +68,6 @@ final class StatelessClients
         strings( payload, "grant_types", declared.getGrantTypes() );
         strings( payload, "redirect_uris", declared.getRedirectUris() );
         strings( payload, "scope", declared.getScope() );
-        strings( payload, "resource", declared.getResource() );
         final String id = JwsHs512.sign( keys.signingKey(), TYP, payload );
         return withId( declared, id, name );
     }
@@ -110,7 +109,6 @@ final class StatelessClients
                                     .grantTypes( strings( payload, "grant_types" ) )
                                     .redirectUris( strings( payload, "redirect_uris" ) )
                                     .scope( strings( payload, "scope" ) )
-                                    .resource( strings( payload, "resource" ) )
                                     .build() );
         }
         catch ( IllegalArgumentException e )
@@ -132,7 +130,6 @@ final class StatelessClients
             .grantTypes( declared.getGrantTypes() )
             .redirectUris( declared.getRedirectUris() )
             .scope( declared.getScope() )
-            .resource( declared.getResource() )
             .build();
     }
 

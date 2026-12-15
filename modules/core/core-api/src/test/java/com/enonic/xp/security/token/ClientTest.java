@@ -25,7 +25,6 @@ class ClientTest
         assertThat( client.getGrantTypes() ).isEmpty();
         assertThat( client.getRedirectUris() ).isEmpty();
         assertThat( client.getScope() ).isEmpty();
-        assertThat( client.getResource() ).isEmpty();
         assertThat( client.getGrantTtl() ).isNull();
         assertThat( client.isEnabled() ).isTrue();
     }

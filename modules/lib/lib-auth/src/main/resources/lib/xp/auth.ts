@@ -1130,8 +1130,6 @@ export interface Client {
     redirectUris: string[];
     /** The most scopes the client may ask for, sorted, and what it gets when it names none. Empty means any. */
     scope: string[];
-    /** The most audiences the client may ask for, sorted, and what it gets when it names none. Empty means any. */
-    resource: string[];
     /** How long a grant to the client lives, as an ISO 8601 duration; absent for the configured default. */
     grantTtl?: string;
     /** Whether the client may obtain tokens. A disabled client gets no new grant and cannot refresh. */
@@ -1149,7 +1147,6 @@ export interface CreateClientParams {
     grantTypes?: string[];
     redirectUris?: string[];
     scope?: string[];
-    resource?: string[];
     grantTtl?: string;
     enabled?: boolean;
 }
@@ -1175,8 +1172,6 @@ interface CreateClientHandler {
 
     setScope(value: string[] | null): void;
 
-    setResource(value: string[] | null): void;
-
     setGrantTtl(value: string | null): void;
 
     setEnabled(value: boolean): void;
@@ -1200,7 +1195,6 @@ interface CreateClientHandler {
  * @param {string[]} [params.grantTypes] The grant types the client may use: `urn:ietf:params:oauth:grant-type:device_code`, `authorization_code`, `refresh_token`. A flow not listed is refused to it.
  * @param {string[]} [params.redirectUris] The redirect URIs the client may be sent an authorization code to; matched exactly.
  * @param {string[]} [params.scope] The most scopes the client may ask for, and what it gets when it names none. Omit for any declared scope.
- * @param {string[]} [params.resource] The most audiences the client may ask for, and what it gets when it names none. Omit for any XP serves.
  * @param {string} [params.grantTtl] How long a grant to the client lives, as an ISO 8601 duration such as `P30D`. Omit for the configured default.
  * @param {boolean} [params.enabled=true] Whether the client may obtain tokens.
  * @returns {Client} The registered client.
@@ -1221,7 +1215,6 @@ export function createClient(params: CreateClientParams): Client {
     bean.setGrantTypes(__.nullOrValue(params.grantTypes));
     bean.setRedirectUris(__.nullOrValue(params.redirectUris));
     bean.setScope(__.nullOrValue(params.scope));
-    bean.setResource(__.nullOrValue(params.resource));
     bean.setGrantTtl(__.nullOrValue(params.grantTtl));
     bean.setEnabled(params.enabled !== false);
 
@@ -1239,7 +1232,6 @@ export interface ModifyClientParams {
     grantTypes?: string[];
     redirectUris?: string[];
     scope?: string[];
-    resource?: string[];
     grantTtl?: string | null;
     enabled?: boolean;
 }
@@ -1264,8 +1256,6 @@ interface ModifyClientHandler {
     setRedirectUris(value: string[]): void;
 
     setScope(value: string[]): void;
-
-    setResource(value: string[]): void;
 
     setGrantTtl(value: string | null): void;
 
@@ -1292,7 +1282,6 @@ interface ModifyClientHandler {
  * @param {string[]} [params.grantTypes] The grant types the client may use.
  * @param {string[]} [params.redirectUris] The redirect URIs.
  * @param {string[]} [params.scope] The most scopes the client may ask for; empty for any.
- * @param {string[]} [params.resource] The most audiences the client may ask for; empty for any.
  * @param {string|null} [params.grantTtl] A new grant lifetime, or null for the configured default.
  * @param {boolean} [params.enabled] Whether the client may obtain tokens.
  * @returns {Client|null} The changed client, or null when the ID provider has no such client.
@@ -1328,9 +1317,6 @@ export function modifyClient(params: ModifyClientParams): Client | null {
     }
     if (params.scope != null) {
         bean.setScope(params.scope);
-    }
-    if (params.resource != null) {
-        bean.setResource(params.resource);
     }
     if ('grantTtl' in params) {
         bean.setGrantTtl(__.nullOrValue(params.grantTtl));

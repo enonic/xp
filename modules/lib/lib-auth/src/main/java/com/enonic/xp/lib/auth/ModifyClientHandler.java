@@ -33,8 +33,6 @@ public final class ModifyClientHandler
 
     private @Nullable Set<String> scope;
 
-    private @Nullable Set<String> resource;
-
     private @Nullable Duration grantTtl;
 
     private boolean grantTtlSet;
@@ -91,11 +89,6 @@ public final class ModifyClientHandler
         this.scope = Set.of( scope );
     }
 
-    public void setResource( final String @Nullable [] resource )
-    {
-        this.resource = Set.of( resource );
-    }
-
     public void setGrantTtl( final @Nullable String grantTtl )
     {
         this.grantTtl = grantTtl == null ? null : Duration.parse( grantTtl );
@@ -141,10 +134,6 @@ public final class ModifyClientHandler
             if ( scope != null )
             {
                 edit.scope = scope;
-            }
-            if ( resource != null )
-            {
-                edit.resource = resource;
             }
             if ( grantTtlSet )
             {
