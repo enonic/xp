@@ -161,8 +161,9 @@ public class OAuthMetadataService
     {
         final Set<String> conflicts = new HashSet<>();
         audience.forEach( resource -> {
-            final TokenReach.Reach reach =
-                tokenReach.of( idProvider, Set.of( resource ), request.getVirtualHost(), request.getScheme(), request.getPort() );
+            final TokenReach.Reach reach = tokenReach.of( idProvider, Set.of( resource ),
+                                                          new TokenReach.Issuer( request.getVirtualHost(), request.getScheme(),
+                                                                                 request.getHost(), request.getPort() ) );
             conflicts.addAll( scopeService.getConflicts( reach.mappings(), reach.managementByDefault() ) );
         } );
         return scopes.stream().filter( scope -> !conflicts.contains( scope.getId() ) ).collect( Scopes.collector() );

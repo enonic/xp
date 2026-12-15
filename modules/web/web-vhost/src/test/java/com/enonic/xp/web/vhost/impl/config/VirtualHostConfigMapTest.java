@@ -287,6 +287,40 @@ class VirtualHostConfigMapTest
     }
 
     @Test
+    void testIdProvider_issuesFor()
+    {
+        map.put( "mapping.api.host", "api.example.com" );
+        map.put( "mapping.api.audience", "api, https://api.example.com" );
+        map.put( "mapping.site.host", "example.com" );
+        map.put( "mapping.site.idProvider.system", "default" );
+        map.put( "mapping.site.idProvider.system.issuesFor", " https://api.example.com , api " );
+        map.put( "mapping.site.idProvider.other", "enabled" );
+
+        final VirtualHost site = new VirtualHostConfigMap( map ).buildMappings()
+            .stream()
+            .filter( mapping -> "site".equals( mapping.getName() ) )
+            .findFirst()
+            .orElseThrow();
+
+        assertEquals( Set.of( "api", "https://api.example.com" ), site.getIdProviders().get( IdProviderKey.system() ).getIssuesFor() );
+        assertEquals( Set.of(), site.getIdProviders().get( IdProviderKey.from( "other" ) ).getIssuesFor() );
+    }
+
+    @Test
+    void testIdProvider_issuesFor_unknownAudience()
+    {
+        map.put( "mapping.api.host", "api.example.com" );
+        map.put( "mapping.api.audience", "api" );
+        map.put( "mapping.site.host", "example.com" );
+        map.put( "mapping.site.idProvider.system", "default" );
+        map.put( "mapping.site.idProvider.system.issuesFor", "api, apii" );
+
+        assertThatThrownBy( () -> new VirtualHostConfigMap( map ).buildMappings() ).isInstanceOf( IllegalArgumentException.class )
+            .hasMessageContaining( "[apii]" )
+            .hasMessageContaining( "[site]" );
+    }
+
+    @Test
     void testIdProvider_authorizationServer_keptAsWritten()
     {
         // an issuer is compared as a string, and some end with a slash

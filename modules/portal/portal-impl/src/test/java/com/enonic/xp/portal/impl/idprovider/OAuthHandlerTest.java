@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -1977,35 +1978,45 @@ class OAuthHandlerTest
                                        PrincipalKeys.empty(), audience );
     }
 
-    @Test
-    void a_url_reaches_the_mapping_that_serves_requests_to_it()
-        throws Exception
+    private static VirtualHost issuing( final String host, final String... issuesFor )
     {
         final VirtualHostIdProvidersMapping.Builder idProviders = VirtualHostIdProvidersMapping.create();
-        idProviders.addIdProviderWithSettings( IDP, VirtualHostIdProvider.create().flows( Set.of( "autologin" ) ).build() );
-        final VirtualHost root =
-            new VirtualHostMapping( "root", "site.example.com", "/", "/", idProviders.build(), 0, Map.of(), DispatchConstants.WEB_CONNECTOR,
-                                    PrincipalKeys.empty(), Set.of() );
-        final VirtualHost nested =
-            new VirtualHostMapping( "nested", "site.example.com", "/api", "/", idProviders.build(), 0, Map.of(), DispatchConstants.WEB_CONNECTOR,
-                                    PrincipalKeys.empty(), Set.of() );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( root, nested ) );
+        idProviders.addIdProviderWithSettings( IDP, VirtualHostIdProvider.create().allFlows().issuesFor( Set.of( issuesFor ) ).build() );
+        return new VirtualHostMapping( "issuing", host, "/", "/", idProviders.build(), 0, Map.of(), DispatchConstants.WEB_CONNECTOR,
+                                       PrincipalKeys.empty(), Set.of() );
+    }
+
+    private PortalResponse deviceCode( final VirtualHost issuing, final String resource )
+        throws Exception
+    {
+        clearInvocations( scopeService );
+        final PortalRequest request = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        request.setVirtualHost( issuing );
+        request.getParams().put( "resource", resource );
+        return handler.handle( request, IDP, "device/code", UNRESTRICTED );
+    }
+
+    @Test
+    void a_url_that_a_nested_mapping_declares_reaches_that_mapping_only_where_it_is_listed()
+        throws Exception
+    {
+        final VirtualHost nested = mappingServing( "nested", "admin.example.com", Set.of( "https://admin.example.com/api" ), "autologin" );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( nested ) );
         @SuppressWarnings("unchecked") final ArgumentCaptor<Iterable<VirtualHost>> mappings = ArgumentCaptor.forClass( Iterable.class );
 
-        final PortalRequest below = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        below.getParams().put( "resource", "https://site.example.com/api/x" );
-        handler.handle( below, IDP, "device/code", UNRESTRICTED );
+        deviceCode( issuing( "admin.example.com" ), "https://admin.example.com/other" );
         verify( scopeService ).getScopes( mappings.capture(), anyBoolean() );
-        assertThat( mappings.getValue() ).as( "requests to the URL are served by the mapping with the longer source path" )
+        assertThat( mappings.getValue() ).as( "a URL below the issuing mapping is the mapping itself" )
             .extracting( VirtualHost::getName )
-            .containsExactly( "nested" );
+            .containsExactly( "issuing" );
 
-        clearInvocations( scopeService );
-        final PortalRequest above = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        above.getParams().put( "resource", "https://site.example.com" );
-        handler.handle( above, IDP, "device/code", UNRESTRICTED );
+        final PortalResponse refused = deviceCode( issuing( "admin.example.com" ), "https://admin.example.com/api" );
+        assertThat( body( refused ).get( "error" ).asText() ).as( "another mapping declares the URL, and it is not listed" )
+            .isEqualTo( "invalid_target" );
+
+        deviceCode( issuing( "admin.example.com", "https://admin.example.com/api" ), "https://admin.example.com/api" );
         verify( scopeService ).getScopes( mappings.capture(), anyBoolean() );
-        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "root" );
+        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "nested" );
     }
 
     @Test
@@ -2019,18 +2030,14 @@ class OAuthHandlerTest
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api, other, noTokens, open ) );
         @SuppressWarnings("unchecked") final ArgumentCaptor<Iterable<VirtualHost>> mappings = ArgumentCaptor.forClass( Iterable.class );
 
-        final PortalRequest named = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        named.getParams().put( "resource", "api" );
-        handler.handle( named, IDP, "device/code", UNRESTRICTED );
+        deviceCode( issuing( "admin.example.com", "api" ), "api" );
         verify( scopeService ).getScopes( mappings.capture(), org.mockito.ArgumentMatchers.anyBoolean() );
         assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "api" );
 
-        org.mockito.Mockito.clearInvocations( scopeService );
-        final PortalRequest url = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        url.getParams().put( "resource", "https://other.example.com/api/x" );
-        handler.handle( url, IDP, "device/code", UNRESTRICTED );
-        verify( scopeService ).getScopes( mappings.capture(), org.mockito.ArgumentMatchers.anyBoolean() );
-        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "other" );
+        assertThat( body( deviceCode( issuing( "admin.example.com", "api" ), "https://other.example.com/api/x" ) ).get( "error" )
+                        .asText() ).as( "no mapping is found by its URL" ).isEqualTo( "invalid_target" );
+        assertThat( body( deviceCode( issuing( "admin.example.com", "api" ), "other" ) ).get( "error" ).asText() ).as(
+            "an audience of another mapping that is not listed" ).isEqualTo( "invalid_target" );
 
         org.mockito.Mockito.clearInvocations( scopeService );
         final PortalRequest unnamed = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
@@ -2043,7 +2050,7 @@ class OAuthHandlerTest
             .containsExactly( "open" );
     }
 
-    private boolean managementByDefault( final String resource )
+    private @Nullable Boolean managementByDefault( final @Nullable String resource )
         throws Exception
     {
         org.mockito.Mockito.clearInvocations( scopeService );
@@ -2056,89 +2063,71 @@ class OAuthHandlerTest
         {
             request.getParams().put( "resource", resource );
         }
-        handler.handle( request, IDP, "device/code", UNRESTRICTED );
+        if ( body( handler.handle( request, IDP, "device/code", UNRESTRICTED ) ).has( "error" ) )
+        {
+            return null;
+        }
         final ArgumentCaptor<Boolean> management = ArgumentCaptor.forClass( Boolean.class );
         verify( scopeService ).getScopes( any(), management.capture() );
         return management.getValue();
     }
 
     @Test
-    void management_scopes_are_offered_by_default_only_for_a_resource_that_reaches_the_endpoint()
+    void the_management_endpoint_is_issued_for_by_default_only_while_virtual_hosts_are_off()
         throws Exception
     {
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
+        when( virtualHostService.isEnabled() ).thenReturn( false );
 
         assertThat( managementByDefault( null ) ).as( "no resource: the mapping the request came to" ).isFalse();
-        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "another port than the web endpoint" ).isTrue();
-        assertThat( managementByDefault( "https://shop.example.com/api/com.example.orders:orders" ) ).as( "a URL the web mapping serves" )
+        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "the host of the request on another port" ).isTrue();
+        assertThat( managementByDefault( "https://shop.example.com/api/com.example.orders:orders" ) ).as( "a URL of the web endpoint" )
             .isFalse();
         assertThat( managementByDefault( "https://shop.example.com" ) ).isFalse();
+        assertThat( managementByDefault( "http://other.example.com:4848" ) ).as( "another host" ).isNull();
 
-        final VirtualHost mgmt = new VirtualHostMapping( "mgmt", "mgmt.example.com", "/", "/", VirtualHostIdProvidersMapping.create()
-            .addIdProviderWithSettings( IDP, VirtualHostIdProvider.create().flows( Set.of( "autologin" ) ).build() )
-            .build(), 0, Map.of(), DispatchConstants.MANAGEMENT_CONNECTOR, PrincipalKeys.empty(), Set.of() );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mgmt ) );
-        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "the endpoint has a mapping of its own" ).isFalse();
-
-        when( virtualHostService.isEnabled() ).thenReturn( false );
-        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "mappings are not in use while virtual hosts are off" )
-            .isTrue();
+        when( virtualHostService.isEnabled() ).thenReturn( true );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
+        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "with virtual hosts on, a mapping declares the audience" )
+            .isNull();
     }
 
     @Test
-    void a_resource_is_a_mappings_identifier_or_a_configured_audience()
+    void a_resource_is_a_url_of_the_issuing_mapping_or_a_listed_audience()
         throws Exception
     {
-        final VirtualHost api = mapping( "api.example.com", "/", Set.of( "api" ) );
-        final VirtualHost mcp = mapping( "~.*\\.example\\.com", "/api/mcp", Set.of() );
-        final VirtualHost mgmt = mapping( "mgmt.example.com", "/", Set.of() );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api, mcp, mgmt ) );
+        final VirtualHost api = mapping( "api.example.com", "/", Set.of( "api", "https://api.example.com" ) );
+        final VirtualHost mgmt = new VirtualHostMapping( "mgmt", "mgmt.example.com", "/", "/", VirtualHostIdProvidersMapping.create().build(), 0,
+                                                         Map.of(), DispatchConstants.MANAGEMENT_CONNECTOR, PrincipalKeys.empty(),
+                                                         Set.of( "management" ) );
+        final VirtualHost status = new VirtualHostMapping( "status", "status.example.com", "/", "/",
+                                                           VirtualHostIdProvidersMapping.create().build(), 0, Map.of(),
+                                                           DispatchConstants.STATISTICS_CONNECTOR, PrincipalKeys.empty(), Set.of( "status" ) );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api, mgmt, status ) );
+        final VirtualHost issuing = issuing( "admin.example.com", "api", "management", "status" );
 
-        for ( String unknown : List.of( "other", "xp", "https://x.example.com/api/mcpx", "ftp://mgmt.example.com", "https://elsewhere.org" ) )
+        for ( String unknown : List.of( "other", "xp", "https://api.example.com", "https://mgmt.example.com", "ftp://admin.example.com",
+                                        "https://admin.example.com.evil.org", "https://elsewhere.org", "status" ) )
         {
-            final PortalRequest request = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-            request.getParams().put( "resource", unknown );
-            final PortalResponse refused = handler.handle( request, IDP, "device/code", UNRESTRICTED );
+            final PortalResponse refused = deviceCode( issuing, unknown );
             assertThat( body( refused ).get( "error" ).asText() ).as( unknown ).isEqualTo( "invalid_target" );
             assertThat( body( refused ).get( "error_description" ).asText() ).contains( unknown );
         }
 
         final PortalRequest several = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        several.setVirtualHost( issuing );
         several.getParams().put( "resource", "api" );
-        several.getParams().put( "resource", "https://x.example.com/api/mcp" );
-        several.getParams().put( "resource", "https://mgmt.example.com/" );
-        several.getParams().put( "resource", "https://x.example.com/api/mcp/tools/" );
-        several.getParams().put( "resource", "https://api.example.com" );
+        several.getParams().put( "resource", "management" );
+        several.getParams().put( "resource", "https://admin.example.com/api/mcp" );
+        several.getParams().put( "resource", "https://admin.example.com" );
         final JsonNode issued = body( handler.handle( several, IDP, "device/code", UNRESTRICTED ) );
         asAlice( () -> {
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issued.get( "user_code" ).asText() ) ), IDP, "device",
                             UNRESTRICTED );
             @SuppressWarnings("unchecked") final List<String> audience = (List<String>) lastContext.get( "audience" );
-            assertThat( audience ).as( "a resource is kept as asked; a mapping is its own URL whatever it declares" )
-                .containsExactlyInAnyOrder( "api", "https://x.example.com/api/mcp", "https://mgmt.example.com/",
-                                            "https://x.example.com/api/mcp/tools/", "https://api.example.com" );
+            assertThat( audience ).as( "a resource is kept as asked" )
+                .containsExactlyInAnyOrder( "api", "management", "https://admin.example.com/api/mcp", "https://admin.example.com" );
             return null;
         } );
-    }
-
-    @Test
-    void a_management_mapping_is_a_resource_and_a_statistics_mapping_is_not()
-        throws Exception
-    {
-        final VirtualHost mgmt = new VirtualHostMapping( "mgmt", "mgmt.example.com", "/", "/", VirtualHostIdProvidersMapping.create().build(), 0,
-                                                         Map.of(), DispatchConstants.MANAGEMENT_CONNECTOR );
-        final VirtualHost status = new VirtualHostMapping( "status", "status.example.com", "/", "/",
-                                                           VirtualHostIdProvidersMapping.create().build(), 0, Map.of(),
-                                                           DispatchConstants.STATISTICS_CONNECTOR );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mgmt, status ) );
-
-        final PortalRequest refused = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        refused.getParams().put( "resource", "https://status.example.com" );
-        assertThat( body( handler.handle( refused, IDP, "device/code", UNRESTRICTED ) ).get( "error" ).asText() ).isEqualTo( "invalid_target" );
-
-        final PortalRequest served = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        served.getParams().put( "resource", "https://mgmt.example.com" );
-        assertThat( body( handler.handle( served, IDP, "device/code", UNRESTRICTED ) ).has( "device_code" ) ).isTrue();
     }
 
     @Test
@@ -2528,7 +2517,7 @@ class OAuthHandlerTest
                             "admin", PrincipalKeys.from( "role:system.admin" ) ) );
         final VirtualHost api = mock( VirtualHost.class );
         when( api.getAudience() ).thenReturn( Set.of( "api" ) );
-        when( api.getSource() ).thenReturn( "/" );
+        when( api.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api ) );
         registered( cli().scope( List.of( "content:read", "content:write" ) ) );
 
@@ -2544,6 +2533,7 @@ class OAuthHandlerTest
         assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "https://admin.example.com" ) );
 
         final PortalRequest subset = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read" ) );
+        subset.setVirtualHost( issuing( "admin.example.com", "api" ) );
         subset.getParams().put( "resource", "api" );
         final JsonNode issued = body( handler.handle( subset, IDP, "device/code", UNRESTRICTED ) );
         approve( issued.get( "user_code" ).asText(), "content:read" );
@@ -2652,6 +2642,7 @@ class OAuthHandlerTest
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mapping( "api.example.com", "/", Set.of( "api" ) ) ) );
         final Callable<Map<String, String>> consentToBoth = () -> asAlice( () -> {
             final PortalRequest authorize = request( HttpMethod.GET, "authorize", authorizeParams( redirectUri ) );
+            authorize.setVirtualHost( issuing( "admin.example.com", "api" ) );
             authorize.getParams().put( "resource", "api" );
             authorize.getParams().put( "resource", "https://admin.example.com" );
             handler.handle( authorize, IDP, "authorize", UNRESTRICTED );

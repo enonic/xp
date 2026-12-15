@@ -41,6 +41,8 @@ final class VirtualHostConfigMap
 
     private static final String AUTHORIZATION_SERVER_ID_PROVIDER_SETTING = "authorizationServer";
 
+    private static final String ISSUES_FOR_ID_PROVIDER_SETTING = "issuesFor";
+
     private static final String API_CONTEXT_PREFIX = "api.";
 
     private static final String API_REST_ENABLED = "rest.enabled";
@@ -69,12 +71,32 @@ final class VirtualHostConfigMap
 
     public List<VirtualHost> buildMappings()
     {
-        return findMappingNames().stream()
-            .map( this::buildMapping )
+        final List<VirtualHostMapping> mappings = findMappingNames().stream().map( this::buildMapping ).toList();
+        validateIssuesFor( mappings );
+        return mappings.stream()
             .sorted( Comparator.comparing( VirtualHost::getOrder )
                          .thenComparing( VirtualHost::getSource, Comparator.comparing( String::length ).reversed() )
                          .thenComparing( VirtualHost::getSource ) )
             .collect( Collectors.toUnmodifiableList() );
+    }
+
+    /**
+     * An audience that an id provider issues tokens for is an audience that a mapping declares: an entry that no
+     * mapping declares would be refused at every login.
+     */
+    private static void validateIssuesFor( final List<VirtualHostMapping> mappings )
+    {
+        final Set<String> declared =
+            mappings.stream().flatMap( mapping -> mapping.getAudience().stream() ).collect( Collectors.toUnmodifiableSet() );
+        mappings.forEach( mapping -> mapping.getIdProviders().forEach( ( idProvider, settings ) -> settings.getIssuesFor()
+            .stream()
+            .filter( audience -> !declared.contains( audience ) )
+            .findFirst()
+            .ifPresent( audience -> {
+                throw new IllegalArgumentException(
+                    "Unknown audience [" + audience + "] in issuesFor of id provider [" + idProvider + "] in vhost mapping [" +
+                        mapping.getName() + "], must be an audience of a vhost mapping" );
+            } ) ) );
     }
 
     private VirtualHostMapping buildMapping( final String name )
@@ -202,6 +224,7 @@ final class VirtualHostConfigMap
                 case FLOWS_ID_PROVIDER_SETTING -> settings.flows =
                     list( value ).map( flow -> flow.toLowerCase( Locale.ROOT ) ).collect( Collectors.toUnmodifiableSet() );
                 case AUTHORIZATION_SERVER_ID_PROVIDER_SETTING -> settings.authorizationServer = authorizationServer( idProviderName, value );
+                case ISSUES_FOR_ID_PROVIDER_SETTING -> settings.issuesFor = list( value ).collect( Collectors.toUnmodifiableSet() );
                 default -> throw new IllegalArgumentException(
                     "Unknown setting [" + setting + "] for id provider [" + idProviderName + "] in vhost mapping" +
                         " (an id provider whose name contains a dot cannot be configured in a vhost mapping)" );
@@ -256,9 +279,12 @@ final class VirtualHostConfigMap
 
         String authorizationServer;
 
+        Set<String> issuesFor = Set.of();
+
         VirtualHostIdProvider build()
         {
-            final VirtualHostIdProvider.Builder builder = VirtualHostIdProvider.create().authorizationServer( authorizationServer );
+            final VirtualHostIdProvider.Builder builder =
+                VirtualHostIdProvider.create().authorizationServer( authorizationServer ).issuesFor( issuesFor );
             if ( flows != null )
             {
                 builder.flows( flows );

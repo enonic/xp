@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -74,7 +73,6 @@ import com.enonic.xp.shared.SharedMapService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
-import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
@@ -130,8 +128,6 @@ public class OAuthHandler
 
     private static final Set<String> LOOPBACK_HOSTS = Set.of( "127.0.0.1", "[::1]", "localhost" );
 
-    private static final Set<String> SERVED_CONNECTORS = Set.of( DispatchConstants.WEB_CONNECTOR, DispatchConstants.MANAGEMENT_CONNECTOR );
-
     /**
      * The request attribute holding the {@link OAuthConsentContext} data for the consent page.
      */
@@ -169,8 +165,6 @@ public class OAuthHandler
 
     private final LocaleService localeService;
 
-    private final VirtualHostService virtualHostService;
-
     private final IdProviderControllerService idProviderControllerService;
 
     private final TokenReach tokenReach;
@@ -207,7 +201,6 @@ public class OAuthHandler
         this.securityService = securityService;
         this.scopeService = scopeService;
         this.localeService = localeService;
-        this.virtualHostService = virtualHostService;
         this.tokenReach = new TokenReach( virtualHostService );
         this.idProviderControllerService = idProviderControllerService;
         this.store = new DeviceCodeStore( sharedMapService, clock );
@@ -354,7 +347,7 @@ public class OAuthHandler
 
     /**
      * Resolves the {@code scope} and {@code resource} parameters against the declared scopes,
-     * what XP serves, and the client's scope list.
+     * the audiences that the id provider issues tokens for on the mapping of the request, and the client's scope list.
      */
     private Asked asked( final PortalRequest request, final IdProviderKey idProvider, final Client client )
     {
@@ -382,14 +375,14 @@ public class OAuthHandler
             final Set<String> unknown = new LinkedHashSet<>();
             for ( final String resource : requestedAudience )
             {
-                if ( !isServed( request, resource ) )
+                if ( !tokenReach.issues( idProvider, resource, issuer( request ) ) )
                 {
                     unknown.add( resource );
                 }
             }
             if ( !unknown.isEmpty() )
             {
-                return Asked.refused( "invalid_target", "Unknown resource " + unknown );
+                return Asked.refused( "invalid_target", "No tokens are issued here for resource " + unknown );
             }
             audience = requestedAudience;
         }
@@ -1587,46 +1580,13 @@ public class OAuthHandler
      */
     private Scopes scopesFor( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
     {
-        final TokenReach.Reach reach =
-            tokenReach.of( idProvider, audience, request.getVirtualHost(), request.getScheme(), request.getPort() );
+        final TokenReach.Reach reach = tokenReach.of( idProvider, audience, issuer( request ) );
         return scopeService.getScopes( reach.mappings(), reach.managementByDefault() );
     }
 
-    /**
-     * Whether XP serves the resource (RFC 8707): an audience a
-     * vhost mapping is configured with; or a URL under a web or management mapping, at or below the
-     * URL its source path is served at for a host it matches.
-     */
-    private boolean isServed( final PortalRequest request, final String resource )
+    private static TokenReach.Issuer issuer( final PortalRequest request )
     {
-        final List<VirtualHost> mappings =
-            Stream.concat( Stream.ofNullable( request.getVirtualHost() ), virtualHostService.getVirtualHosts().stream() ).toList();
-        if ( mappings.stream().anyMatch( mapping -> mapping.getAudience().contains( resource ) ) )
-        {
-            return true;
-        }
-        final URI uri;
-        try
-        {
-            uri = new URI( resource );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
-        final String scheme = uri.getScheme();
-        final String host = uri.getHost();
-        if ( host == null || !( "https".equals( scheme ) || "http".equals( scheme ) ) )
-        {
-            return false;
-        }
-        return mappings.stream()
-            .filter( mapping -> SERVED_CONNECTORS.contains( mapping.getConnector() ) )
-            .filter( mapping -> mapping.matchesHost( host ) )
-            .anyMatch( mapping -> {
-                final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-                return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
-            } );
+        return new TokenReach.Issuer( request.getVirtualHost(), request.getScheme(), request.getHost(), request.getPort() );
     }
 
     /**

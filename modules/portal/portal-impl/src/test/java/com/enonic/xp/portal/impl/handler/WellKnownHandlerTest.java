@@ -34,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -242,16 +241,23 @@ class WellKnownHandlerTest
             .containsEntry( "scopes_supported", List.of( "content:read", "content:write" ) );
     }
 
-    private VirtualHost acceptingTokens( final Map<IdProviderKey, VirtualHostIdProvider> idProviders, final boolean reachedByItsUrl )
+    private VirtualHost acceptingTokens( final Map<IdProviderKey, VirtualHostIdProvider> idProviders, final boolean ambiguousAlone )
     {
         final VirtualHost web = mock( VirtualHost.class );
         when( web.identifier( any(), any(), anyInt() ) ).thenReturn( "https://example.com" );
-        when( web.matchesHost( any() ) ).thenReturn( reachedByItsUrl );
         when( web.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         when( web.getSource() ).thenReturn( "/" );
+        when( web.getAudience() ).thenReturn( Set.of( "shared" ) );
         when( web.getIdProviders() ).thenReturn( idProviders );
+        final VirtualHost other = mock( VirtualHost.class );
+        when( other.getAudience() ).thenReturn( Set.of( "shared" ) );
+        when( other.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+        when( other.getIdProviders() ).thenReturn( idProviders );
+        when( virtualHostService.isEnabled() ).thenReturn( true );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( web, other ) );
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
-        when( scopeService.getConflicts( argThat( mappings -> mappings.iterator().hasNext() ), anyBoolean() ) ).thenReturn( Set.of( "read" ) );
+        when( scopeService.getConflicts( List.of( web, other ), false ) ).thenReturn( Set.of( "read" ) );
+        when( scopeService.getConflicts( List.of( web ), false ) ).thenReturn( ambiguousAlone ? Set.of( "read" ) : Set.of() );
         return web;
     }
 
@@ -329,7 +335,6 @@ class WellKnownHandlerTest
             Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().allFlows().build() );
         final VirtualHost web = mock( VirtualHost.class );
         when( web.identifier( any(), any(), anyInt() ) ).thenReturn( "https://h" );
-        when( web.matchesHost( any() ) ).thenReturn( true );
         when( web.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         when( web.getSource() ).thenReturn( "/" );
         when( web.getIdProviders() ).thenReturn( accepting );

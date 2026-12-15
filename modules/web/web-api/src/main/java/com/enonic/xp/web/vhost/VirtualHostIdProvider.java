@@ -7,7 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * An id provider's settings on one virtual host mapping ({@code mapping.<name>.idProvider.<idp>.*}):
- * the flows it serves there, and where its tokens are issued when that is elsewhere. Read through
+ * the flows it serves there, where its tokens are issued when that is elsewhere, and the audiences of other mappings
+ * that it issues tokens for there. Read through
  * {@link VirtualHost#getIdProviders()}.
  */
 @NullMarked
@@ -19,11 +20,14 @@ public final class VirtualHostIdProvider
 
     private final @Nullable String authorizationServer;
 
+    private final Set<String> issuesFor;
+
     private VirtualHostIdProvider( final Builder builder )
     {
         this.flows = Set.copyOf( builder.flows );
         this.allFlows = builder.allFlows;
         this.authorizationServer = builder.authorizationServer;
+        this.issuesFor = Set.copyOf( builder.issuesFor );
     }
 
     /**
@@ -68,6 +72,18 @@ public final class VirtualHostIdProvider
     }
 
     /**
+     * Returns the audiences of other mappings that the ID provider issues tokens for on this mapping
+     * ({@code idProvider.<idp>.issuesFor}). Each is an audience that another mapping declares. Tokens for the mapping
+     * itself are issued without it.
+     *
+     * @return the audiences, empty if none is configured
+     */
+    public Set<String> getIssuesFor()
+    {
+        return issuesFor;
+    }
+
+    /**
      * Builds the settings, normally from the vhost configuration. Each value replaces the previous.
      */
     public static final class Builder
@@ -77,6 +93,8 @@ public final class VirtualHostIdProvider
         private boolean allFlows;
 
         private @Nullable String authorizationServer;
+
+        private Set<String> issuesFor = Set.of();
 
         private Builder()
         {
@@ -108,6 +126,19 @@ public final class VirtualHostIdProvider
         public Builder authorizationServer( final @Nullable String authorizationServer )
         {
             this.authorizationServer = authorizationServer;
+            return this;
+        }
+
+        /**
+         * Sets the audiences of other mappings that the ID provider issues tokens for on this mapping. See
+         * {@link #getIssuesFor()}.
+         *
+         * @param issuesFor the audiences
+         * @return this builder
+         */
+        public Builder issuesFor( final Set<String> issuesFor )
+        {
+            this.issuesFor = issuesFor;
             return this;
         }
 
