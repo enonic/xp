@@ -249,6 +249,18 @@ public final class ApplicationImpl
     }
 
     @Override
+    public boolean isCodeless()
+    {
+        return false;
+    }
+
+    @Override
+    public boolean isOnThisNode()
+    {
+        return true;
+    }
+
+    @Override
     public ServiceRegistration<Application> getRegistration()
     {
         return reference;

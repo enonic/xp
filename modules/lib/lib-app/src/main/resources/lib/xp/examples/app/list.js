@@ -22,7 +22,8 @@ assert.assertJsonEquals([
         modifiedTime: '2020-09-25T10:00:00Z',
         started: true,
         system: false,
-        codeless: false
+        codeless: false,
+        onThisNode: true
     },
     {
         key: 'app2',
@@ -33,7 +34,8 @@ assert.assertJsonEquals([
         modifiedTime: '2021-09-25T10:00:00Z',
         started: false,
         system: true,
-        codeless: false
+        codeless: false,
+        onThisNode: true
     }
 ], result);
 
