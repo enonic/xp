@@ -28,7 +28,6 @@ import com.enonic.xp.web.handler.WebHandlerChain;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
-import com.enonic.xp.web.vhost.VirtualHostService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,8 +44,6 @@ class WellKnownHandlerTest
 
     private final AccessTokenService accessTokenService = mock( AccessTokenService.class );
 
-    private final VirtualHostService virtualHostService = mock( VirtualHostService.class );
-
     private final WebHandlerChain chain = mock( WebHandlerChain.class );
 
     private OAuthMetadataService metadata;
@@ -58,7 +55,7 @@ class WellKnownHandlerTest
     {
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( Scopes.empty() );
         when( accessTokenService.getIssuer() ).thenReturn( "xp-issuer" );
-        metadata = new OAuthMetadataService( scopeService, virtualHostService );
+        metadata = new OAuthMetadataService( scopeService );
         handler = new WellKnownHandler( metadata );
     }
 
@@ -241,40 +238,22 @@ class WellKnownHandlerTest
             .containsEntry( "scopes_supported", List.of( "content:read", "content:write" ) );
     }
 
-    private VirtualHost acceptingTokens( final Map<IdProviderKey, VirtualHostIdProvider> idProviders, final boolean ambiguousAlone )
+    private VirtualHost acceptingTokens( final Map<IdProviderKey, VirtualHostIdProvider> idProviders )
     {
         final VirtualHost web = mock( VirtualHost.class );
         when( web.identifier( any(), any(), anyInt() ) ).thenReturn( "https://example.com" );
         when( web.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         when( web.getSource() ).thenReturn( "/" );
-        when( web.getAudience() ).thenReturn( Set.of( "shared" ) );
         when( web.getIdProviders() ).thenReturn( idProviders );
-        final VirtualHost other = mock( VirtualHost.class );
-        when( other.getAudience() ).thenReturn( Set.of( "shared" ) );
-        when( other.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
-        when( other.getIdProviders() ).thenReturn( idProviders );
-        when( virtualHostService.isEnabled() ).thenReturn( true );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( web, other ) );
-        when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
-        when( scopeService.getConflicts( List.of( web, other ), false ) ).thenReturn( Set.of( "read" ) );
-        when( scopeService.getConflicts( List.of( web ), false ) ).thenReturn( ambiguousAlone ? Set.of( "read" ) : Set.of() );
+        when( scopeService.getScopes( List.of( web ), false ) ).thenReturn( scopes( "orders", "read" ) );
         return web;
     }
 
     @Test
-    void a_scope_that_is_ambiguous_for_every_audience_of_the_mapping_is_not_advertised()
+    void the_scopes_of_the_mapping_are_advertised()
     {
         final VirtualHost web = acceptingTokens(
-            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ), true );
-
-        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders" ) );
-    }
-
-    @Test
-    void a_scope_that_is_unambiguous_for_one_audience_of_the_mapping_is_advertised()
-    {
-        final VirtualHost web = acceptingTokens(
-            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ), false );
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ) );
 
         assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders", "read" ) );
     }
@@ -283,7 +262,7 @@ class WellKnownHandlerTest
     void the_global_scope_is_not_advertised()
     {
         final VirtualHost web = acceptingTokens(
-            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ), false );
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ) );
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "global", "xp.read", "orders" ) );
 
         assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported",
@@ -296,7 +275,7 @@ class WellKnownHandlerTest
         final VirtualHost web = acceptingTokens( Map.of( IdProviderKey.from( "okta" ), VirtualHostIdProvider.create()
             .flows( Set.of( "autologin" ) )
             .authorizationServer( "https://tenant.okta.com/" )
-            .build() ), false );
+            .build() ) );
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
         when( scopeService.getAmbiguousIds() ).thenReturn( Set.of( "read" ) );
 
@@ -309,7 +288,7 @@ class WellKnownHandlerTest
         final VirtualHost web = acceptingTokens( Map.of( IdProviderKey.system(), VirtualHostIdProvider.create()
             .flows( Set.of( "autologin" ) )
             .authorizationServer( "http://example.com:8080/_/idprovider/system" )
-            .build() ), false );
+            .build() ) );
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
         when( scopeService.getAmbiguousIds() ).thenReturn( Set.of( "read" ) );
 
@@ -323,9 +302,9 @@ class WellKnownHandlerTest
         idProviders.put( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() );
         idProviders.put( IdProviderKey.from( "okta" ),
                          VirtualHostIdProvider.create().flows( Set.of( "login" ) ).authorizationServer( "https://tenant.okta.com/" ).build() );
-        final VirtualHost web = acceptingTokens( idProviders, true );
+        final VirtualHost web = acceptingTokens( idProviders );
 
-        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders" ) );
+        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders", "read" ) );
     }
 
     @Test
@@ -342,8 +321,6 @@ class WellKnownHandlerTest
         when( other.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         when( other.getSource() ).thenReturn( "/" );
         when( other.getIdProviders() ).thenReturn( accepting );
-        when( virtualHostService.isEnabled() ).thenReturn( true );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( web, other ) );
         when( scopeService.getScopes( List.of( web ), false ) ).thenReturn( scopes( "orders" ) );
         when( scopeService.getScopes( List.of( other ), false ) ).thenReturn( scopes( "bookings" ) );
 
@@ -355,7 +332,7 @@ class WellKnownHandlerTest
     void an_authorization_server_on_a_mapping_that_accepts_no_tokens_lists_no_scopes()
     {
         final VirtualHost web = acceptingTokens(
-            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device" ) ).build() ), true );
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device" ) ).build() ) );
 
         assertThat( metadata.authorizationServer( request( "/", DispatchConstants.WEB_CONNECTOR, web ),
                                                   IdProviderKey.system() ) ).doesNotContainKey( "scopes_supported" );

@@ -1573,15 +1573,20 @@ public class OAuthHandler
     }
 
     /**
-     * The scopes a token for these audiences may be asked for: those of the APIs served by the
-     * mappings that would accept the token, which are the mappings the id provider's
-     * {@code autologin} flow is on and that take one of the audiences: the scopes those APIs accept
-     * and the scopes that include them. Scopes of APIs the token cannot reach are not offered.
+     * Returns the scopes that a token for the audiences can be requested with. For audiences of the mapping of the
+     * request, these are the scopes of the APIs that the mapping serves, if it accepts tokens of the ID provider.
+     * If an audience is one that the {@code issuesFor} setting lists, the APIs behind it are not known, and the scopes
+     * of the APIs of all applications are returned.
      */
     private Scopes scopesFor( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
     {
         final TokenReach.Reach reach = tokenReach.of( idProvider, audience, issuer( request ) );
-        return scopeService.getScopes( reach.mappings(), reach.managementByDefault() );
+        if ( reach.elsewhere() )
+        {
+            return scopeService.getScopesOfAllApis();
+        }
+        final VirtualHost here = request.getVirtualHost();
+        return scopeService.getScopes( reach.mapping() && here != null ? List.of( here ) : List.of(), reach.managementByDefault() );
     }
 
     private static TokenReach.Issuer issuer( final PortalRequest request )

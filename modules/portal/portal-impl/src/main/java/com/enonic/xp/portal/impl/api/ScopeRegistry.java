@@ -304,6 +304,18 @@ public class ScopeRegistry
     {
     }
 
+    /**
+     * Returns the scopes that can be granted for an audience whose APIs are not known: the scopes required by the
+     * APIs of all installed applications and the scopes that include them. An identifier that two of those
+     * applications define is excluded.
+     *
+     * @return the scopes that can be granted
+     */
+    public Scopes getScopesOfAllApis()
+    {
+        return offer( api -> true ).scopes();
+    }
+
     private Offer offer( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
         Predicate<ApiDescriptor> served = managementByDefault ? api -> api.getMount().contains( "management" ) : api -> false;
@@ -313,7 +325,11 @@ public class ScopeRegistry
                 mapping.getApiFilter().<Predicate<ApiDescriptor>>map( filter -> api -> filter.accept( api.getKey() ) ).orElse( api -> true );
             served = served.or( servedBy( mapping.getConnector(), mapping.getTarget() ).and( exposed ) );
         }
-        final Predicate<ApiDescriptor> anyServed = served;
+        return offer( served );
+    }
+
+    private Offer offer( final Predicate<ApiDescriptor> anyServed )
+    {
         final Map<ApplicationKey, Scopes> defined = defined();
         final Set<Scope> offered = Collections.newSetFromMap( new IdentityHashMap<>() );
         final Set<Scope> there = Collections.newSetFromMap( new IdentityHashMap<>() );

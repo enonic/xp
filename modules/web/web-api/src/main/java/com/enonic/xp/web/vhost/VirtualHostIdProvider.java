@@ -72,9 +72,9 @@ public final class VirtualHostIdProvider
     }
 
     /**
-     * Returns the audiences of other mappings that the ID provider issues tokens for on this mapping
-     * ({@code idProvider.<idp>.issuesFor}). Each is an audience that another mapping declares. Tokens for the mapping
-     * itself are issued without it.
+     * Returns the audiences that the ID provider issues tokens for on this mapping in addition to the mapping itself
+     * ({@code idProvider.<idp>.issuesFor}). Each is an audience that another mapping accepts, on this or another node:
+     * an audience that the other mapping declares, or its URL.
      *
      * @return the audiences, empty if none is configured
      */

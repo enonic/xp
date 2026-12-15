@@ -264,6 +264,16 @@ class ScopeRegistryTest
     }
 
     @Test
+    void the_scopes_of_all_apis_include_those_of_apis_that_nothing_mounts()
+    {
+        assertThat( service.getScopesOfAllApis().getIds() ).containsExactly( "global", "xp.read", "com.example.orders:all",
+                                                                              "com.example.orders:read", "com.example.orders:write",
+                                                                              "com.example.orders:run", "com.example.orders:use",
+                                                                              "com.example.orders:x", "com.example.shop:edit",
+                                                                              "com.example.shop:admin" );
+    }
+
+    @Test
     void several_mappings_support_what_any_of_them_does()
     {
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.WEB_CONNECTOR, "/webapp/com.example.orders" ),

@@ -2,10 +2,8 @@ package com.enonic.xp.portal.impl.idprovider;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.LinkedHashSet;
-import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -18,14 +16,13 @@ import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 import com.enonic.xp.web.vhost.VirtualHostService;
 
 /**
- * Determines the audiences that an ID provider issues access tokens for on a vhost mapping, and where a token for
- * those audiences is accepted. No mapping is found by matching a URL against the hosts of the configured mappings.
+ * Determines the audiences that an ID provider issues access tokens for on a vhost mapping, and what a token for
+ * those audiences reaches. Only the mapping of the request is consulted: the mappings of other requests, which can
+ * differ between the nodes of a cluster, are not.
  */
 @NullMarked
 final class TokenReach
 {
-    private static final Set<String> SERVED_CONNECTORS = Set.of( DispatchConstants.WEB_CONNECTOR, DispatchConstants.MANAGEMENT_CONNECTOR );
-
     private final VirtualHostService virtualHostService;
 
     TokenReach( final VirtualHostService virtualHostService )
@@ -34,12 +31,14 @@ final class TokenReach
     }
 
     /**
-     * The places where an access token is accepted.
+     * What an access token reaches.
      *
-     * @param mappings            the vhost mappings that accept the token
+     * @param mapping             {@code true} if the mapping of the issuer accepts the token
      * @param managementByDefault {@code true} if the management endpoint, served without a mapping, accepts the token
+     * @param elsewhere           {@code true} if the token has an audience that the {@code issuesFor} setting lists,
+     *                            which is served by a mapping that the issuer does not know
      */
-    record Reach(List<VirtualHost> mappings, boolean managementByDefault)
+    record Reach(boolean mapping, boolean managementByDefault, boolean elsewhere)
     {
     }
 
@@ -57,11 +56,9 @@ final class TokenReach
 
     /**
      * Checks whether an ID provider issues tokens for an audience on the mapping of the issuer. It issues tokens for
-     * an audience that the mapping declares, for an audience of another mapping that the {@code issuesFor} setting of
-     * the ID provider on the mapping lists, and for a URL at or below the URL of the mapping that no mapping declares
-     * as its audience. The system ID provider also issues tokens for a management endpoint that is served without a
-     * mapping: with virtual hosts disabled, on the web endpoint; with virtual hosts enabled, for a URL that the
-     * {@code issuesFor} setting lists.
+     * an audience that the {@code issuesFor} setting of the ID provider on the mapping lists, for an audience that
+     * the mapping declares, and for a URL at or below the URL of the mapping. With virtual hosts disabled, the system
+     * ID provider on the web endpoint also issues tokens for the management endpoint.
      *
      * @param idProvider the ID provider
      * @param resource   the audience
@@ -70,81 +67,56 @@ final class TokenReach
      */
     boolean issues( final IdProviderKey idProvider, final String resource, final Issuer issuer )
     {
-        final VirtualHost here = issuer.mapping();
-        if ( here == null )
-        {
-            return false;
-        }
-        final VirtualHostIdProvider settings = here.getIdProviders().get( idProvider );
-        if ( here.getAudience().contains( resource ) )
-        {
-            return true;
-        }
-        if ( declaring( here, resource ).findAny().isPresent() )
-        {
-            return settings != null && settings.getIssuesFor().contains( resource );
-        }
-        return isOwn( issuer, resource ) || isDefaultManagement( idProvider, issuer, resource ) ||
-            isListedManagement( idProvider, here, resource );
+        return isListed( idProvider, issuer, resource ) || isOwn( issuer, resource ) || isDefaultManagement( idProvider, issuer, resource );
     }
 
     /**
-     * Returns the places where an access token of an ID provider with the specified audiences is accepted. An audience
-     * that mappings declare reaches each of those mappings. Any other audience that is a URL at or below the URL of
-     * the mapping of the issuer reaches that mapping. A mapping is a place only if it enables the {@code autologin}
+     * Returns what an access token of an ID provider with the specified audiences reaches. An audience that the
+     * {@code issuesFor} setting lists is served elsewhere. Any other audience that the mapping of the issuer declares,
+     * or that is a URL at or below the URL of that mapping, reaches that mapping if it enables the {@code autologin}
      * flow of the ID provider.
      *
      * @param idProvider the ID provider of the token
      * @param audience   the audiences of the token
      * @param issuer     the issuer
-     * @return the places where the token is accepted
+     * @return what the token reaches
      */
     Reach of( final IdProviderKey idProvider, final Set<String> audience, final Issuer issuer )
     {
-        final VirtualHost here = issuer.mapping();
-        final Set<VirtualHost> reached = new LinkedHashSet<>();
+        boolean mapping = false;
         boolean managementByDefault = false;
+        boolean elsewhere = false;
         for ( final String resource : audience )
         {
-            final List<VirtualHost> declaring = declaring( here, resource ).toList();
-            if ( !declaring.isEmpty() )
+            if ( isListed( idProvider, issuer, resource ) )
             {
-                reached.addAll( declaring );
+                elsewhere = true;
             }
-            else if ( here != null && isOwn( issuer, resource ) )
+            else if ( isOwn( issuer, resource ) )
             {
-                reached.add( here );
+                mapping = mapping || settings( idProvider, issuer ).filter( settings -> settings.serves( IdProviderFlow.AUTOLOGIN ) ).isPresent();
             }
-            else if ( isDefaultManagement( idProvider, issuer, resource ) || isListedManagement( idProvider, here, resource ) )
+            else if ( isDefaultManagement( idProvider, issuer, resource ) )
             {
                 managementByDefault = true;
             }
         }
-        final List<VirtualHost> accepting = reached.stream().filter( mapping -> acceptsTokens( mapping, idProvider ) ).toList();
-        return new Reach( accepting, managementByDefault );
+        return new Reach( mapping, managementByDefault, elsewhere );
     }
 
-    private static boolean acceptsTokens( final VirtualHost mapping, final IdProviderKey idProvider )
+    private static Optional<VirtualHostIdProvider> settings( final IdProviderKey idProvider, final Issuer issuer )
     {
-        final VirtualHostIdProvider settings = mapping.getIdProviders().get( idProvider );
-        return settings != null && settings.serves( IdProviderFlow.AUTOLOGIN );
+        return Optional.ofNullable( issuer.mapping() ).map( mapping -> mapping.getIdProviders().get( idProvider ) );
+    }
+
+    private static boolean isListed( final IdProviderKey idProvider, final Issuer issuer, final String resource )
+    {
+        return settings( idProvider, issuer ).filter( settings -> settings.getIssuesFor().contains( resource ) ).isPresent();
     }
 
     /**
-     * Returns the mappings that declare an audience, among the mapping of the issuer and the configured mappings of
-     * the web and management endpoints.
-     */
-    private Stream<VirtualHost> declaring( final @Nullable VirtualHost here, final String resource )
-    {
-        final List<VirtualHost> configured = virtualHostService.isEnabled() ? virtualHostService.getVirtualHosts() : List.of();
-        return Stream.concat( Stream.ofNullable( here ),
-                              configured.stream().filter( mapping -> SERVED_CONNECTORS.contains( mapping.getConnector() ) ) )
-            .distinct()
-            .filter( mapping -> mapping.getAudience().contains( resource ) );
-    }
-
-    /**
-     * Checks whether an audience is a URL at or below the URL of the mapping of the issuer.
+     * Checks whether an audience is one that the mapping of the issuer declares, or a URL at or below the URL of that
+     * mapping.
      */
     private static boolean isOwn( final Issuer issuer, final String resource )
     {
@@ -154,7 +126,7 @@ final class TokenReach
             return false;
         }
         final String identifier = here.identifier( issuer.scheme(), issuer.host(), issuer.port() );
-        return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
+        return here.getAudience().contains( resource ) || resource.equals( identifier ) || resource.startsWith( identifier + "/" );
     }
 
     /**
@@ -183,41 +155,6 @@ final class TokenReach
         final String host = uri.getHost();
         return host != null && ( "https".equals( scheme ) || "http".equals( scheme ) ) && host.equalsIgnoreCase( issuer.host() ) &&
             port( scheme, uri.getPort() ) != port( issuer.scheme(), issuer.port() );
-    }
-
-    /**
-     * Checks whether an audience is the URL of the management endpoint that is served without a mapping while virtual
-     * hosts are enabled: the {@code issuesFor} setting of the system ID provider on the mapping of the issuer lists
-     * it, it is an HTTP URL, no mapping declares it, and no mapping is configured for the management endpoint.
-     */
-    private boolean isListedManagement( final IdProviderKey idProvider, final @Nullable VirtualHost here, final String resource )
-    {
-        if ( here == null || !virtualHostService.isEnabled() || !IdProviderKey.system().equals( idProvider ) )
-        {
-            return false;
-        }
-        final VirtualHostIdProvider settings = here.getIdProviders().get( idProvider );
-        if ( settings == null || !settings.getIssuesFor().contains( resource ) || !isHttpUrl( resource ) )
-        {
-            return false;
-        }
-        return virtualHostService.getVirtualHosts()
-            .stream()
-            .noneMatch( mapping -> DispatchConstants.MANAGEMENT_CONNECTOR.equals( mapping.getConnector() ) ||
-                mapping.getAudience().contains( resource ) );
-    }
-
-    private static boolean isHttpUrl( final String resource )
-    {
-        try
-        {
-            final URI uri = new URI( resource );
-            return uri.getHost() != null && ( "https".equals( uri.getScheme() ) || "http".equals( uri.getScheme() ) );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
     }
 
     private static int port( final String scheme, final int port )
