@@ -1,6 +1,5 @@
 package com.enonic.xp.security.token;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -10,56 +9,54 @@ import com.enonic.xp.annotation.PublicApi;
 import com.enonic.xp.app.ApplicationKey;
 
 /**
- * The scopes XP defines for its own facilities. Each area has a scope for full access, named after
- * the area, and one for reading, {@code read:<area>}, which the former includes. {@link #READ_FULL}
- * includes reading every area, and {@link #FULL} everything.
+ * Defines the scopes that are built into XP.
  * <p>
- * XP's management APIs accept them: reading an API takes the read scope of its area, anything else
- * the area's own. An application's API may accept them too.
+ * {@link #GLOBAL} grants unrestricted access. {@link #XP_READ} grants read access to everything that XP itself
+ * provides. The other scopes are named {@code <area>} or {@code <area>.read}. An
+ * area has a scope only where access to it remains limited to that area. Modifying applications or users is
+ * equivalent to unrestricted access, therefore those areas have a read scope only.
  * <p>
- * Their ids have no application prefix, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
- * phrases word them, and the titles and descriptions here are what is shown in a language it has no phrase for.
+ * The management APIs require these scopes. A read request requires the read scope of the area of the API. Any other
+ * request requires the scope of the area, or {@link #GLOBAL} if the area has no such scope. An API that belongs to
+ * no area requires {@link #XP_READ} for a read request and {@link #GLOBAL} for any other request. An API of an application may require these scopes as well.
+ * <p>
+ * The scope identifiers have no application prefix. The scopes belong to the {@link ApplicationKey#SYSTEM system}
+ * application, which provides their localized titles and descriptions. The titles and descriptions defined in this
+ * class are used when no localized phrase is available.
  */
 @PublicApi
 @NullMarked
 public final class XpScopes
 {
     /**
-     * Content and projects.
+     * Unrestricted access. Includes every other built-in scope.
      */
-    public static final String CONTENT = "content";
+    public static final String GLOBAL = "global";
 
     /**
-     * Repositories: their data, indexes, snapshots, dumps and exports.
+     * Read access to everything that XP itself provides. Includes the read scope of every area.
      */
-    public static final String REPO = "repo";
+    public static final String XP_READ = "xp.read";
 
     /**
-     * Applications: installing, starting and stopping them.
+     * Read and write access to content and projects.
      */
-    public static final String APP = "app";
+    public static final String CMS = "cms";
 
     /**
-     * Id providers and their users.
+     * Read access to content and projects.
      */
-    public static final String IDPROVIDER = "idprovider";
+    public static final String CMS_READ = "cms.read";
 
     /**
-     * The system itself: tasks, scheduled jobs, the audit log and maintenance.
+     * Read access to the installed applications and their state.
      */
-    public static final String SYSTEM = "system";
+    public static final String APP_READ = "app.read";
 
     /**
-     * Reading every area: everything {@link #FULL} gives access to, read-only.
+     * Read access to ID providers and their users, groups and roles.
      */
-    public static final String READ_FULL = "read:full";
-
-    /**
-     * Everything.
-     */
-    public static final String FULL = "full";
-
-    private static final List<String> AREAS = List.of( CONTENT, REPO, APP, IDPROVIDER, SYSTEM );
+    public static final String IAM_READ = "iam.read";
 
     private static final Scopes ALL = build();
 
@@ -68,15 +65,9 @@ public final class XpScopes
     }
 
     /**
-     * The read scope of an area: {@code read:<area>}.
-     */
-    public static String read( final String area )
-    {
-        return "read:" + area;
-    }
-
-    /**
-     * XP's scopes: the widest first, then each area's scope followed by its read scope.
+     * Returns the built-in scopes, ordered from the broadest to the narrowest.
+     *
+     * @return the built-in scopes
      */
     public static Scopes all()
     {
@@ -85,25 +76,15 @@ public final class XpScopes
 
     private static Scopes build()
     {
-        final List<Scope> scopes = new ArrayList<>();
-        final List<String> everything = new ArrayList<>( AREAS );
-        everything.add( READ_FULL );
-        scopes.add( scope( FULL, "Full access", "Do everything you can do", everything ) );
-        scopes.add( scope( READ_FULL, "Read-only access to everything",
-                           "Read everything you can read, including users, settings and all data",
-                           AREAS.stream().map( XpScopes::read ).toList() ) );
-        add( scopes, CONTENT, "content", "content and projects" );
-        add( scopes, REPO, "repositories", "repositories, indexes, snapshots, dumps and exports" );
-        add( scopes, APP, "applications", "applications" );
-        add( scopes, IDPROVIDER, "ID providers", "ID providers and their users" );
-        add( scopes, SYSTEM, "the system", "tasks, scheduled jobs, the audit log and system maintenance" );
-        return Scopes.from( scopes );
-    }
-
-    private static void add( final List<Scope> scopes, final String area, final String name, final String what )
-    {
-        scopes.add( scope( area, "Manage " + name, "Read and change " + what, List.of( read( area ) ) ) );
-        scopes.add( scope( read( area ), "Read " + name, "Read " + what, List.of() ) );
+        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Everything your account has access to", List.of( XP_READ, CMS ) ),
+                                     scope( XP_READ, "Read-only access to XP",
+                                            "Read everything in XP your account has access to, including users, settings and all data",
+                                            List.of( CMS_READ, APP_READ, IAM_READ ) ),
+                                     scope( CMS, "Manage content", "Read and change content and projects", List.of( CMS_READ ) ),
+                                     scope( CMS_READ, "Read content", "Read content and projects", List.of() ),
+                                     scope( APP_READ, "Read applications", "Read which applications are installed", List.of() ),
+                                     scope( IAM_READ, "Read users", "Read ID providers and their users, groups and roles",
+                                            List.of() ) ) );
     }
 
     private static Scope scope( final String id, final String title, final String description, final List<String> includes )
@@ -120,11 +101,10 @@ public final class XpScopes
     }
 
     /**
-     * The key of a scope's phrase among the system application's: {@code system.scope.<id>.<what>}, with the colon of
-     * a read scope's id as a dot, so {@code system.scope.read.content.title} for {@code read:content}.
+     * Returns the localization key of a scope phrase in the system application: {@code system.scope.<id>.<what>}.
      */
     private static String i18nKey( final String id, final String what )
     {
-        return "system.scope." + id.replace( ':', '.' ) + "." + what;
+        return "system.scope." + id + "." + what;
     }
 }

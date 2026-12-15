@@ -146,7 +146,7 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "full" );
+        withToken( "global" );
 
         verify( chain ).doFilter( request, response );
     }
@@ -157,9 +157,9 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "read:full", "repo" );
+        withToken( "xp.read", "cms" );
 
-        verify( response ).setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"full\"" );
+        verify( response ).setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"global\"" );
         verify( response ).sendError( HttpServletResponse.SC_FORBIDDEN );
         verify( chain, never() ).doFilter( any(), any() );
     }
@@ -181,7 +181,7 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/server:repo" );
 
-        withToken( "read:repo" );
+        withToken( "xp.read" );
 
         verify( chain ).doFilter( request, response );
     }
@@ -193,7 +193,7 @@ class ManagementRestFilterTest
         vhost( Map.of( ManagementRestFilter.REST_ENABLED, "false" ) );
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "full" );
+        withToken( "global" );
 
         verify( response ).sendError( HttpServletResponse.SC_NOT_FOUND );
     }

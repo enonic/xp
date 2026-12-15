@@ -1860,16 +1860,16 @@ class OAuthHandlerTest
     {
         declared( XpScopes.all() );
         final MessageBundle bundle = mock( MessageBundle.class );
-        when( bundle.localize( "system.scope.read.content.title" ) ).thenReturn( "Les innhold" );
+        when( bundle.localize( "system.scope.cms.read.title" ) ).thenReturn( "Les innhold" );
         when( localeService.getBundle( eq( ApplicationKey.SYSTEM ), any() ) ).thenReturn( bundle );
 
         final JsonNode issued = body( handler.handle(
-            request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "read:content" ) ), IDP, "device/code",
+            request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "cms.read" ) ), IDP, "device/code",
             UNRESTRICTED ) );
-        approve( UNRESTRICTED, issued.get( "user_code" ).asText(), "read:content" );
+        approve( UNRESTRICTED, issued.get( "user_code" ).asText(), "cms.read" );
 
         @SuppressWarnings("unchecked") final List<Map<String, Object>> shown = (List<Map<String, Object>>) lastContextOfConfirm.get( "scope" );
-        assertThat( shown.getFirst() ).containsEntry( "id", "read:content" )
+        assertThat( shown.getFirst() ).containsEntry( "id", "cms.read" )
             .containsEntry( "title", "Les innhold" )
             .as( "a phrase the language lacks leaves the English text" )
             .containsEntry( "description", "Read content and projects" );

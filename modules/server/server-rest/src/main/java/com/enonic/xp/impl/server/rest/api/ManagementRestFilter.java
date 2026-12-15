@@ -60,9 +60,9 @@ public final class ManagementRestFilter
             return;
         }
         final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
-        if ( accessToken != null && !accessToken.getScope().contains( XpScopes.FULL ) )
+        if ( accessToken != null && !accessToken.getScope().contains( XpScopes.GLOBAL ) )
         {
-            res.setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"" + XpScopes.FULL + "\"" );
+            res.setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"" + XpScopes.GLOBAL + "\"" );
             res.sendError( HttpServletResponse.SC_FORBIDDEN );
             return;
         }

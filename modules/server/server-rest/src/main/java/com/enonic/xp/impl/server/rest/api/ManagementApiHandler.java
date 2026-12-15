@@ -39,19 +39,26 @@ public abstract class ManagementApiHandler
 
     private static final Pattern PLACEHOLDER = Pattern.compile( "\\{([a-zA-Z]+)}" );
 
+    private static final Area CONTENT = new Area( XpScopes.CMS_READ, XpScopes.CMS );
+
+    private static final Area APP = new Area( XpScopes.APP_READ, XpScopes.GLOBAL );
+
+    private static final Area IAM = new Area( XpScopes.IAM_READ, XpScopes.GLOBAL );
+
+    private static final Area NONE = new Area( XpScopes.XP_READ, XpScopes.GLOBAL );
+
     /**
-     * The area of XP each management API belongs to, which names the scope a request requires: {@code read:<area>}
-     * for reading, {@code <area>} for anything else. As the scope depends on the request, the APIs are registered
-     * without a scope and check it themselves, once the route is known. An API in no area requires no scope.
+     * Maps each management API to its area, which determines the scope that a request requires: one scope for read
+     * requests and one for all other requests. An API without an area of its own requires {@code xp.read} for read requests and {@code global} for all other requests. Because
+     * the required scope depends on the request, the APIs are registered without a scope and perform the check after
+     * the route is resolved. An API that is not listed requires no scope.
      */
-    private static final Map<String, String> AREAS =
-        Map.ofEntries( Map.entry( "server:content", XpScopes.CONTENT ), Map.entry( "server:project", XpScopes.CONTENT ),
-                       Map.entry( "server:repo", XpScopes.REPO ), Map.entry( "server:index", XpScopes.REPO ),
-                       Map.entry( "server:snapshot", XpScopes.REPO ), Map.entry( "server:dump", XpScopes.REPO ),
-                       Map.entry( "server:export", XpScopes.REPO ), Map.entry( "server:app", XpScopes.APP ),
-                       Map.entry( "server:idprovider", XpScopes.IDPROVIDER ), Map.entry( "server:system", XpScopes.SYSTEM ),
-                       Map.entry( "server:task", XpScopes.SYSTEM ), Map.entry( "server:scheduler", XpScopes.SYSTEM ),
-                       Map.entry( "server:auditlog", XpScopes.SYSTEM ) );
+    private static final Map<String, Area> AREAS =
+        Map.ofEntries( Map.entry( "server:content", CONTENT ), Map.entry( "server:project", CONTENT ), Map.entry( "server:app", APP ),
+                       Map.entry( "server:idprovider", IAM ), Map.entry( "server:repo", NONE ), Map.entry( "server:index", NONE ),
+                       Map.entry( "server:snapshot", NONE ), Map.entry( "server:dump", NONE ), Map.entry( "server:export", NONE ),
+                       Map.entry( "server:system", NONE ), Map.entry( "server:task", NONE ), Map.entry( "server:scheduler", NONE ),
+                       Map.entry( "server:auditlog", NONE ) );
 
     private final String descriptorKey;
 
@@ -150,6 +157,10 @@ public abstract class ManagementApiHandler
         return new Match( apiPath, Optional.empty(), Map.of(), pathMatched );
     }
 
+    private record Area(String read, String change)
+    {
+    }
+
     private record Match(String apiPath, Optional<Route> route, Map<String, String> pathParams, boolean pathMatched)
     {
     }
@@ -165,13 +176,13 @@ public abstract class ManagementApiHandler
     }
 
     /**
-     * A route that reads requires the read scope of the API's area, any other the area's own; a wider scope of XP's
-     * includes them. A route of an API in no area requires none.
+     * Returns the scope that a route requires: the read scope of the area of the API for a read route, the scope of
+     * the area for any other route. A route of an API that is not listed requires no scope.
      */
     private Optional<String> scopeOf( final Route route )
     {
         return Optional.ofNullable( AREAS.get( descriptorKey ) )
-            .map( area -> route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? XpScopes.read( area ) : area );
+            .map( area -> route.method == HttpMethod.GET || route.method == HttpMethod.HEAD ? area.read : area.change );
     }
 
     protected final WebResponse json( final Object body )

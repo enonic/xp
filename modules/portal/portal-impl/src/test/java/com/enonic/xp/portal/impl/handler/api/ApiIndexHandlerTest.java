@@ -71,7 +71,7 @@ class ApiIndexHandlerTest
         @Override
         public Set<String> getSupportedScopes()
         {
-            return Set.of( "repo", "read:repo" );
+            return Set.of( "global", "cms.read" );
         }
 
         @Override
@@ -100,7 +100,7 @@ class ApiIndexHandlerTest
 
         @SuppressWarnings("unchecked") final List<Map<String, Object>> resources =
             ( (Map<String, List<Map<String, Object>>>) webResponse.getBody() ).get( "resources" );
-        assertEquals( List.of( "read:repo", "repo" ), resources.get( 0 ).get( "supportedScopes" ), "the scopes the handler supports" );
+        assertEquals( List.of( "cms.read", "global" ), resources.get( 0 ).get( "supportedScopes" ), "the scopes the handler supports" );
         assertEquals( List.of( "myapp:write" ), resources.get( 1 ).get( "supportedScopes" ), "the scope it is registered with" );
         assertEquals( List.of(), resources.get( 2 ).get( "supportedScopes" ) );
     }

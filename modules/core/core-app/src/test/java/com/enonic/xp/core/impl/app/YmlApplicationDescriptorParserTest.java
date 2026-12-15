@@ -70,25 +70,6 @@ public class YmlApplicationDescriptorParserTest
         assertTrue( YmlApplicationDescriptorParser.parse( "kind: \"Application\"\n", myapp ).key( myapp ).build().getScopes().isEmpty() );
     }
 
-    @Test
-    void an_application_cannot_define_a_scope_of_xps()
-    {
-        final ApplicationKey read = ApplicationKey.from( "read" );
-        for ( String scopes : new String[]{"  - name: repo\n", "  - name: all\n    includes: [\"content\"]\n  - name: content\n"} )
-        {
-            final ApplicationDescriptor.Builder builder =
-                YmlApplicationDescriptorParser.parse( "kind: \"Application\"\nscopes:\n" + scopes, read ).key( read );
-            assertThatThrownBy( builder::build ).as( scopes )
-                .isInstanceOf( IllegalArgumentException.class )
-                .hasMessageContaining( "would be XP's scope [read:" );
-        }
-        assertEquals( Set.of( "read:orders" ), YmlApplicationDescriptorParser.parse( "kind: \"Application\"\nscopes:\n  - name: orders\n", read )
-            .key( read )
-            .build()
-            .getScopes()
-            .getIds() );
-    }
-
     private String readAsString( final String name )
         throws Exception
     {

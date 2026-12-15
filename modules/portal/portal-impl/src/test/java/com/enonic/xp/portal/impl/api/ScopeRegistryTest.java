@@ -47,8 +47,7 @@ class ScopeRegistryTest
 
     private static final ApplicationKey SHOP = ApplicationKey.from( "com.example.shop" );
 
-    private static final String[] XP = {"full", "read:full", "content", "read:content", "repo", "read:repo", "app", "read:app", "idprovider",
-        "read:idprovider", "system", "read:system"};
+    private static final String[] XP = {"global", "xp.read", "cms", "cms.read", "app.read", "iam.read"};
 
     private final ApplicationService applicationService = mock( ApplicationService.class );
 
@@ -143,7 +142,7 @@ class ScopeRegistryTest
     }
 
     /**
-     * A handler as the management APIs are: registered without a scope, supporting the repository scopes.
+     * A handler as the management APIs are: registered without a scope, supporting the global scopes.
      */
     private static final class SnapshotLikeHandler
         implements UniversalApiHandler
@@ -151,7 +150,7 @@ class ScopeRegistryTest
         @Override
         public Set<String> getSupportedScopes()
         {
-            return Set.of( "read:repo", "repo" );
+            return Set.of( "global", "xp.read" );
         }
 
         @Override
@@ -187,9 +186,7 @@ class ScopeRegistryTest
             "com.example.orders:run" );
         assertThat( service.getScopes( List.of( mapping( management, "/", "!server:snapshot, *" ) ), false ).getIds() ).containsExactly(
             "com.example.orders:run" );
-        assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "full", "read:full",
-                                                                                                                             "repo",
-                                                                                                                             "read:repo" );
+        assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "global", "xp.read" );
     }
 
     @Test
@@ -200,7 +197,7 @@ class ScopeRegistryTest
         registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
-                                       false ).getIds() ).containsExactly( "full", "read:full", "repo", "read:repo", "com.example.orders:run" );
+                                       false ).getIds() ).containsExactly( "global", "xp.read", "com.example.orders:run" );
     }
 
     @Test
@@ -208,7 +205,7 @@ class ScopeRegistryTest
     {
         final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
         assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ), mapping( management, "/server:snapshot" ) ),
-                                       false ).getIds() ).containsExactly( "full", "read:full", "repo", "read:repo", "com.example.orders:run" );
+                                       false ).getIds() ).containsExactly( "global", "xp.read", "com.example.orders:run" );
     }
 
     @Test
@@ -242,13 +239,12 @@ class ScopeRegistryTest
     @Test
     void the_management_and_statistics_endpoints()
     {
-        final String[] management = {"full", "read:full", "repo", "read:repo", "com.example.orders:run"};
+        final String[] management = {"global", "xp.read", "com.example.orders:run"};
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/" ) ).containsExactly( management );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/api" ) ).containsExactly( management );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot" ) ).as( "a mapping onto one API" )
-            .containsExactly( "full", "read:full", "repo", "read:repo" );
-        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "full", "read:full", "repo",
-                                                                                                                  "read:repo" );
+            .containsExactly( "global", "xp.read" );
+        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "global", "xp.read" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/com.example.orders:ops" ) ).containsExactly( "com.example.orders:run" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:other" ) ).isEmpty();
         assertThat( servedBy( DispatchConstants.STATISTICS_CONNECTOR, "/" ) ).isEmpty();
