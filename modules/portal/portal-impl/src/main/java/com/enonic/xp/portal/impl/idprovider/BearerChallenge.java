@@ -5,12 +5,15 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
+import com.enonic.xp.portal.impl.api.ScopeRegistry;
+import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
 
 /**
- * A bearer challenge (RFC 6750) as XP sends it, pointing the client at the protected resource
- * metadata of what it asked for (RFC 9728), so the client can find where to get a token.
+ * A bearer challenge (RFC 6750) as XP sends it. The challenge names the scope that the requested API requires and
+ * the protected resource metadata of the request (RFC 9728), which tells the client where to get a token.
  */
 @NullMarked
 final class BearerChallenge
@@ -18,6 +21,8 @@ final class BearerChallenge
     static final String HEADER = "WWW-Authenticate";
 
     private static final String RESOURCE_METADATA = "resource_metadata";
+
+    private static final String SCOPE = "scope";
 
     private BearerChallenge()
     {
@@ -32,8 +37,31 @@ final class BearerChallenge
     }
 
     /**
-     * The challenge with the resource metadata URL of the request added, unless it names one
-     * already or the request's host and path are unknown.
+     * Completes a bearer challenge for a request. Adds the scope that the requested API requires, unless the
+     * challenge names a scope already, and the resource metadata URL of the request.
+     *
+     * @param challenge     the challenge
+     * @param request       the request
+     * @param scopeRegistry the registry that resolves the required scope, or {@code null} to add no scope
+     * @return the completed challenge
+     */
+    static String complete( final String challenge, final HttpServletRequest request, final @Nullable ScopeRegistry scopeRegistry )
+    {
+        final VirtualHost mapping = VirtualHostHelper.getVirtualHost( request );
+        final String path = request.getPathInfo();
+        if ( scopeRegistry == null || mapping == null || path == null || challenge.toLowerCase( Locale.ROOT ).contains( SCOPE + "=" ) )
+        {
+            return withResourceMetadata( challenge, request );
+        }
+        final String scoped = scopeRegistry.getRequiredScope( mapping, path )
+            .map( scope -> challenge + ( challenge.trim().length() > 6 ? ", " : " " ) + SCOPE + "=\"" + scope + "\"" )
+            .orElse( challenge );
+        return withResourceMetadata( scoped, request );
+    }
+
+    /**
+     * Returns the challenge with the resource metadata URL of the request added, unless it names one already or the
+     * host and path of the request are unknown.
      */
     static String withResourceMetadata( final String challenge, final HttpServletRequest request )
     {

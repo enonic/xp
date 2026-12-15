@@ -272,6 +272,17 @@ class WellKnownHandlerTest
     }
 
     @Test
+    void the_global_scope_is_not_advertised()
+    {
+        final VirtualHost web = acceptingTokens(
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ), false );
+        when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "global", "xp.read", "orders" ) );
+
+        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported",
+                                                                                              List.of( "xp.read", "orders" ) );
+    }
+
+    @Test
     void an_id_provider_whose_tokens_the_mapping_does_not_accept_adds_no_scopes()
     {
         final Map<IdProviderKey, VirtualHostIdProvider> idProviders = new LinkedHashMap<>();

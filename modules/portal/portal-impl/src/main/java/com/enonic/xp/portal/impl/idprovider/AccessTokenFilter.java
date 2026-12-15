@@ -291,13 +291,13 @@ public final class AccessTokenFilter
     /**
      * @param dpop whether to challenge for a key-bound token, with the proof algorithm XP takes
      */
-    private static void reject( final HttpServletRequest req, final HttpServletResponse res, final boolean dpop, final String error,
+    private void reject( final HttpServletRequest req, final HttpServletResponse res, final boolean dpop, final String error,
                                 final String description )
         throws IOException
     {
         final String challenge = ( dpop ? "DPoP" : "Bearer" ) + " error=\"" + error + "\", error_description=\"" + description + "\"" +
             ( dpop ? ", algs=\"" + DpopProofs.ALGORITHM + "\"" : "" );
-        res.setHeader( BearerChallenge.HEADER, BearerChallenge.withResourceMetadata( challenge, req ) );
+        res.setHeader( BearerChallenge.HEADER, BearerChallenge.complete( challenge, req, scopeRegistry ) );
         res.sendError( HttpServletResponse.SC_UNAUTHORIZED );
     }
 }

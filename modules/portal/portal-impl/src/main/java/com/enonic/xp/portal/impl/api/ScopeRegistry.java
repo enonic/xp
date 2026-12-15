@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
@@ -155,6 +156,45 @@ public class ScopeRegistry
     public Set<String> getConflicts( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
         return offer( mappings, managementByDefault ).conflicts();
+    }
+
+    /**
+     * Returns the scope that every request to the API at the specified path requires, for use in an authentication
+     * challenge. The API is identified by the first path segment of the form {@code <application>:<api>} that is the
+     * first segment or follows an {@code api} or {@code _} segment.
+     *
+     * @param mapping the vhost mapping of the request
+     * @param path    the request path within the target of the mapping
+     * @return the scope identifier, or empty if the path identifies no API, the API requires no single scope, or the
+     * scope cannot be granted for the mapping
+     */
+    public Optional<String> getRequiredScope( final VirtualHost mapping, final String path )
+    {
+        final String[] segments = path.split( "/" );
+        for ( int i = 1; i < segments.length; i++ )
+        {
+            if ( segments[i].contains( ":" ) && ( i == 1 || "api".equals( segments[i - 1] ) || "_".equals( segments[i - 1] ) ) )
+            {
+                return descriptor( segments[i] ).flatMap( ApiDescriptor::getScope )
+                    .filter( scope -> getScopes( List.of( mapping ), false ).get( scope ).isPresent() );
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<ApiDescriptor> descriptor( final String name )
+    {
+        final DescriptorKey key;
+        try
+        {
+            key = DescriptorKey.from( name );
+        }
+        catch ( IllegalArgumentException e )
+        {
+            return Optional.empty();
+        }
+        final DynamicUniversalApiHandler handler = universalApiHandlerRegistry.getApiHandler( key );
+        return handler != null ? Optional.of( handler.getApiDescriptor() ) : Optional.ofNullable( apiDescriptorService.getByKey( key ) );
     }
 
     private record Offer(Scopes scopes, Set<String> conflicts)

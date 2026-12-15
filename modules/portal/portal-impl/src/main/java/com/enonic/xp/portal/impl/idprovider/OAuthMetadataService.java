@@ -20,6 +20,7 @@ import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
+import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
@@ -55,7 +56,8 @@ public class OAuthMetadataService
      * to choose takes the first: the one the mapping names for the id provider, or without one, on
      * a web mapping that serves the id provider's {@code device} or {@code code} flow, the mapping
      * itself. The scopes are the scopes that a token of one of those id providers can use at the mapping, for id
-     * providers whose {@code autologin} flow the mapping enables.
+     * providers whose {@code autologin} flow the mapping enables. {@code global} is not listed: a client that requests
+     * every listed scope then requests specific scopes, and a client requests {@code global} by name.
      */
     public @Nullable Map<String, Object> protectedResource( final WebRequest request, final String resourcePath )
     {
@@ -74,6 +76,7 @@ public class OAuthMetadataService
                 }
             }
         } );
+        scopes.remove( XpScopes.GLOBAL );
         return authorizationServers.isEmpty() ? null : OAuthMetadata.protectedResource( origin, resourcePath, authorizationServers, scopes );
     }
 
@@ -112,7 +115,7 @@ public class OAuthMetadataService
 
     /**
      * Returns the scopes that a token of an ID provider can use: for each mapping that enables the {@code autologin}
-     * flow of the ID provider, the scopes that are usable at that mapping.
+     * flow of the ID provider, the scopes that are usable at that mapping. {@code global} is not listed.
      */
     private Scopes issuable( final WebRequest request, final IdProviderKey idProvider )
     {
@@ -125,6 +128,7 @@ public class OAuthMetadataService
         tokenReach.autologin( idProvider, request.getVirtualHost() )
             .toList()
             .forEach( mapping -> add.accept( usable( request, idProvider, mapping ) ) );
+        issuable.remove( XpScopes.GLOBAL );
         return Scopes.from( issuable.values() );
     }
 

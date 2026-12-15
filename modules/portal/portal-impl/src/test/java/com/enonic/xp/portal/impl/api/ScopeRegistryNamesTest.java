@@ -210,6 +210,38 @@ class ScopeRegistryNamesTest
     }
 
     @Test
+    void the_scope_an_api_requires_of_every_request()
+    {
+        when( apiDescriptorService.getByKey( any() ) ).thenAnswer( invocation -> {
+            final DescriptorKey key = invocation.getArgument( 0 );
+            return apiDescriptorService.getByApplication( key.getApplicationKey() )
+                .stream()
+                .filter( api -> api.getKey().equals( key ) )
+                .findFirst()
+                .orElse( null );
+        } );
+        final VirtualHost orders = mapping( "/api/com.example.orders:api" );
+        final VirtualHost all = mapping( "/api" );
+
+        assertThat( service.getRequiredScope( orders, "/api/com.example.orders:api/list" ) ).contains( "read" );
+        assertThat( service.getRequiredScope( all, "/api/com.example.orders:detail" ) ).contains( "orders.detail" );
+        assertThat( service.getRequiredScope( all, "/site/shop/_/com.example.orders:detail/1" ) ).contains( "orders.detail" );
+        assertThat( service.getRequiredScope( all, "/api/com.example.orders:api" ) ).as( "an ambiguous scope" ).isEmpty();
+        assertThat( service.getRequiredScope( all, "/api/com.example.bookings:shared" ) ).as( "no single scope" ).isEmpty();
+        assertThat( service.getRequiredScope( all, "/api/com.example.orders:none" ) ).as( "no such API" ).isEmpty();
+        assertThat( service.getRequiredScope( all, "/some/page:1" ) ).as( "no API in the path" ).isEmpty();
+        assertThat( service.getRequiredScope( all, "/" ) ).isEmpty();
+    }
+
+    private static VirtualHost mapping( final String target )
+    {
+        final VirtualHost mapping = mock( VirtualHost.class );
+        when( mapping.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+        when( mapping.getTarget() ).thenReturn( target );
+        return mapping;
+    }
+
+    @Test
     void a_scope_nobody_defines_is_not_offered()
     {
         assertThat( servedBy( "/api/com.example.bookings:loose" ) ).isEmpty();
