@@ -155,7 +155,7 @@ class ScopeRegistryNamesTest
         assertThat( servedBy( "/api/com.example.orders:api", "/api/com.example.bookings:api" ).getIds() ).as( "two mappings" )
             .containsExactly( "global", "orders" );
         assertThat( servedBy( "/api" ).getIds() ).as( "one mapping, with the scopes of the other APIs" )
-            .containsExactly( "global", "cms", "cms.read", "orders", "orders.detail" );
+            .containsExactly( "global", "xp.read", "cms", "cms.read", "orders", "orders.detail" );
     }
 
     @Test
@@ -187,7 +187,7 @@ class ScopeRegistryNamesTest
     @Test
     void an_api_may_take_a_scope_of_xps_or_of_the_one_other_application_that_defines_it()
     {
-        assertThat( servedBy( "/api/com.example.bookings:shared" ).getIds() ).containsExactly( "global", "cms", "cms.read", "orders" );
+        assertThat( servedBy( "/api/com.example.bookings:shared" ).getIds() ).containsExactly( "global", "xp.read", "cms", "cms.read", "orders" );
     }
 
     @Test

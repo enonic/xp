@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -239,13 +240,45 @@ class WellKnownHandlerTest
             .containsEntry( "scopes_supported", List.of( "content:read", "content:write" ) );
     }
 
-    @Test
-    void a_scope_that_says_nothing_where_a_token_is_accepted_is_not_advertised()
+    private VirtualHost acceptingTokens( final Map<IdProviderKey, VirtualHostIdProvider> idProviders, final boolean reachedByItsUrl )
     {
-        final VirtualHost web = mapping( DispatchConstants.WEB_CONNECTOR, IdProviderKey.system(),
-                                         VirtualHostIdProvider.create().flows( Set.of( "login", "device" ) ).build() );
+        final VirtualHost web = mock( VirtualHost.class );
+        when( web.identifier( any(), any(), anyInt() ) ).thenReturn( "https://example.com" );
+        when( web.matchesHost( any() ) ).thenReturn( reachedByItsUrl );
+        when( web.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+        when( web.getSource() ).thenReturn( "/" );
+        when( web.getIdProviders() ).thenReturn( idProviders );
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
-        when( scopeService.getConflicts( any(), anyBoolean() ) ).thenReturn( Set.of( "read" ) );
+        when( scopeService.getConflicts( argThat( mappings -> mappings.iterator().hasNext() ), anyBoolean() ) ).thenReturn( Set.of( "read" ) );
+        return web;
+    }
+
+    @Test
+    void a_scope_that_is_ambiguous_for_every_audience_of_the_mapping_is_not_advertised()
+    {
+        final VirtualHost web = acceptingTokens(
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ), true );
+
+        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders" ) );
+    }
+
+    @Test
+    void a_scope_that_is_unambiguous_for_one_audience_of_the_mapping_is_advertised()
+    {
+        final VirtualHost web = acceptingTokens(
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() ), false );
+
+        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders", "read" ) );
+    }
+
+    @Test
+    void an_id_provider_whose_tokens_the_mapping_does_not_accept_adds_no_scopes()
+    {
+        final Map<IdProviderKey, VirtualHostIdProvider> idProviders = new LinkedHashMap<>();
+        idProviders.put( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device", "autologin" ) ).build() );
+        idProviders.put( IdProviderKey.from( "okta" ),
+                         VirtualHostIdProvider.create().flows( Set.of( "login" ) ).authorizationServer( "https://tenant.okta.com/" ).build() );
+        final VirtualHost web = acceptingTokens( idProviders, true );
 
         assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders" ) );
     }

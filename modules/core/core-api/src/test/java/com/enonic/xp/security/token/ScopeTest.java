@@ -64,8 +64,9 @@ class ScopeTest
     void xp_scopes()
     {
         final Scopes xp = XpScopes.all();
-        assertThat( xp.getIds() ).containsExactly( "global", "cms", "cms.read", "app.read", "iam.read" );
+        assertThat( xp.getIds() ).containsExactly( "global", "xp.read", "cms", "cms.read", "app.read", "iam.read" );
         assertThat( xp.expand( Set.of( "cms" ) ) ).containsExactlyInAnyOrder( "cms", "cms.read" );
+        assertThat( xp.expand( Set.of( "xp.read" ) ) ).containsExactlyInAnyOrder( "xp.read", "cms.read", "app.read", "iam.read" );
         assertThat( xp.expand( Set.of( "global" ) ) ).containsExactlyInAnyOrder( xp.getIds().toArray( String[]::new ) );
         assertThat( xp.expand( Set.of( "app.read" ) ) ).containsExactly( "app.read" );
     }
@@ -74,7 +75,7 @@ class ScopeTest
     void xp_scopes_and_the_names_in_their_areas_are_reserved()
     {
         assertThat( XpScopes.all() ).allSatisfy( scope -> assertThat( XpScopes.isReserved( scope.getId() ) ).isTrue() );
-        assertThat( Stream.of( "global", "cms", "cms.write", "app", "app.install", "iam", "iam.admin", "global.read", "global.anything" ) )
+        assertThat( Stream.of( "global", "cms", "cms.write", "app", "app.install", "iam", "iam.admin", "global.read", "xp", "xp.read", "xp.anything" ) )
             .allMatch( XpScopes::isReserved );
         assertThat( Stream.of( "user", "user.read", "orders.read", "read", "content.read", "cms:read", "com.example:cms.read",
                                "apps.read", "my.cms.read" ) ).noneMatch( XpScopes::isReserved );

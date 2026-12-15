@@ -54,8 +54,8 @@ public class OAuthMetadataService
      * authorization server, the default id provider first, as a client that is given no other reason
      * to choose takes the first: the one the mapping names for the id provider, or without one, on
      * a web mapping that serves the id provider's {@code device} or {@code code} flow, the mapping
-     * itself. The scopes are the scopes required by the APIs that the mapping serves, without the identifiers that
-     * are ambiguous where a token for the mapping is accepted.
+     * itself. The scopes are the scopes that a token of one of those id providers can use at the mapping, for id
+     * providers whose {@code autologin} flow the mapping enables.
      */
     public @Nullable Map<String, Object> protectedResource( final WebRequest request, final String resourcePath )
     {
@@ -68,12 +68,12 @@ public class OAuthMetadataService
             if ( authorizationServer != null )
             {
                 authorizationServers.add( authorizationServer );
+                if ( settings.serves( IdProviderFlow.AUTOLOGIN ) )
+                {
+                    scopes.addAll( usable( request, idProvider, mapping ).getIds() );
+                }
             }
         } );
-        if ( !authorizationServers.isEmpty() )
-        {
-            mapping.getIdProviders().keySet().forEach( idProvider -> scopes.addAll( usable( request, idProvider, mapping ).getIds() ) );
-        }
         return authorizationServers.isEmpty() ? null : OAuthMetadata.protectedResource( origin, resourcePath, authorizationServers, scopes );
     }
 
@@ -130,8 +130,8 @@ public class OAuthMetadataService
 
     /**
      * Returns the scopes that are usable at a mapping with a token of an ID provider: the scopes required by the APIs
-     * that the mapping serves, without the identifiers that are ambiguous where a token for an audience of the mapping
-     * is accepted.
+     * that the mapping serves and that are unambiguous for at least one audience of the mapping. An identifier is
+     * ambiguous for an audience if it is ambiguous where a token for that audience is accepted.
      */
     private Scopes usable( final WebRequest request, final IdProviderKey idProvider, final VirtualHost mapping )
     {
@@ -140,7 +140,10 @@ public class OAuthMetadataService
         {
             audience.add( mapping.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
         }
-        return less( scopeService.getScopes( List.of( mapping ), false ), request, idProvider, audience );
+        final Scopes served = scopeService.getScopes( List.of( mapping ), false );
+        final Set<String> usable = new HashSet<>();
+        audience.forEach( resource -> usable.addAll( less( served, request, idProvider, Set.of( resource ) ).getIds() ) );
+        return served.stream().filter( scope -> usable.contains( scope.getId() ) ).collect( Scopes.collector() );
     }
 
     private Scopes less( final Scopes scopes, final WebRequest request, final IdProviderKey idProvider, final Set<String> audience )

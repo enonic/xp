@@ -11,14 +11,14 @@ import com.enonic.xp.app.ApplicationKey;
 /**
  * Defines the scopes that are built into XP.
  * <p>
- * {@link #GLOBAL} grants unrestricted access, including every scope that is defined by an application. The other
- * scopes are named {@code <area>} or {@code <area>.read}. An area has a scope only where access to it remains limited
+ * {@link #GLOBAL} grants unrestricted access, including every scope that is defined by an application.
+ * {@link #XP_READ} grants read access to everything that XP itself provides. The other scopes are named {@code <area>} or {@code <area>.read}. An area has a scope only where access to it remains limited
  * to that area. Modifying applications or users is equivalent to unrestricted access, therefore those areas have a
  * read scope only.
  * <p>
  * The management APIs require these scopes. A read request requires the read scope of the area of the API. Any other
  * request requires the scope of the area, or {@link #GLOBAL} if the area has no such scope. An API that belongs to
- * no area requires {@link #GLOBAL}. An API of an application may require these scopes as well.
+ * no area requires {@link #XP_READ} for a read request and {@link #GLOBAL} for any other request. An API of an application may require these scopes as well.
  * <p>
  * The scope identifiers are {@link #isReserved reserved}. The scopes belong to the {@link ApplicationKey#SYSTEM system}
  * application, which provides their localized titles and descriptions. The titles and descriptions defined in this
@@ -32,6 +32,11 @@ public final class XpScopes
      * Unrestricted access. Includes every other scope, including scopes that are defined by applications.
      */
     public static final String GLOBAL = "global";
+
+    /**
+     * Read access to everything that XP itself provides. Includes the read scope of every area.
+     */
+    public static final String XP_READ = "xp.read";
 
     /**
      * Read and write access to content and projects.
@@ -53,7 +58,7 @@ public final class XpScopes
      */
     public static final String IAM_READ = "iam.read";
 
-    private static final Set<String> AREAS = Set.of( "global", "cms", "app", "iam" );
+    private static final Set<String> AREAS = Set.of( "global", "xp", "cms", "app", "iam" );
 
     private static final Scopes ALL = build();
 
@@ -87,8 +92,10 @@ public final class XpScopes
 
     private static Scopes build()
     {
-        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Everything your account has access to",
-                                            List.of( CMS, APP_READ, IAM_READ ) ),
+        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Everything your account has access to", List.of( XP_READ, CMS ) ),
+                                     scope( XP_READ, "Read-only access to XP",
+                                            "Read everything in XP your account has access to, including users, settings and all data",
+                                            List.of( CMS_READ, APP_READ, IAM_READ ) ),
                                      scope( CMS, "Manage content", "Read and change content and projects", List.of( CMS_READ ) ),
                                      scope( CMS_READ, "Read content", "Read content and projects", List.of() ),
                                      scope( APP_READ, "Read applications", "Read which applications are installed", List.of() ),

@@ -39,7 +39,7 @@ public final class YmlScopesDescriptorParser
      * Parses a scopes descriptor. A scope with a {@link XpScopes#isReserved reserved} identifier is skipped and removed
      * from the scopes that include it.
      *
-     * @param yaml        the descriptor content
+     * @param resource    the descriptor content
      * @param application the application that owns the descriptor
      * @return the scopes, in the order of the descriptor
      * @throws IllegalArgumentException if an identifier is not a valid scope name or is defined more than once, or if
