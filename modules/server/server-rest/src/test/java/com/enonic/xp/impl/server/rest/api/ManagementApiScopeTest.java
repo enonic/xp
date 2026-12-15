@@ -81,16 +81,16 @@ class ManagementApiScopeTest
     }
 
     @Test
-    void reading_requires_the_read_scope()
+    void reading_an_api_in_no_area_requires_the_global_scope()
     {
-        assertRequires( "global.read", withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "cms.read" ) );
-        assertRequires( "global.read", withToken( snapshots, request( HttpMethod.GET, "/server:snapshot" ) ) );
+        assertRequires( "global", withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "cms.read", "app.read", "iam.read" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.GET, "/server:snapshot" ) ) );
     }
 
     @Test
     void changing_requires_the_scope()
     {
-        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot" ), "global.read" ) );
+        assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot" ), "cms.read" ) );
         assertRequires( "global", withToken( snapshots, request( HttpMethod.POST, "/server:snapshot/a/restore" ), "cms" ) );
         assertRequires( "global", withToken( snapshots, request( HttpMethod.DELETE, "/server:snapshot/a" ), "cms" ) );
     }
@@ -98,11 +98,10 @@ class ManagementApiScopeTest
     @Test
     void a_token_with_the_scope_or_one_that_includes_it_passes()
     {
-        assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "global.read" ).getStatus() );
         assertEquals( HttpStatus.OK, withToken( repositories, request( HttpMethod.GET, "/server:repo" ), "global" ).getStatus() );
         assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "cms.read" ).getStatus() );
         assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "cms" ).getStatus() );
-        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "global.read" ).getStatus() );
+        assertEquals( HttpStatus.OK, withToken( projects, request( HttpMethod.GET, "/server:project" ), "global" ).getStatus() );
     }
 
     @Test
@@ -116,7 +115,7 @@ class ManagementApiScopeTest
     @Test
     void changing_an_area_without_a_scope_of_its_own_requires_the_global_scope()
     {
-        assertRequires( "global", withToken( applications, request( HttpMethod.POST, "/server:app/start" ), "app.read", "global.read" ) );
+        assertRequires( "global", withToken( applications, request( HttpMethod.POST, "/server:app/start" ), "app.read", "cms" ) );
         assertEquals( Set.of( "app.read", "global" ), applications.getSupportedScopes() );
         assertEquals( Set.of( "iam.read" ), idProviders.getSupportedScopes() );
     }
@@ -140,8 +139,8 @@ class ManagementApiScopeTest
     @Test
     void an_api_supports_the_scopes_of_the_routes_it_has()
     {
-        assertEquals( Set.of( "global.read", "global" ), snapshots.getSupportedScopes() );
-        assertEquals( Set.of( "global.read" ), repositories.getSupportedScopes(), "an API that only reads" );
+        assertEquals( Set.of( "global" ), snapshots.getSupportedScopes() );
+        assertEquals( Set.of( "global" ), repositories.getSupportedScopes(), "an API that only reads" );
         assertEquals( Set.of( "global" ), new AuditLogApiHandler( mock( TaskService.class ), XpScopes::all ).getSupportedScopes(),
                       "an API that only changes" );
     }

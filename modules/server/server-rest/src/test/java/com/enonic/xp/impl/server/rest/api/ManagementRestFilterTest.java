@@ -157,7 +157,7 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/repo/list" );
 
-        withToken( "global.read", "content" );
+        withToken( "cms", "app.read", "iam.read" );
 
         verify( response ).setHeader( "WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"global\"" );
         verify( response ).sendError( HttpServletResponse.SC_FORBIDDEN );
@@ -181,7 +181,7 @@ class ManagementRestFilterTest
     {
         when( request.getPathInfo() ).thenReturn( "/server:repo" );
 
-        withToken( "global.read" );
+        withToken( "cms.read" );
 
         verify( chain ).doFilter( request, response );
     }

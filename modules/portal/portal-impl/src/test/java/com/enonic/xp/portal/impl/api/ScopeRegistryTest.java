@@ -47,7 +47,7 @@ class ScopeRegistryTest
 
     private static final ApplicationKey SHOP = ApplicationKey.from( "com.example.shop" );
 
-    private static final String[] XP = {"global", "global.read", "cms", "cms.read", "app.read", "iam.read"};
+    private static final String[] XP = {"global", "cms", "cms.read", "app.read", "iam.read"};
 
     private final ApplicationService applicationService = mock( ApplicationService.class );
 
@@ -149,7 +149,7 @@ class ScopeRegistryTest
         @Override
         public Set<String> getSupportedScopes()
         {
-            return Set.of( "global.read", "global" );
+            return Set.of( "global" );
         }
 
         @Override
@@ -185,7 +185,7 @@ class ScopeRegistryTest
             "com.example.orders:run" );
         assertThat( service.getScopes( List.of( mapping( management, "/", "!server:snapshot, *" ) ), false ).getIds() ).containsExactly(
             "com.example.orders:run" );
-        assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "global", "global.read" );
+        assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "global" );
     }
 
     @Test
@@ -196,7 +196,7 @@ class ScopeRegistryTest
         registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
-                                       false ).getIds() ).containsExactly( "global", "global.read", "com.example.orders:run" );
+                                       false ).getIds() ).containsExactly( "global", "com.example.orders:run" );
     }
 
     @Test
@@ -204,7 +204,7 @@ class ScopeRegistryTest
     {
         final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
         assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ), mapping( management, "/server:snapshot" ) ),
-                                       false ).getIds() ).containsExactly( "global", "global.read", "com.example.orders:run" );
+                                       false ).getIds() ).containsExactly( "global", "com.example.orders:run" );
     }
 
     @Test
@@ -238,12 +238,12 @@ class ScopeRegistryTest
     @Test
     void the_management_and_statistics_endpoints()
     {
-        final String[] management = {"global", "global.read", "com.example.orders:run"};
+        final String[] management = {"global", "com.example.orders:run"};
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/" ) ).containsExactly( management );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/api" ) ).containsExactly( management );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot" ) ).as( "a mapping onto one API" )
-            .containsExactly( "global", "global.read" );
-        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "global", "global.read" );
+            .containsExactly( "global" );
+        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "global" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/com.example.orders:ops" ) ).containsExactly( "com.example.orders:run" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:other" ) ).isEmpty();
         assertThat( servedBy( DispatchConstants.STATISTICS_CONNECTOR, "/" ) ).isEmpty();

@@ -9,12 +9,11 @@ import com.enonic.xp.annotation.PublicApi;
 import com.enonic.xp.app.ApplicationKey;
 
 /**
- * The scopes XP defines for its own facilities. {@link #GLOBAL} is everything and {@link #GLOBAL_READ} reading
- * everything. Narrower scopes, named {@code <area>} and {@code <area>.read}, exist where granting an area on its own
+ * The scopes XP defines for its own facilities. {@link #GLOBAL} is everything. Narrower scopes, named {@code <area>} and {@code <area>.read}, exist where granting an area on its own
  * stays within it: changing applications or users is as good as everything, so only reading them has a scope.
  * <p>
  * XP's management APIs accept them: reading an API takes the read scope of its area, anything else the area's own, or
- * {@link #GLOBAL} where the area has none. An API in no area takes the global ones. An application's API may accept
+ * {@link #GLOBAL} where the area has none. An API in no area takes {@link #GLOBAL}. An application's API may accept
  * them too.
  * <p>
  * Their ids are {@link #isReserved reserved}, and they belong to the {@link ApplicationKey#SYSTEM system} application: its
@@ -28,11 +27,6 @@ public final class XpScopes
      * Everything.
      */
     public static final String GLOBAL = "global";
-
-    /**
-     * Reading everything {@link #GLOBAL} gives access to.
-     */
-    public static final String GLOBAL_READ = "global.read";
 
     /**
      * Content and projects.
@@ -81,10 +75,8 @@ public final class XpScopes
 
     private static Scopes build()
     {
-        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Do everything you can do", List.of( GLOBAL_READ, CMS ) ),
-                                     scope( GLOBAL_READ, "Read-only access to everything",
-                                            "Read everything you can read, including users, settings and all data",
-                                            List.of( CMS_READ, APP_READ, IAM_READ ) ),
+        return Scopes.from( List.of( scope( GLOBAL, "Full access", "Everything your account has access to",
+                                            List.of( CMS, APP_READ, IAM_READ ) ),
                                      scope( CMS, "Manage content", "Read and change content and projects", List.of( CMS_READ ) ),
                                      scope( CMS_READ, "Read content", "Read content and projects", List.of() ),
                                      scope( APP_READ, "Read applications", "Read which applications are installed", List.of() ),
