@@ -3,15 +3,21 @@ package com.enonic.xp.core.impl.security.token;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertySet;
 import com.enonic.xp.data.PropertyTree;
+import com.enonic.xp.data.ValueTypes;
 import com.enonic.xp.index.IndexConfig;
 import com.enonic.xp.index.IndexConfigDocument;
 import com.enonic.xp.index.PatternIndexConfigDocument;
@@ -23,6 +29,7 @@ import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.token.Grant;
+import com.enonic.xp.security.token.GrantedScope;
 
 /**
  * How grants are stored under a user node:
@@ -82,14 +89,14 @@ final class GrantNodes
      * tag key, the generation of the current token, the grace successor while there is one, and
      * the thumbprint of the key the grant is bound to, if any.
      */
-    record GrantNode(String id, PrincipalKey subject, String clientId, Set<String> audience, Set<String> scope,
+    record GrantNode(String id, PrincipalKey subject, String clientId, Set<String> audience, Map<String, ApplicationKey> scope,
                      RoleRestriction restriction, Instant createdAt, Instant rotatedAt, Instant expiresAt, String hash, byte[] key,
                      long generation, @Nullable Grace grace, @Nullable String keyThumbprint)
     {
         GrantNode
         {
             audience = ImmutableSet.copyOf( audience );
-            scope = ImmutableSet.copyOf( scope );
+            scope = ImmutableMap.copyOf( scope );
             key = key.clone();
         }
 
@@ -104,8 +111,7 @@ final class GrantNodes
                 ? null
                 : new Grace( graceSet.getString( "hash" ), graceSet.getInstant( "until" ), graceSet.getString( "next" ) );
             return new GrantNode( node.id().toString(), PrincipalKey.from( data.getString( "subject" ) ), data.getString( "clientId" ),
-                                  ImmutableSet.copyOf( strings( data, "audience" ) ), ImmutableSet.copyOf( strings( data, "scope" ) ),
-                                  restriction, data.getInstant( "createdAt" ),
+                                  ImmutableSet.copyOf( strings( data, "audience" ) ), scope( data ), restriction, data.getInstant( "createdAt" ),
                                   data.getInstant( "rotatedAt" ), data.getInstant( "expiresAt" ), data.getString( "hash" ),
                                   Base64.getDecoder().decode( data.getString( "key" ) ), data.getLong( "generation" ), grace,
                                   data.getString( "jkt" ) );
@@ -118,7 +124,11 @@ final class GrantNodes
             data.setString( "subject", subject.toString() );
             data.setString( "clientId", clientId );
             data.addStrings( "audience", audience );
-            data.addStrings( "scope", scope );
+            scope.forEach( ( scopeId, application ) -> {
+                final PropertySet entry = data.addSet( "scope" );
+                entry.setString( "id", scopeId );
+                entry.setString( "application", application.toString() );
+            } );
             switch ( restriction )
             {
                 case RoleRestriction.None _ -> data.setBoolean( "unrestricted", true );
@@ -164,12 +174,28 @@ final class GrantNodes
         }
 
         /**
-         * The grant with new scopes, audiences and restriction.
+         * The grant with new scopes, audiences and restriction. A scope without an application keeps the application
+         * the grant has for its identifier, and is a scope of XP if the grant does not have the identifier.
          */
-        GrantNode changed( final Set<String> scope, final Set<String> audience, final RoleRestriction restriction )
+        GrantNode changed( final Collection<GrantedScope> scopes, final Set<String> audience, final RoleRestriction restriction )
         {
-            return new GrantNode( id, subject, clientId, audience, scope, restriction, createdAt, rotatedAt, expiresAt, hash, key,
+            final Map<String, ApplicationKey> changed = new LinkedHashMap<>();
+            scopes.forEach( granted -> changed.put( granted.getId(), granted.getApplication()
+                .orElseGet( () -> this.scope.getOrDefault( granted.getId(), ApplicationKey.SYSTEM ) ) ) );
+            return new GrantNode( id, subject, clientId, audience, changed, restriction, createdAt, rotatedAt, expiresAt, hash, key,
                                   generation, grace, keyThumbprint );
+        }
+
+        List<GrantedScope> grantedScopes()
+        {
+            return scope.entrySet().stream().map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) ).toList();
+        }
+
+        static Map<String, ApplicationKey> applications( final Collection<GrantedScope> scopes )
+        {
+            final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
+            scopes.forEach( granted -> applications.put( granted.getId(), granted.getApplication().orElse( ApplicationKey.SYSTEM ) ) );
+            return applications;
         }
 
         boolean isLive( final Instant now )
@@ -184,13 +210,30 @@ final class GrantNodes
                 .subject( subject )
                 .clientId( clientId )
                 .audience( audience )
-                .scope( scope )
+                .grantedScopes( grantedScopes() )
                 .restriction( restriction )
                 .createdAt( createdAt )
                 .rotatedAt( rotatedAt )
                 .expiresAt( expiresAt )
                 .keyThumbprint( keyThumbprint )
                 .build();
+        }
+
+        private static Map<String, ApplicationKey> scope( final PropertySet data )
+        {
+            final Map<String, ApplicationKey> scope = new LinkedHashMap<>();
+            data.getProperties( "scope" ).forEach( property -> {
+                if ( property.getType().equals( ValueTypes.PROPERTY_SET ) )
+                {
+                    final PropertySet entry = property.getSet();
+                    scope.put( entry.getString( "id" ), ApplicationKey.from( entry.getString( "application" ) ) );
+                }
+                else
+                {
+                    scope.put( property.getString(), ApplicationKey.SYSTEM );
+                }
+            } );
+            return scope;
         }
 
         private static List<String> strings( final PropertySet set, final String name )

@@ -1,0 +1,11 @@
+kind: "Scopes"
+scopes:
+  - id: "orders"
+    title:
+      text: "Manage orders"
+      i18n: "scope.orders.title"
+    description: "Create and change orders"
+    includes: ["orders.read"]
+  - id: "orders.read"
+    title: "Read orders"
+    required: true

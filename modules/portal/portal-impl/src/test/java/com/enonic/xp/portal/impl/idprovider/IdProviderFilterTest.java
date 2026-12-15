@@ -13,6 +13,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.portal.PortalResponse;
@@ -41,7 +42,7 @@ class IdProviderFilterTest
     void setup()
     {
         idProviderControllerService = Mockito.mock( IdProviderControllerService.class );
-        idProviderFilter = new IdProviderFilter( idProviderControllerService );
+        idProviderFilter = new IdProviderFilter( idProviderControllerService, Mockito.mock( ScopeRegistry.class ) );
     }
 
     @Test

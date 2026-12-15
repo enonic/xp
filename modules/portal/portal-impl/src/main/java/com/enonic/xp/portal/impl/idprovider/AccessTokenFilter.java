@@ -21,6 +21,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.enonic.xp.annotation.Order;
 import com.enonic.xp.context.ContextAccessor;
+import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.auth.AccessTokenInfo;
@@ -81,21 +82,25 @@ public final class AccessTokenFilter
 
     private final SecurityService securityService;
 
+    private final ScopeRegistry scopeRegistry;
+
     private final DpopProofs proofs;
 
     @Activate
     public AccessTokenFilter( @Reference final AccessTokenService accessTokenService, @Reference final GrantService grantService,
-                              @Reference final SecurityService securityService, @Reference final SharedMapService sharedMapService )
+                              @Reference final SecurityService securityService, @Reference final ScopeRegistry scopeRegistry,
+                              @Reference final SharedMapService sharedMapService )
     {
-        this( accessTokenService, grantService, securityService, sharedMapService, Clock.systemUTC() );
+        this( accessTokenService, grantService, securityService, scopeRegistry, sharedMapService, Clock.systemUTC() );
     }
 
     AccessTokenFilter( final AccessTokenService accessTokenService, final GrantService grantService, final SecurityService securityService,
-                       final SharedMapService sharedMapService, final Clock clock )
+                       final ScopeRegistry scopeRegistry, final SharedMapService sharedMapService, final Clock clock )
     {
         this.accessTokenService = accessTokenService;
         this.grantService = grantService;
         this.securityService = securityService;
+        this.scopeRegistry = scopeRegistry;
         this.proofs = new DpopProofs( sharedMapService, clock );
     }
 
@@ -206,7 +211,7 @@ public final class AccessTokenFilter
                                                                                       .issuer( claims.getIssuer() )
                                                                                       .clientId( claims.getClientId() )
                                                                                       .grantId( claims.getGrantId() )
-                                                                                      .scope( grant.get().getScope() )
+                                                                                      .grantedScopes( grant.get().getGrantedScopes() )
                                                                                       .audience( claims.getAudience() )
                                                                                       .build() )
                                                                     .build() );
@@ -260,13 +265,13 @@ public final class AccessTokenFilter
     /**
      * @param dpop whether to challenge for a key-bound token, with the proof algorithm XP takes
      */
-    private static void reject( final HttpServletRequest req, final HttpServletResponse res, final boolean dpop, final String error,
+    private void reject( final HttpServletRequest req, final HttpServletResponse res, final boolean dpop, final String error,
                                 final String description )
         throws IOException
     {
         final String challenge = ( dpop ? "DPoP" : "Bearer" ) + " error=\"" + error + "\", error_description=\"" + description + "\"" +
             ( dpop ? ", algs=\"" + DpopProofs.ALGORITHM + "\"" : "" );
-        res.setHeader( BearerChallenge.HEADER, BearerChallenge.withResourceMetadata( challenge, req ) );
+        res.setHeader( BearerChallenge.HEADER, BearerChallenge.complete( challenge, req, scopeRegistry ) );
         res.sendError( HttpServletResponse.SC_UNAUTHORIZED );
     }
 }

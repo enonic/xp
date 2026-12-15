@@ -2,6 +2,7 @@ package com.enonic.xp.security.token;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +41,7 @@ class ScopeTest
     @Test
     void only_scope_names()
     {
-        assertThatThrownBy( () -> Scope.create().id( "content read" ).build() ).isInstanceOf( IllegalArgumentException.class )
+        assertThatThrownBy( () -> Scope.create().id( "cms read" ).build() ).isInstanceOf( IllegalArgumentException.class )
             .hasMessageContaining( "Not a scope name" );
         assertThatThrownBy( () -> Scope.create().id( "x" ).includes( List.of( "a b" ) ).build() ).isInstanceOf(
             IllegalArgumentException.class );
@@ -71,6 +72,16 @@ class ScopeTest
     }
 
     @Test
+    void xp_scopes_and_the_names_in_their_areas_are_reserved()
+    {
+        assertThat( XpScopes.all() ).allSatisfy( scope -> assertThat( XpScopes.isReserved( scope.getId() ) ).isTrue() );
+        assertThat( Stream.of( "global", "cms", "cms.write", "app", "app.install", "iam", "iam.admin", "global.read", "xp", "xp.read", "xp.anything" ) )
+            .allMatch( XpScopes::isReserved );
+        assertThat( Stream.of( "user", "user.read", "orders.read", "read", "content.read", "cms:read", "com.example:cms.read",
+                               "apps.read", "my.cms.read" ) ).noneMatch( XpScopes::isReserved );
+    }
+
+    @Test
     void xp_scopes_belong_to_the_system_application_which_words_them()
     {
         assertThat( XpScopes.all() ).allSatisfy( scope -> {
@@ -98,7 +109,7 @@ class ScopeTest
     @Test
     void a_request_may_use_the_scopes_its_token_carries_and_those_they_include()
     {
-        final AccessTokenInfo write = AccessTokenInfo.create().issuer( "xp" ).scope( List.of( "app:write" ) ).build();
+        final AccessTokenInfo write = AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( "app:write" ).stream().map( GrantedScope::of ).toList() ).build();
         assertThat( hasScope( write, "app:write" ) ).isTrue();
         assertThat( hasScope( write, "app:read" ) ).isTrue();
         assertThat( hasScope( write, "app:all" ) ).isFalse();

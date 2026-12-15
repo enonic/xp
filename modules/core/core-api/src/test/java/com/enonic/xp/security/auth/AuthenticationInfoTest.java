@@ -1,10 +1,12 @@
 package com.enonic.xp.security.auth;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertySet;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.security.IdProviderKey;
@@ -13,6 +15,7 @@ import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.support.SerializableUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,11 +145,13 @@ class AuthenticationInfoTest
             .issuer( "https://issuer.example" )
             .clientId( "cli" )
             .grantId( "grant-1" )
-            .scope( Set.of( "content:read", "profile" ) )
+            .grantedScopes( Set.of( "email" ).stream().map( GrantedScope::of ).toList() )
             .audience( Set.of( "xp-api" ) )
+            .grantedScopes( List.of( GrantedScope.of( "content:read", ApplicationKey.SYSTEM ), GrantedScope.of( "profile", ApplicationKey.from( "com.example.orders" ) ) ) )
             .build();
         final AuthenticationInfo viaToken =
             AuthenticationInfo.create().user( user ).principals( RoleKeys.ADMIN_LOGIN ).accessToken( token ).build();
+        assertEquals( Set.of( "email", "content:read", "profile" ), token.getScope() );
         assertEquals( token, viaToken.getAccessToken() );
         assertEquals( token, AuthenticationInfo.copyOf( viaToken ).build().getAccessToken() );
         assertNotEquals( plain, viaToken );
@@ -157,6 +162,10 @@ class AuthenticationInfoTest
         {
             final AuthenticationInfo roundTripped = (AuthenticationInfo) SerializableUtils.deserialize( SerializableUtils.serialize( info ) );
             assertEquals( info.getAccessToken(), roundTripped.getAccessToken() );
+            if ( info.getAccessToken() != null )
+            {
+                assertEquals( info.getAccessToken().getGrantedScopes(), roundTripped.getAccessToken().getGrantedScopes() );
+            }
             assertEquals( info, roundTripped );
         }
     }

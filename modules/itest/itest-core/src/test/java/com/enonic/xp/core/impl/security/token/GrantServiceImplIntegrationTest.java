@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.security.token.CreateGrantParams;
 import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantWithRefreshToken;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.RedeemRefreshTokenParams;
 import com.enonic.xp.security.token.UpdateGrantParams;
 
@@ -489,7 +491,7 @@ class GrantServiceImplIntegrationTest
         final Grant changed = service.update( UpdateGrantParams.create()
                                                   .subject( ALICE )
                                                   .grantId( issued.grant().getId() )
-                                                  .scope( Set.of() )
+                                                  .grantedScopes( Set.of() )
                                                   .restriction( RoleRestriction.to() )
                                                   .build() ).orElseThrow();
         assertThat( changed.getScope() ).isEmpty();
@@ -503,7 +505,7 @@ class GrantServiceImplIntegrationTest
         assertThat( after.data().getString( "hash" ) ).as( "the refresh token is untouched" ).isEqualTo( before.data().getString( "hash" ) );
         assertThat( redeem( issued.refreshToken() ) ).map( GrantWithRefreshToken::grant ).contains( changed );
 
-        assertThat( service.update( UpdateGrantParams.create().subject( BOB ).grantId( issued.grant().getId() ).scope( Set.of( "x" ) ).build() ) )
+        assertThat( service.update( UpdateGrantParams.create().subject( BOB ).grantId( issued.grant().getId() ).grantedScopes( Set.of( "x" ).stream().map( GrantedScope::of ).toList() ).build() ) )
             .as( "another user's grant" )
             .isEmpty();
         assertThat( service.update( UpdateGrantParams.create().subject( ALICE ).grantId( "no such grant" ).build() ) ).isEmpty();
@@ -693,7 +695,7 @@ class GrantServiceImplIntegrationTest
                                    .subject( ALICE )
                                    .clientId( "cli" )
                                    .audience( "api" )
-                                   .scope( "content:read" )
+                                   .grantedScopes( Stream.of( "content:read" ).map( GrantedScope::of ).toList() )
                                    .restriction( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ) )
                                    .build() );
     }

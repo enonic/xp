@@ -16,9 +16,6 @@ import com.enonic.xp.api.ApiDescriptor;
 import com.enonic.xp.api.ApiDescriptorService;
 import com.enonic.xp.api.ApiDescriptors;
 import com.enonic.xp.app.Application;
-import com.enonic.xp.app.ApplicationDescriptor;
-import com.enonic.xp.app.ApplicationDescriptorService;
-import com.enonic.xp.app.ApplicationScope;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
@@ -27,6 +24,9 @@ import com.enonic.xp.descriptor.DescriptorKeys;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
+import com.enonic.xp.security.token.AccessTokenService;
+import com.enonic.xp.security.token.Scope;
+import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.site.SiteDescriptor;
 import com.enonic.xp.site.SiteService;
 import com.enonic.xp.web.dispatch.DispatchConstants;
@@ -38,6 +38,7 @@ import com.enonic.xp.webapp.WebappDescriptor;
 import com.enonic.xp.webapp.WebappService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -51,7 +52,7 @@ class ScopeRegistryTest
 
     private final ApplicationService applicationService = mock( ApplicationService.class );
 
-    private final ApplicationDescriptorService applicationDescriptorService = mock( ApplicationDescriptorService.class );
+    private final ScopeDescriptorService scopeDescriptorService = mock( ScopeDescriptorService.class );
 
     private final ApiDescriptorService apiDescriptorService = mock( ApiDescriptorService.class );
 
@@ -64,8 +65,8 @@ class ScopeRegistryTest
     private final DynamicUniversalApiHandlerRegistry registry = new DynamicUniversalApiHandlerRegistry();
 
     private final ScopeRegistry service =
-        new ScopeRegistry( applicationService, applicationDescriptorService, apiDescriptorService, registry, siteService, webappService,
-                           adminToolDescriptorService );
+        new ScopeRegistry( applicationService, scopeDescriptorService, apiDescriptorService, registry, siteService, webappService,
+                           adminToolDescriptorService, mock( AccessTokenService.class ) );
 
     private static ApiDescriptor api( final ApplicationKey app, final String name, final String mount, final String... scope )
     {
@@ -78,6 +79,11 @@ class ScopeRegistryTest
             builder.mount( mount );
         }
         return builder.build();
+    }
+
+    private static Scope scope( final ApplicationKey application, final String id, final String... includes )
+    {
+        return Scope.create().id( id ).application( application ).includes( List.of( includes ) ).build();
     }
 
     private static VirtualHost mapping( final String connector, final String target )
@@ -112,20 +118,14 @@ class ScopeRegistryTest
         when( apiDescriptorService.getByApplication( SHOP ) ).thenReturn(
             ApiDescriptors.from( api( SHOP, "cart", null, "edit" ), api( SHOP, "tool", null, "admin" ) ) );
 
-        when( applicationDescriptorService.get( ORDERS ) ).thenReturn( ApplicationDescriptor.create()
-                                                                        .key( ORDERS )
-                                                                        .scopes( List.of( new ApplicationScope( "all", "read", "write" ),
-                                                                                          new ApplicationScope( "read" ),
-                                                                                          new ApplicationScope( "write" ),
-                                                                                          new ApplicationScope( "run" ),
-                                                                                          new ApplicationScope( "use" ),
-                                                                                          new ApplicationScope( "x" ) ) )
-                                                                        .build() );
-        when( applicationDescriptorService.get( SHOP ) ).thenReturn( ApplicationDescriptor.create()
-                                                                      .key( SHOP )
-                                                                      .scopes( List.of( new ApplicationScope( "edit" ),
-                                                                                        new ApplicationScope( "admin" ) ) )
-                                                                      .build() );
+        final String prefix = ORDERS + ":";
+        when( scopeDescriptorService.getByApplication( any() ) ).thenReturn( Scopes.empty() );
+        when( scopeDescriptorService.getByApplication( ORDERS ) ).thenReturn(
+            Scopes.from( scope( ORDERS, prefix + "all", prefix + "read", prefix + "write" ), scope( ORDERS, prefix + "read" ),
+                         scope( ORDERS, prefix + "write" ), scope( ORDERS, prefix + "run" ), scope( ORDERS, prefix + "use" ),
+                         scope( ORDERS, prefix + "x" ) ) );
+        when( scopeDescriptorService.getByApplication( SHOP ) ).thenReturn(
+            Scopes.from( scope( SHOP, SHOP + ":edit" ), scope( SHOP, SHOP + ":admin" ) ) );
 
         final WebappDescriptor webapp = mock( WebappDescriptor.class );
         when( webapp.getApiMounts() ).thenReturn( DescriptorKeys.from( DescriptorKey.from( ORDERS, "app" ) ) );
@@ -150,7 +150,7 @@ class ScopeRegistryTest
         @Override
         public Set<String> getSupportedScopes()
         {
-            return Set.of( "global", "xp.read" );
+            return Set.of( "xp.read", "global" );
         }
 
         @Override
@@ -167,7 +167,7 @@ class ScopeRegistryTest
         when( other.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( other, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
-        assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read",
+        assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "global", "com.example.orders:all", "com.example.orders:read",
                                                                                          "com.example.orders:write" );
     }
 
@@ -183,10 +183,20 @@ class ScopeRegistryTest
     {
         final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
         assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ) ), false ).getIds() ).containsExactly(
-            "com.example.orders:run" );
+            "global", "com.example.orders:run" );
         assertThat( service.getScopes( List.of( mapping( management, "/", "!server:snapshot, *" ) ), false ).getIds() ).containsExactly(
-            "com.example.orders:run" );
+            "global", "com.example.orders:run" );
         assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "global", "xp.read" );
+    }
+
+    @Test
+    void a_challenge_names_the_scopes_a_handler_supports_without_the_global_one()
+    {
+        final VirtualHost management = mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/" );
+
+        assertThat( service.getChallengeScopes( management, "/server:snapshot/list" ) ).containsExactly( "xp.read" );
+        assertThat( service.getChallengeScopes( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:snapshot, *" ),
+                                                "/server:snapshot/list" ) ).as( "an API the filter rejects" ).isEmpty();
     }
 
     @Test
@@ -221,17 +231,18 @@ class ScopeRegistryTest
     void a_mapping_supports_the_scopes_its_apis_support_and_those_that_include_them()
     {
         final String web = DispatchConstants.WEB_CONNECTOR;
-        final String[] ordersWeb = {"com.example.orders:all", "com.example.orders:read", "com.example.orders:write"};
+        final String[] ordersWeb = {"global", "com.example.orders:all", "com.example.orders:read", "com.example.orders:write"};
         assertThat( servedBy( web, "/api" ) ).containsExactly( ordersWeb );
-        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read" );
-        assertThat( servedBy( web, "/api/com.example.orders:webwrite" ) ).containsExactly( "com.example.orders:all", "com.example.orders:write" );
+        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( "global", "com.example.orders:all", "com.example.orders:read" );
+        assertThat( servedBy( web, "/api/com.example.orders:webwrite" ) ).containsExactly( "global", "com.example.orders:all", "com.example.orders:write" );
         assertThat( servedBy( web, "/api/com.example.orders:plain" ) ).isEmpty();
-        assertThat( servedBy( web, "/webapp/com.example.orders" ) ).containsExactly( "com.example.orders:use" );
+        assertThat( servedBy( web, "/webapp/com.example.orders" ) ).containsExactly( "global", "com.example.orders:use" );
         assertThat( servedBy( web, "/webapp/com.example.shop" ) ).isEmpty();
-        assertThat( servedBy( web, "/site/shop/master/store" ) ).containsExactly( "com.example.shop:edit" );
-        assertThat( servedBy( web, "/admin" ) ).containsExactly( "com.example.shop:edit", "com.example.shop:admin" );
+        assertThat( servedBy( web, "/webapp" ) ).as( "every web application" ).containsExactly( "global", "com.example.orders:use" );
+        assertThat( servedBy( web, "/site/shop/master/store" ) ).containsExactly( "global", "com.example.shop:edit" );
+        assertThat( servedBy( web, "/admin" ) ).containsExactly( "global", "com.example.shop:edit", "com.example.shop:admin" );
         assertThat( servedBy( web, "/" ) ).as( "everything mounted somewhere on the web endpoint" )
-            .containsExactly( "com.example.orders:all", "com.example.orders:read", "com.example.orders:write", "com.example.orders:use",
+            .containsExactly( "global", "com.example.orders:all", "com.example.orders:read", "com.example.orders:write", "com.example.orders:use",
                               "com.example.shop:edit", "com.example.shop:admin" );
         assertThat( servedBy( web, "/apis" ) ).isEmpty();
     }
@@ -245,7 +256,7 @@ class ScopeRegistryTest
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot" ) ).as( "a mapping onto one API" )
             .containsExactly( "global", "xp.read" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "global", "xp.read" );
-        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/com.example.orders:ops" ) ).containsExactly( "com.example.orders:run" );
+        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/com.example.orders:ops" ) ).containsExactly( "global", "com.example.orders:run" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:other" ) ).isEmpty();
         assertThat( servedBy( DispatchConstants.STATISTICS_CONNECTOR, "/" ) ).isEmpty();
         assertThat( service.getScopes( List.of(), true ).getIds() ).as( "the management endpoint without a mapping of its own" )
@@ -257,7 +268,7 @@ class ScopeRegistryTest
     {
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.WEB_CONNECTOR, "/webapp/com.example.orders" ),
                                                 mapping( DispatchConstants.WEB_CONNECTOR, "/site/shop/master" ) ), false ).getIds() ).containsExactly(
-            "com.example.orders:use", "com.example.shop:edit" );
+            "global", "com.example.orders:use", "com.example.shop:edit" );
         assertThat( service.getScopes( List.of(), false ) ).isEmpty();
     }
 }

@@ -17,6 +17,7 @@ import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.portal.PortalResponse;
 import com.enonic.xp.portal.idprovider.IdProviderControllerExecutionParams;
 import com.enonic.xp.portal.idprovider.IdProviderControllerService;
+import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.auth.AuthenticationInfo;
@@ -36,10 +37,14 @@ public final class IdProviderFilter
 {
     private final IdProviderControllerService idProviderControllerService;
 
+    private final ScopeRegistry scopeRegistry;
+
     @Activate
-    public IdProviderFilter( @Reference final IdProviderControllerService idProviderControllerService )
+    public IdProviderFilter( @Reference final IdProviderControllerService idProviderControllerService,
+                             @Reference final ScopeRegistry scopeRegistry )
     {
         this.idProviderControllerService = idProviderControllerService;
+        this.scopeRegistry = scopeRegistry;
     }
 
     @Override
@@ -51,8 +56,8 @@ public final class IdProviderFilter
 
         // handle401 (interactive login) exists on the web connector only.
         final HttpServletResponse response = DispatchConstants.WEB_CONNECTOR.equals( connector )
-            ? new IdProviderResponseWrapper( idProviderControllerService, req, res )
-            : new BearerChallengeResponseWrapper( req, res );
+            ? new IdProviderResponseWrapper( idProviderControllerService, req, res, scopeRegistry )
+            : new BearerChallengeResponseWrapper( req, res, scopeRegistry );
 
         if ( !ContextAccessor.current().getAuthInfo().isAuthenticated() )
         {

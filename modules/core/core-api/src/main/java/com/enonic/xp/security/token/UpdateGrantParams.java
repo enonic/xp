@@ -1,10 +1,13 @@
 package com.enonic.xp.security.token;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
@@ -26,7 +29,7 @@ public final class UpdateGrantParams
 
     private final String grantId;
 
-    private final @Nullable ImmutableSet<String> scope;
+    private final @Nullable ImmutableMap<String, GrantedScope> scope;
 
     private final @Nullable ImmutableSet<String> audience;
 
@@ -37,7 +40,7 @@ public final class UpdateGrantParams
         this.subject = requireNonNull( builder.subject, "subject is required" );
         checkArgument( this.subject.isUser(), "subject must be a user: %s", this.subject );
         this.grantId = requireNonNull( builder.grantId, "grantId is required" );
-        this.scope = builder.scope == null ? null : builder.scope.build();
+        this.scope = builder.scope == null ? null : ImmutableMap.copyOf( builder.scope );
         this.audience = builder.audience == null ? null : builder.audience.build();
         this.restriction = builder.restriction;
     }
@@ -59,11 +62,22 @@ public final class UpdateGrantParams
     }
 
     /**
-     * The new scopes, or null to keep the grant's.
+     * The identifiers of the new scopes, or null to keep the grant's.
      */
     public @Nullable Set<String> getScope()
     {
-        return scope;
+        return scope == null ? null : scope.keySet();
+    }
+
+    /**
+     * Returns the new scopes. A scope without an application keeps the application the grant has for its identifier,
+     * and is a scope of XP if the grant does not have the identifier.
+     *
+     * @return the new scopes; empty if the change sets none or keeps the grant's
+     */
+    public Set<GrantedScope> getGrantedScopes()
+    {
+        return scope == null ? Set.of() : ImmutableSet.copyOf( scope.values() );
     }
 
     /**
@@ -96,7 +110,7 @@ public final class UpdateGrantParams
 
         private @Nullable String grantId;
 
-        private ImmutableSet.@Nullable Builder<String> scope;
+        private @Nullable Map<String, GrantedScope> scope;
 
         private ImmutableSet.@Nullable Builder<String> audience;
 
@@ -125,16 +139,27 @@ public final class UpdateGrantParams
         }
 
         /**
-         * The new scopes, replacing the grant's. Call with an empty set for none.
+         * Adds new scopes, each with the application it is a scope of; the new scopes replace the grant's. A scope
+         * replaces one added before with the same identifier.
          *
-         * @throws IllegalArgumentException if a scope is not a {@link ScopeNames scope name}
+         * @param grantedScopes the new scopes
+         * @return this builder
+         * @throws IllegalArgumentException if an identifier is not a {@link ScopeNames scope name}
          */
-        public Builder scope( final Iterable<String> scope )
+        public Builder grantedScopes( final Iterable<GrantedScope> grantedScopes )
         {
-            final ImmutableSet.Builder<String> builder = ImmutableSet.builder();
-            scope.forEach( s -> builder.add( ScopeNames.checkScope( s ) ) );
-            this.scope = builder;
+            final Map<String, GrantedScope> scopes = scopes();
+            grantedScopes.forEach( granted -> scopes.put( ScopeNames.checkScope( granted.getId() ), granted ) );
             return this;
+        }
+
+        private Map<String, GrantedScope> scopes()
+        {
+            if ( scope == null )
+            {
+                scope = new LinkedHashMap<>();
+            }
+            return scope;
         }
 
         /**

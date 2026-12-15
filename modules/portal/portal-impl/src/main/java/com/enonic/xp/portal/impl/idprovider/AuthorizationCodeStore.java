@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,10 +16,13 @@ import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Maps;
 
 import org.jspecify.annotations.NullMarked;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.internal.security.MessageDigests;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
@@ -136,11 +140,11 @@ final class AuthorizationCodeStore
      * request must match.
      */
     record IssuedCode(IdProviderKey idProvider, String code, String clientId, String redirectUri, String codeChallenge, PrincipalKey subject,
-                      Set<String> scope, Set<String> audience, RoleRestriction restriction)
+                      Map<String, ApplicationKey> scope, Set<String> audience, RoleRestriction restriction)
     {
         IssuedCode
         {
-            scope = ImmutableSet.copyOf( scope );
+            scope = ImmutableMap.copyOf( scope );
             audience = ImmutableSet.copyOf( audience );
         }
 
@@ -153,7 +157,7 @@ final class AuthorizationCodeStore
             value.put( "redirectUri", redirectUri );
             value.put( "codeChallenge", codeChallenge );
             value.put( "subject", subject.toString() );
-            value.put( "scope", new ArrayList<>( scope ) );
+            value.put( "scope", new LinkedHashMap<>( Maps.transformValues( scope, ApplicationKey::toString ) ) );
             value.put( "audience", new ArrayList<>( audience ) );
             value.put( "principals", switch ( restriction )
             {
@@ -170,7 +174,7 @@ final class AuthorizationCodeStore
             return new IssuedCode( IdProviderKey.from( (String) value.get( "idProvider" ) ), (String) value.get( "code" ),
                                    (String) value.get( "clientId" ), (String) value.get( "redirectUri" ), (String) value.get( "codeChallenge" ),
                                    PrincipalKey.from( (String) value.get( "subject" ) ),
-                                   ImmutableSet.copyOf( (List<String>) value.get( "scope" ) ),
+                                   Maps.transformValues( (Map<String, String>) value.get( "scope" ), ApplicationKey::from ),
                                    ImmutableSet.copyOf( (List<String>) value.get( "audience" ) ), principals == null
                                        ? RoleRestriction.none()
                                        : RoleRestriction.to( principals.stream().map( PrincipalKey::from ).collect( PrincipalKeys.collector() ) ) );
@@ -260,9 +264,10 @@ final class AuthorizationCodeStore
     }
 
     /**
-     * Issues a code for an approved request, with what consent fixed.
+     * Issues a code for an approved request, with what consent fixed: the approved scopes, each with the application
+     * it is a scope of.
      */
-    IssuedCode issue( final PendingAuthorization request, final PrincipalKey subject, final Set<String> approvedScope,
+    IssuedCode issue( final PendingAuthorization request, final PrincipalKey subject, final Map<String, ApplicationKey> approvedScope,
                       final RoleRestriction restriction )
     {
         final IssuedCode issued =

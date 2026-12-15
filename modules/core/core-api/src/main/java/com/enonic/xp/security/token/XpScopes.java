@@ -11,16 +11,16 @@ import com.enonic.xp.app.ApplicationKey;
 /**
  * Defines the scopes that are built into XP.
  * <p>
- * {@link #GLOBAL} grants unrestricted access. {@link #XP_READ} grants read access to everything that XP itself
- * provides. The other scopes are named {@code <area>} or {@code <area>.read}. An
- * area has a scope only where access to it remains limited to that area. Modifying applications or users is
- * equivalent to unrestricted access, therefore those areas have a read scope only.
+ * {@link #GLOBAL} grants unrestricted access, including every scope that is defined by an application.
+ * {@link #XP_READ} grants read access to everything that XP itself provides. The other scopes are named {@code <area>} or {@code <area>.read}. An area has a scope only where access to it remains limited
+ * to that area. Modifying applications or users is equivalent to unrestricted access, therefore those areas have a
+ * read scope only.
  * <p>
  * The management APIs require these scopes. A read request requires the read scope of the area of the API. Any other
  * request requires the scope of the area, or {@link #GLOBAL} if the area has no such scope. An API that belongs to
  * no area requires {@link #XP_READ} for a read request and {@link #GLOBAL} for any other request. An API of an application may require these scopes as well.
  * <p>
- * The scope identifiers have no application prefix. The scopes belong to the {@link ApplicationKey#SYSTEM system}
+ * The scope identifiers are {@link #isReserved reserved}. The scopes belong to the {@link ApplicationKey#SYSTEM system}
  * application, which provides their localized titles and descriptions. The titles and descriptions defined in this
  * class are used when no localized phrase is available.
  */
@@ -29,7 +29,7 @@ import com.enonic.xp.app.ApplicationKey;
 public final class XpScopes
 {
     /**
-     * Unrestricted access. Includes every other built-in scope.
+     * Unrestricted access. Includes every other scope, including scopes that are defined by applications.
      */
     public static final String GLOBAL = "global";
 
@@ -58,6 +58,8 @@ public final class XpScopes
      */
     public static final String IAM_READ = "iam.read";
 
+    private static final Set<String> AREAS = Set.of( "global", "xp", "cms", "app", "iam" );
+
     private static final Scopes ALL = build();
 
     private XpScopes()
@@ -72,6 +74,20 @@ public final class XpScopes
     public static Scopes all()
     {
         return ALL;
+    }
+
+    /**
+     * Checks whether a scope identifier is reserved for XP. An identifier is reserved if it is the name of a built-in
+     * area ({@code <area>}) or starts with the name of a built-in area followed by a dot ({@code <area>.<name>}),
+     * regardless of whether a scope with that identifier is currently defined. An application cannot define a scope
+     * with a reserved identifier.
+     *
+     * @param id the scope identifier
+     * @return {@code true} if the identifier is reserved, {@code false} otherwise
+     */
+    public static boolean isReserved( final String id )
+    {
+        return AREAS.contains( id.split( "\\.", 2 )[0] );
     }
 
     private static Scopes build()

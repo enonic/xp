@@ -9,6 +9,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.app.ApplicationKey;
+import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.core.impl.security.InMemorySharedMapService;
 import com.enonic.xp.core.impl.security.token.GrantNodes.GrantNode;
 import com.enonic.xp.node.EditableNode;
@@ -20,6 +22,7 @@ import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.token.Grant;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.UpdateGrantParams;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,21 +71,45 @@ class GrantServiceImplTest
         service.activate( Map.of() );
         final Instant now = Instant.now();
         final GrantNode stored =
-            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Set.of( "read" ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of( "read", ApplicationKey.from( "com.example.orders" ) ),
+                           RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
                            "hash", new byte[32], 0, null, null );
         when( nodeService.getById( NodeId.from( "g1" ) ) ).thenReturn( node( stored ) );
         when( nodeService.update( any( UpdateNodeParams.class ) ) ).thenAnswer( invocation -> {
-            final EditableNode editable = new EditableNode( node( stored.changed( stored.scope(), Set.of( "api", "admin" ), stored.restriction() ) ) );
+            final EditableNode editable = new EditableNode( node( stored.changed( stored.grantedScopes(), Set.of( "api", "admin" ), stored.restriction() ) ) );
             invocation.<UpdateNodeParams>getArgument( 0 ).getEditor().edit( editable );
             return editable.build();
         } );
 
         final Optional<Grant> updated =
-            service.update( UpdateGrantParams.create().subject( USER ).grantId( "g1" ).scope( Set.of( "read", "write" ) ).build() );
+            service.update( UpdateGrantParams.create().subject( USER ).grantId( "g1" ).grantedScopes( Set.of( "read", "write" ).stream().map( GrantedScope::of ).toList() ).build() );
 
         assertThat( updated ).isPresent();
         assertThat( updated.get().getScope() ).containsExactlyInAnyOrder( "read", "write" );
         assertThat( updated.get().getAudience() ).as( "the audience the other writer set is kept" ).containsExactlyInAnyOrder( "api", "admin" );
+        assertThat( updated.get().getGrantedScopes() ).as( "a scope that stays keeps its application, a new one is XP's" )
+            .containsOnly( GrantedScope.of( "read", ApplicationKey.from( "com.example.orders" ) ), GrantedScope.of( "write", ApplicationKey.SYSTEM ) );
+    }
+
+    @Test
+    void a_grant_keeps_the_applications_of_its_scopes_in_its_node()
+    {
+        final Instant now = Instant.parse( "2026-01-01T00:00:00Z" );
+        final ApplicationKey orders = ApplicationKey.from( "com.example.orders" );
+        final GrantNode stored =
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of( "read", orders, "cms.read", ApplicationKey.SYSTEM ), RoleRestriction.none(), now,
+                           now, now.plusSeconds( 3600 ), "hash", new byte[32], 0, null, null );
+
+        final GrantNode read = GrantNode.from( node( stored ) );
+        assertThat( read.toGrant().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
+        assertThat( read.toGrant().getGrantedScopes() ).containsOnly( GrantedScope.of( "read", orders ), GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ) );
+        assertThat( read.rotated( "next", now, null ).scope() ).as( "rotation keeps them" ).isEqualTo( read.scope() );
+        assertThat( read.changed( Set.of( GrantedScope.of( "cms.read" ) ), read.audience(), read.restriction() ).scope() ).as(
+            "a scope that goes takes its application with it" ).containsOnlyKeys( "cms.read" );
+        final ApplicationKey bookings = ApplicationKey.from( "com.example.bookings" );
+        assertThat( read.changed( Set.of( GrantedScope.of( "read" ), GrantedScope.of( "book", bookings ), GrantedScope.of( "cms" ) ), read.audience(), read.restriction() )
+                        .scope() ).as( "an added scope takes the application the change names" )
+            .containsOnly( Map.entry( "read", orders ), Map.entry( "book", bookings ), Map.entry( "cms", ApplicationKey.SYSTEM ) );
     }
 
     @Test
@@ -90,7 +117,7 @@ class GrantServiceImplTest
     {
         final Instant now = Instant.parse( "2026-01-01T00:00:00Z" );
         final GrantNode bound =
-            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Set.of( "read" ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of( "read", ApplicationKey.SYSTEM ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
                            "hash", new byte[32], 0, null, "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" );
 
         final GrantNode read = GrantNode.from( node( bound ) );
@@ -100,10 +127,26 @@ class GrantServiceImplTest
         assertThat( read.changed( Set.of(), Set.of(), RoleRestriction.none() ).keyThumbprint() ).isEqualTo( read.keyThumbprint() );
 
         final GrantNode unbound =
-            new GrantNode( "g2", USER, "cli", Set.of( "api" ), Set.of( "read" ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
+            new GrantNode( "g2", USER, "cli", Set.of( "api" ), Map.of( "read", ApplicationKey.SYSTEM ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
                            "hash", new byte[32], 0, null, null );
         assertThat( unbound.toData().getRoot().hasProperty( "jkt" ) ).isFalse();
         assertThat( GrantNode.from( node( unbound ) ).toGrant().getKeyThumbprint() ).isNull();
+    }
+
+    @Test
+    void a_grant_whose_node_holds_scopes_as_identifiers_reads_them_as_scopes_of_xp()
+    {
+        final Instant now = Instant.parse( "2026-01-01T00:00:00Z" );
+        final GrantNode stored =
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of(), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ), "hash",
+                           new byte[32], 0, null, null );
+        final PropertyTree data = stored.toData();
+        data.removeProperties( "scope" );
+        data.addStrings( "scope", "cms.read", "read" );
+        final Node legacy = Node.create( node( stored ) ).data( data ).build();
+
+        assertThat( GrantNode.from( legacy ).toGrant().getGrantedScopes() ).containsOnly( GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ),
+                                                                                          GrantedScope.of( "read", ApplicationKey.SYSTEM ) );
     }
 
     private static Node node( final GrantNode grant )

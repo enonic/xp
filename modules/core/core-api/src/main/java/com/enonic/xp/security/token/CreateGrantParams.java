@@ -1,14 +1,18 @@
 package com.enonic.xp.security.token;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleRestriction;
 
@@ -29,7 +33,7 @@ public final class CreateGrantParams
 
     private final ImmutableSet<String> audience;
 
-    private final ImmutableSet<String> scope;
+    private final ImmutableMap<String, GrantedScope> scope;
 
     private final RoleRestriction restriction;
 
@@ -44,7 +48,7 @@ public final class CreateGrantParams
         this.clientId = requireNonNull( builder.clientId, "clientId is required" );
         checkArgument( !this.clientId.isBlank(), "clientId must not be blank" );
         this.audience = builder.audience.build();
-        this.scope = builder.scope.build();
+        this.scope = ImmutableMap.copyOf( builder.scope );
         this.restriction = builder.restriction;
         this.ttl = builder.ttl;
         checkArgument( ttl == null || ( !ttl.isNegative() && !ttl.isZero() ), "ttl must be positive: %s", ttl );
@@ -82,7 +86,18 @@ public final class CreateGrantParams
      */
     public Set<String> getScope()
     {
-        return scope;
+        return scope.keySet();
+    }
+
+    /**
+     * Returns the approved scopes, each with the application it is a scope of. The scopes of XP belong to
+     * {@link ApplicationKey#SYSTEM}.
+     *
+     * @return the approved scopes; empty for none
+     */
+    public Set<GrantedScope> getGrantedScopes()
+    {
+        return ImmutableSet.copyOf( scope.values() );
     }
 
     /**
@@ -129,7 +144,7 @@ public final class CreateGrantParams
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
-        private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
+        private final Map<String, GrantedScope> scope = new LinkedHashMap<>();
 
         private RoleRestriction restriction = RoleRestriction.none();
 
@@ -178,27 +193,19 @@ public final class CreateGrantParams
         }
 
         /**
-         * Adds approved scopes.
+         * Adds approved scopes, each with the application it is a scope of. A scope without an application is a scope
+         * of XP. A scope replaces one added before with the same identifier.
          *
-         * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
+         * @param grantedScopes the approved scopes
+         * @return this builder
+         * @throws IllegalArgumentException if an identifier is not a {@link ScopeNames scope name}
          */
-        public Builder scope( final Iterable<String> scope )
+        public Builder grantedScopes( final Iterable<GrantedScope> grantedScopes )
         {
-            scope.forEach( s -> this.scope.add( ScopeNames.checkScope( s ) ) );
-            return this;
-        }
-
-        /**
-         * Adds approved scopes.
-         *
-         * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
-         */
-        public Builder scope( final String... scope )
-        {
-            for ( String s : scope )
-            {
-                this.scope.add( ScopeNames.checkScope( s ) );
-            }
+            grantedScopes.forEach( granted -> this.scope.put( ScopeNames.checkScope( granted.getId() ), GrantedScope.of( granted.getId(),
+                                                                                                                       granted.getApplication()
+                                                                                                                           .orElse(
+                                                                                                                               ApplicationKey.SYSTEM ) ) ) );
             return this;
         }
 

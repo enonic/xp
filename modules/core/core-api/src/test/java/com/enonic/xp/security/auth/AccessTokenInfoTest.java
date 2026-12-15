@@ -5,6 +5,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.security.token.GrantedScope;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -37,8 +39,8 @@ class AccessTokenInfoTest
             .issuer( "https://issuer.example" )
             .clientId( "cli" )
             .grantId( "grant-1" )
-            .scope( List.of( "content:read" ) )
-            .scope( List.of( "content:read", "profile" ) )
+            .grantedScopes( List.of( "content:read" ).stream().map( GrantedScope::of ).toList() )
+            .grantedScopes( List.of( "content:read", "profile" ).stream().map( GrantedScope::of ).toList() )
             .audience( List.of( "xp-api" ) )
             .build();
         assertEquals( "cli", info.getClientId() );
@@ -50,12 +52,12 @@ class AccessTokenInfoTest
     @Test
     void equality_is_by_value()
     {
-        final AccessTokenInfo a = AccessTokenInfo.create().issuer( "xp" ).scope( Set.of( "a", "b" ) ).audience( Set.of( "api" ) ).build();
-        final AccessTokenInfo b = AccessTokenInfo.create().issuer( "xp" ).scope( List.of( "b", "a" ) ).audience( Set.of( "api" ) ).build();
+        final AccessTokenInfo a = AccessTokenInfo.create().issuer( "xp" ).grantedScopes( Set.of( "a", "b" ).stream().map( GrantedScope::of ).toList() ).audience( Set.of( "api" ) ).build();
+        final AccessTokenInfo b = AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( "b", "a" ).stream().map( GrantedScope::of ).toList() ).audience( Set.of( "api" ) ).build();
         assertEquals( a, b );
         assertEquals( a.hashCode(), b.hashCode() );
-        assertNotEquals( a, AccessTokenInfo.create().issuer( "other" ).scope( Set.of( "a", "b" ) ).audience( Set.of( "api" ) ).build() );
-        assertNotEquals( a, AccessTokenInfo.create().issuer( "xp" ).scope( Set.of( "a" ) ).audience( Set.of( "api" ) ).build() );
+        assertNotEquals( a, AccessTokenInfo.create().issuer( "other" ).grantedScopes( Set.of( "a", "b" ).stream().map( GrantedScope::of ).toList() ).audience( Set.of( "api" ) ).build() );
+        assertNotEquals( a, AccessTokenInfo.create().issuer( "xp" ).grantedScopes( Set.of( "a" ).stream().map( GrantedScope::of ).toList() ).audience( Set.of( "api" ) ).build() );
         assertTrue( a.toString().contains( "issuer=xp" ) );
     }
 }

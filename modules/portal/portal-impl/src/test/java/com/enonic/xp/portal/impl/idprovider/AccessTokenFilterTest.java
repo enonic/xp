@@ -18,8 +18,10 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
+import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
@@ -36,6 +38,7 @@ import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.AccessTokenVerification;
 import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.VerifyAccessTokenParams;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
@@ -67,6 +70,8 @@ class AccessTokenFilterTest
 
     private final SecurityService securityService = mock( SecurityService.class );
 
+    private final ScopeRegistry scopeRegistry = mock( ScopeRegistry.class );
+
     private final HttpServletRequest request = mock( HttpServletRequest.class );
 
     private final HttpServletResponse response = mock( HttpServletResponse.class );
@@ -92,8 +97,9 @@ class AccessTokenFilterTest
     @BeforeEach
     void setUp()
     {
-        filter = new AccessTokenFilter( accessTokenService, grantService, securityService, new InMemorySharedMapService(),
+        filter = new AccessTokenFilter( accessTokenService, grantService, securityService, scopeRegistry, new InMemorySharedMapService(),
                                         Clock.fixed( now, ZoneOffset.UTC ) );
+        when( accessTokenService.getIssuer() ).thenReturn( "xp" );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer xp-token" );
         when( accessTokenService.verify( token( "xp-token" ) ) ).thenReturn( new AccessTokenVerification.Verified( claims ) );
         when( grantService.get( ALICE, "grant-1" ) ).thenReturn( Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ) ) ) );
@@ -110,11 +116,16 @@ class AccessTokenFilterTest
 
     private Grant grant( final RoleRestriction restriction, final Set<String> audience )
     {
+        return grant( restriction, audience, Set.of( "content:read" ) );
+    }
+
+    private Grant grant( final RoleRestriction restriction, final Set<String> audience, final Set<String> scope )
+    {
         return Grant.create()
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "my-cli" )
-            .scope( Set.of( "content:read" ) )
+            .grantedScopes( scope.stream().map( GrantedScope::of ).toList() )
             .audience( audience )
             .restriction( restriction )
             .createdAt( now )
@@ -150,6 +161,38 @@ class AccessTokenFilterTest
     }
 
     @Test
+    void the_applications_of_the_grants_scopes_are_carried()
+        throws Exception
+    {
+        final ApplicationKey orders = ApplicationKey.from( "com.example.orders" );
+        final Grant granted = grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api" ), Set.of( "read", "cms.read" ) );
+        final Grant stored = Grant.create()
+            .id( granted.getId() )
+            .subject( granted.getSubject() )
+            .clientId( granted.getClientId() )
+            .audience( granted.getAudience() )
+            .grantedScopes( granted.getScope().stream().map( GrantedScope::of ).toList() )
+            .grantedScopes( List.of( GrantedScope.of( "read", orders ) ) )
+            .restriction( granted.getRestriction() )
+            .createdAt( granted.getCreatedAt() )
+            .rotatedAt( granted.getRotatedAt() )
+            .expiresAt( granted.getExpiresAt() )
+            .build();
+        when( grantService.get( ALICE, "grant-1" ) ).thenReturn( Optional.of( stored ) );
+        final AuthenticationInfo[] seen = new AuthenticationInfo[1];
+        org.mockito.Mockito.doAnswer( i -> {
+            seen[0] = ContextAccessor.current().getAuthInfo();
+            return null;
+        } ).when( chain ).doFilter( any(), any() );
+
+        run();
+
+        assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
+        assertThat( seen[0].getAccessToken().getGrantedScopes() ).containsOnly( GrantedScope.of( "read", orders ),
+                                                                                GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ) );
+    }
+
+    @Test
     void valid_token_authenticates_the_request()
         throws Exception
     {
@@ -165,7 +208,13 @@ class AccessTokenFilterTest
         assertThat( seen[0].isAuthenticated() ).isTrue();
         assertThat( seen[0].getUser().getKey() ).isEqualTo( ALICE );
         assertThat( seen[0].getAccessToken() ).isEqualTo(
-            AccessTokenInfo.create().issuer( "xp" ).clientId( "my-cli" ).grantId( "grant-1" ).scope( Set.of( "content:read" ) ).audience( Set.of( "api" ) ).build() );
+            AccessTokenInfo.create()
+                .issuer( "xp" )
+                .clientId( "my-cli" )
+                .grantId( "grant-1" )
+                .grantedScopes( List.of( GrantedScope.of( "content:read", ApplicationKey.SYSTEM ) ) )
+                .audience( Set.of( "api" ) )
+                .build() );
 
         final ArgumentCaptor<AuthenticationToken> token = ArgumentCaptor.forClass( AuthenticationToken.class );
         verify( securityService ).authenticate( token.capture() );
@@ -564,7 +613,7 @@ class AccessTokenFilterTest
                                                                                   .id( "grant-1" )
                                                                                   .subject( ALICE )
                                                                                   .clientId( "my-cli" )
-                                                                                  .scope( Set.of( "content:read" ) )
+                                                                                  .grantedScopes( Set.of( "content:read" ).stream().map( GrantedScope::of ).toList() )
                                                                                   .audience( Set.of( "api" ) )
                                                                                   .createdAt( now )
                                                                                   .rotatedAt( now )

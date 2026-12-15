@@ -23,6 +23,7 @@ import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.security.auth.AuthenticationToken;
 import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.auth.EmailPasswordAuthToken;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.session.Session;
 import com.enonic.xp.session.SessionMock;
 import com.enonic.xp.testing.ScriptTestSupport;
@@ -198,7 +199,7 @@ class LoginHandlerTest
         assertEquals( AccessTokenInfo.create()
                           .issuer( "https://issuer.example" )
                           .clientId( "cli" )
-                          .scope( Set.of( "content:read", "profile", "unknown" ) )
+                          .grantedScopes( Set.of( "content:read", "profile", "unknown" ).stream().map( GrantedScope::of ).toList() )
                           .audience( Set.of( "xp-api" ) )
                           .build(), loggedIn.getAccessToken() );
         assertNull( loggedIn.getAccessToken().getGrantId() );

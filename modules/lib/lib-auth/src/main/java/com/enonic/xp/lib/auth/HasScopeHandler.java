@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 import org.jspecify.annotations.NullMarked;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.security.token.ScopeService;
@@ -14,6 +15,8 @@ public final class HasScopeHandler
 {
     private Supplier<ScopeService> scopeService;
 
+    private ApplicationKey application;
+
     private String scope;
 
     public void setScope( final String scope )
@@ -23,7 +26,7 @@ public final class HasScopeHandler
 
     public boolean hasScope()
     {
-        return this.scopeService.get().hasScope( this.scope );
+        return this.scopeService.get().hasScope( this.application, this.scope );
     }
 
     public String insufficientScopeChallenge()
@@ -35,5 +38,6 @@ public final class HasScopeHandler
     public void initialize( final BeanContext context )
     {
         this.scopeService = context.getService( ScopeService.class );
+        this.application = context.getApplicationKey();
     }
 }

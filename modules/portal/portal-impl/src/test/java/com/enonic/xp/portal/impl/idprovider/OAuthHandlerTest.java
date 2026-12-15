@@ -58,6 +58,7 @@ import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
 import com.enonic.xp.security.token.GrantTypes;
 import com.enonic.xp.security.token.GrantWithRefreshToken;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.Grants;
 import com.enonic.xp.security.token.IssueAccessTokenParams;
 import com.enonic.xp.security.token.RegisterClientParams;
@@ -206,7 +207,7 @@ class OAuthHandlerTest
                 .id( "grant-1" )
                 .subject( params.getSubject() )
                 .clientId( params.getClientId() )
-                .scope( params.getScope() )
+                .grantedScopes( params.getScope().stream().map( GrantedScope::of ).toList() )
                 .audience( params.getAudience() )
                 .restriction( params.getRestriction() )
                 .createdAt( now )
@@ -872,7 +873,7 @@ class OAuthHandlerTest
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .scope( Set.of( "content:read" ) )
+            .grantedScopes( Set.of( "content:read" ).stream().map( GrantedScope::of ).toList() )
             .audience( Set.of( "api" ) )
             .restriction( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ) )
             .createdAt( now )
@@ -1297,7 +1298,7 @@ class OAuthHandlerTest
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .scope( Set.of() )
+            .grantedScopes( Set.of() )
             .audience( Set.of( "api" ) )
             .restriction( RoleRestriction.none() )
             .createdAt( now )
@@ -1336,7 +1337,7 @@ class OAuthHandlerTest
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .scope( Set.of() )
+            .grantedScopes( Set.of() )
             .audience( Set.of( "api" ) )
             .restriction( RoleRestriction.none() )
             .createdAt( now )
@@ -1408,7 +1409,7 @@ class OAuthHandlerTest
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .scope( Set.of() )
+            .grantedScopes( Set.of() )
             .audience( Set.of( "api", "mgmt", "https://x.example.com/api/mcp" ) )
             .restriction( RoleRestriction.none() )
             .createdAt( now )
@@ -1452,7 +1453,7 @@ class OAuthHandlerTest
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .scope( Set.of() )
+            .grantedScopes( Set.of() )
             .audience( audience )
             .restriction( RoleRestriction.none() )
             .createdAt( now )
@@ -1729,7 +1730,7 @@ class OAuthHandlerTest
             .id( id )
             .subject( ALICE )
             .clientId( clientId )
-            .scope( Set.of( scope ) )
+            .grantedScopes( Set.of( scope ).stream().map( GrantedScope::of ).toList() )
             .audience( audience )
             .restriction( RoleRestriction.none() )
             .createdAt( now )
@@ -1798,6 +1799,28 @@ class OAuthHandlerTest
             .extracting( e -> ( (WebException) e ).getStatus() )
             .isEqualTo( HttpStatus.METHOD_NOT_ALLOWED );
         verify( grantService, never() ).revoke( any(), any() );
+    }
+
+    @Test
+    void a_grant_records_the_application_of_each_scope_an_application_defines()
+        throws Exception
+    {
+        final ApplicationKey orders = ApplicationKey.from( "com.example.orders" );
+        declared( Scopes.from( Scope.create().id( "cms.read" ).application( ApplicationKey.SYSTEM ).build(),
+                               Scope.create().id( "read" ).application( orders ).build() ) );
+        final JsonNode issued = body(
+            handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "read cms.read" ) ), IDP,
+                            "device/code", UNRESTRICTED ) );
+        approve( UNRESTRICTED, issued.get( "user_code" ).asText(), "read", "cms.read" );
+
+        handler.handle( request( HttpMethod.POST, "token",
+                                 Map.of( "grant_type", OAuthHandler.DEVICE_CODE_GRANT, "device_code", issued.get( "device_code" ).asText(),
+                                         "client_id", "cli" ) ), IDP, "token", UNRESTRICTED );
+        final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
+        verify( grantService ).create( grant.capture() );
+        assertThat( grant.getValue().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
+        assertThat( grant.getValue().getGrantedScopes() ).containsOnly( GrantedScope.of( "read", orders ),
+                                                                        GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ) );
     }
 
     @Test
@@ -2428,7 +2451,7 @@ class OAuthHandlerTest
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .scope( Set.of( "content:read" ) )
+            .grantedScopes( Set.of( "content:read" ).stream().map( GrantedScope::of ).toList() )
             .audience( Set.of( "api" ) )
             .restriction( RoleRestriction.none() )
             .createdAt( now )

@@ -7,20 +7,24 @@ import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
 import com.google.common.collect.ImmutableSet;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleRestriction;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
+import com.enonic.xp.security.token.GrantedScope;
 
 import static java.util.Objects.requireNonNull;
 
@@ -168,12 +172,20 @@ public final class AuthenticationInfo
             oos.writeObject( accessToken.getGrantId() );
             oos.writeObject( accessToken.getScope().toArray( String[]::new ) );
             oos.writeObject( accessToken.getAudience().toArray( String[]::new ) );
+            final List<GrantedScope> ofApplications =
+                accessToken.getGrantedScopes().stream().filter( granted -> granted.getApplication().isPresent() ).toList();
+            oos.writeInt( ofApplications.size() );
+            for ( GrantedScope granted : ofApplications )
+            {
+                oos.writeUTF( granted.getId() );
+                oos.writeUTF( granted.getApplication().orElseThrow().toString() );
+            }
         }
     }
 
     /**
-     * The actor, the restriction and the access token were added later, in that order. A stream
-     * written before any of them ends early and reads without them.
+     * The actor, the restriction, the access token and the applications of the token's scopes were added later, in
+     * that order. A stream written before any of them ends early and reads without them.
      */
     private static PrincipalKey deserializeActor( final ObjectInputStream ois )
         throws IOException
@@ -229,9 +241,31 @@ public final class AuthenticationInfo
             .issuer( ois.readUTF() )
             .clientId( (String) ois.readObject() )
             .grantId( (String) ois.readObject() )
-            .scope( List.of( (String[]) ois.readObject() ) )
+            .grantedScopes( Stream.of( (String[]) ois.readObject() ).map( GrantedScope::of ).toList() )
             .audience( List.of( (String[]) ois.readObject() ) )
+            .grantedScopes( deserializeGrantedScopes( ois ) )
             .build();
+    }
+
+    private static List<GrantedScope> deserializeGrantedScopes( final ObjectInputStream ois )
+        throws IOException
+    {
+        final int size;
+        try
+        {
+            size = ois.readInt();
+        }
+        catch ( EOFException e )
+        {
+            return List.of();
+        }
+        final List<GrantedScope> ofApplications = new ArrayList<>();
+        for ( int i = 0; i < size; i++ )
+        {
+            final String scope = ois.readUTF();
+            ofApplications.add( GrantedScope.of( scope, ApplicationKey.from( ois.readUTF() ) ) );
+        }
+        return ofApplications;
     }
 
     private void serializeUser( final ObjectOutputStream oos, final User user )

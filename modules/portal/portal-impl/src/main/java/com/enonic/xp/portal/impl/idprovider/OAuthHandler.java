@@ -22,6 +22,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.osgi.service.component.annotations.Activate;
@@ -61,6 +62,7 @@ import com.enonic.xp.security.token.CreateGrantParams;
 import com.enonic.xp.security.token.Grant;
 import com.enonic.xp.security.token.GrantService;
 import com.enonic.xp.security.token.GrantTypes;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.GrantWithRefreshToken;
 import com.enonic.xp.security.token.IssueAccessTokenParams;
 import com.enonic.xp.security.token.RedeemRefreshTokenParams;
@@ -171,6 +173,8 @@ public class OAuthHandler
 
     private final IdProviderControllerService idProviderControllerService;
 
+    private final TokenReach tokenReach;
+
     private final DeviceCodeStore store;
 
     private final AuthorizationCodeStore codes;
@@ -204,6 +208,7 @@ public class OAuthHandler
         this.scopeService = scopeService;
         this.localeService = localeService;
         this.virtualHostService = virtualHostService;
+        this.tokenReach = new TokenReach( virtualHostService, accessTokenService );
         this.idProviderControllerService = idProviderControllerService;
         this.store = new DeviceCodeStore( sharedMapService, clock );
         this.codes = new AuthorizationCodeStore( sharedMapService, clock );
@@ -483,8 +488,8 @@ public class OAuthHandler
         return render( request, idProvider,
                        OAuthConsentContext.Confirm.forCode( idProvider, user.get(), pending.id(), clientId, client.get(),
                                                            accessTokenService.isSelfRegisteredClientId( clientId ),
-                                                           pending.scope(), pending.audience(), localizedScopes( request ),
-                                                           heldScopes( user.get().getKey(), clientId, pending.audience() ),
+                                                           pending.scope(), pending.audience(), localizedScopes( request, idProvider, pending.audience() ),
+                                                           heldScopes( request, idProvider, user.get().getKey(), clientId, pending.audience() ),
                                                            csrfToken( user.get().getKey() ), pending.redirectUri() ) );
     }
 
@@ -525,8 +530,8 @@ public class OAuthHandler
             return render( request, idProvider,
                            OAuthConsentContext.Confirm.forCode( idProvider, user.get(), p.id(), p.clientId(), client,
                                                                accessTokenService.isSelfRegisteredClientId( p.clientId() ), p.scope(),
-                                                               p.audience(), localizedScopes( request ),
-                                                               heldScopes( user.get().getKey(), p.clientId(), p.audience() ),
+                                                               p.audience(), localizedScopes( request, idProvider, p.audience() ),
+                                                               heldScopes( request, idProvider, user.get().getKey(), p.clientId(), p.audience() ),
                                                                csrfToken( user.get().getKey() ), p.redirectUri() ) );
         }
         final AuthorizationCodeStore.PendingAuthorization pending = taken.get();
@@ -548,7 +553,8 @@ public class OAuthHandler
             return redirectError( pending.redirectUri(), pending.state(), "access_denied", "No permission was kept" );
         }
         final RoleRestriction restriction = ContextAccessor.current().getAuthInfo().getRestriction();
-        final AuthorizationCodeStore.IssuedCode issued = codes.issue( pending, user.get().getKey(), kept, restriction );
+        final AuthorizationCodeStore.IssuedCode issued =
+            codes.issue( pending, user.get().getKey(), scopeApplications( known, kept ), restriction );
         final Map<String, String> params = new LinkedHashMap<>();
         params.put( "code", issued.code() );
         if ( pending.state() != null )
@@ -594,7 +600,7 @@ public class OAuthHandler
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "The code was not issued to this client, redirect_uri and verifier" );
         }
-        final PortalResponse beyond = beyondClient( client.get(), issued.scope(), issued.audience() );
+        final PortalResponse beyond = beyondClient( client.get(), issued.scope().keySet(), issued.audience() );
         if ( beyond != null )
         {
             return beyond;
@@ -611,7 +617,7 @@ public class OAuthHandler
         final GrantWithRefreshToken grant = grantService.create( CreateGrantParams.create()
                                                                      .subject( issued.subject() )
                                                                      .clientId( issued.clientId() )
-                                                                     .scope( issued.scope() )
+                                                                     .grantedScopes( grantedScopes( issued.scope() ) )
                                                                      .audience( issued.audience() )
                                                                      .restriction( issued.restriction() )
                                                                      .ttl( client.get().getGrantTtl() )
@@ -851,8 +857,8 @@ public class OAuthHandler
                        OAuthConsentContext.Confirm.forDevice( idProvider, user.get(), DeviceCodeStore.formatUserCode( p.userCode() ),
                                                              p.clientId(), client.get(),
                                                              accessTokenService.isSelfRegisteredClientId( p.clientId() ),
-                                                             p.scope(), p.audience(), localizedScopes( request ),
-                                                             heldScopes( user.get().getKey(), p.clientId(), p.audience() ),
+                                                             p.scope(), p.audience(), localizedScopes( request, idProvider, p.audience() ),
+                                                             heldScopes( request, idProvider, user.get().getKey(), p.clientId(), p.audience() ),
                                                              csrfToken( user.get().getKey() ) ) );
     }
 
@@ -890,7 +896,7 @@ public class OAuthHandler
         kept.retainAll( known.getIds() );
         final boolean granted = approve && ( pending.get().scope().isEmpty() || ( known.isNotEmpty() && !kept.isEmpty() ) );
         final RoleRestriction restriction = ContextAccessor.current().getAuthInfo().getRestriction();
-        return switch ( store.resolve( idProvider, userCode, granted, user.get().getKey(), kept, restriction ) )
+        return switch ( store.resolve( idProvider, userCode, granted, user.get().getKey(), scopeApplications( known, kept ), restriction ) )
         {
             case GONE -> render( request, idProvider, new OAuthConsentContext.Enter( idProvider, user.get(), OAuthConsentContext.INVALID_CODE ) );
             case SHOWN_TO_ANOTHER -> verificationPage( request, idProvider, settings );
@@ -903,25 +909,55 @@ public class OAuthHandler
      * include. A login holds an audience the way a refresh does: the audience itself or a URL above it.
      * The consent page marks them, so the user sees what a request adds.
      */
-    private Set<String> heldScopes( final PrincipalKey user, final String clientId, final Set<String> audience )
+    private Set<String> heldScopes( final PortalRequest request, final IdProviderKey idProvider, final PrincipalKey user,
+                                    final String clientId, final Set<String> audience )
     {
-        final Scopes known = scopeService.getScopes();
+        final Scopes known = scopesFor( request, idProvider, audience );
         final Set<String> held = new LinkedHashSet<>();
         grantService.list( user )
             .stream()
             .filter( grant -> grant.getClientId().equals( clientId ) && audience.stream()
                 .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
-            .forEach( grant -> held.addAll( known.expand( grant.getScope() ) ) );
+            .forEach( grant -> held.addAll( known.expand( grant.getGrantedScopes()
+                                                              .stream()
+                                                              .filter( granted -> known.get( granted.getId() )
+                                                                  .map( scope -> Objects.requireNonNullElse( scope.getApplication(),
+                                                                                                             ApplicationKey.SYSTEM ) )
+                                                                  .equals( granted.getApplication() ) )
+                                                              .map( GrantedScope::getId )
+                                                              .collect( Collectors.toSet() ) ) ) );
         return held;
     }
 
     /**
-     * The declared scopes as the consent page shows them: a title or description that names a phrase
-     * of its application is worded in the language the browser prefers, where the application has it.
+     * Returns the approved scopes, each with the application it is a scope of, as consent resolved them. A grant
+     * records them: an identifier approved as the scope of one application is not the scope of another. The scopes of
+     * XP belong to {@link ApplicationKey#SYSTEM}.
+     *
+     * @param known the scopes offered at consent
+     * @param kept  the identifiers approved, all among the offered scopes
      */
-    private Scopes localizedScopes( final PortalRequest request )
+    private static Map<String, ApplicationKey> scopeApplications( final Scopes known, final Set<String> kept )
     {
-        return scopeService.getScopes().stream().map( scope -> {
+        final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
+        kept.forEach( id -> known.get( id )
+            .ifPresent( scope -> applications.put( id, Objects.requireNonNullElse( scope.getApplication(), ApplicationKey.SYSTEM ) ) ) );
+        return applications;
+    }
+
+    private static List<GrantedScope> grantedScopes( final Map<String, ApplicationKey> applications )
+    {
+        return applications.entrySet().stream().map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) ).toList();
+    }
+
+    /**
+     * Returns the scopes that can be requested for the audiences, localized for the consent page. A title or
+     * description with an i18n key is replaced by the phrase of the owning application in the preferred language of
+     * the browser, if the application provides one. Each identifier in the result refers to exactly one scope.
+     */
+    private Scopes localizedScopes( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
+    {
+        return scopesFor( request, idProvider, audience ).stream().map( scope -> {
             final ApplicationKey application = scope.getApplication();
             if ( application == null || scope.getTitleI18nKey() == null && scope.getDescriptionI18nKey() == null )
             {
@@ -1081,7 +1117,7 @@ public class OAuthHandler
             {
                 final Optional<Client> client = client( idProvider, clientId );
                 final PortalResponse refused = Optional.ofNullable( refusal( clientId, client, GrantTypes.DEVICE_CODE ) )
-                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope(), pending.audience() ) ) )
+                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope().keySet(), pending.audience() ) ) )
                     .orElse( null );
                 if ( refused != null )
                 {
@@ -1099,7 +1135,7 @@ public class OAuthHandler
                 final GrantWithRefreshToken grant = grantService.create( CreateGrantParams.create()
                                                                              .subject( pending.subject() )
                                                                              .clientId( pending.clientId() )
-                                                                             .scope( pending.approvedScope() )
+                                                                             .grantedScopes( grantedScopes( pending.approvedScope() ) )
                                                                              .audience( pending.audience() )
                                                                              .restriction( pending.approvedRestriction() )
                                                                              .ttl( client.get().getGrantTtl() )
@@ -1571,99 +1607,9 @@ public class OAuthHandler
      */
     private Scopes scopesFor( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
     {
-        final String self = accessTokenService.getIssuer();
-        final List<VirtualHost> accepting = mappings( request ).filter( mapping -> {
-            final VirtualHostIdProvider settings = mapping.getIdProviders().get( idProvider );
-            return settings != null && settings.serves( IdProviderFlow.AUTOLOGIN );
-        } ).filter( mapping -> audience.stream().anyMatch( resource -> accepts( mapping, resource, self ) ) ).toList();
-        final boolean managementByDefault = IdProviderKey.system().equals( idProvider ) && configuredMappings().stream()
-            .noneMatch( mapping -> DispatchConstants.MANAGEMENT_CONNECTOR.equals( mapping.getConnector() ) ) &&
-            audience.stream().anyMatch( resource -> self.equals( resource ) || reachesDefaultManagement( request, resource ) );
-        return scopeService.getScopes( accepting, managementByDefault );
-    }
-
-    /**
-     * Whether the mapping takes a token for the resource: XP's issuer name where the mapping declares
-     * no audience, an audience it declares, or a URL at or below the one its source path is served at.
-     */
-    private static boolean accepts( final VirtualHost mapping, final String resource, final String self )
-    {
-        if ( mapping.getAudience().isEmpty() ? self.equals( resource ) : mapping.getAudience().contains( resource ) )
-        {
-            return true;
-        }
-        final URI uri;
-        try
-        {
-            uri = new URI( resource );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
-        final String scheme = uri.getScheme();
-        final String host = uri.getHost();
-        if ( host == null || !( "https".equals( scheme ) || "http".equals( scheme ) ) || !SERVED_CONNECTORS.contains( mapping.getConnector() ) ||
-            !mapping.matchesHost( host ) )
-        {
-            return false;
-        }
-        final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-        return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
-    }
-
-    /**
-     * Whether a URL is one the management endpoint is reached at where it has no mapping of its own, and so takes the
-     * system id provider's tokens for any URL of its own. Nothing here tells which URLs those are, so it is a URL no
-     * mapping serves: none matches its host and path, or it is on another port than this request, which a mapping
-     * served.
-     */
-    private boolean reachesDefaultManagement( final PortalRequest request, final String resource )
-    {
-        final URI uri;
-        try
-        {
-            uri = new URI( resource );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
-        final String scheme = uri.getScheme();
-        final String host = uri.getHost();
-        if ( host == null || !( "https".equals( scheme ) || "http".equals( scheme ) ) )
-        {
-            return false;
-        }
-        if ( port( scheme, uri.getPort() ) != port( request.getScheme(), request.getPort() ) )
-        {
-            return true;
-        }
-        return mappings( request ).filter( mapping -> mapping.matchesHost( host ) ).noneMatch( mapping -> {
-            final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-            return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
-        } );
-    }
-
-    private static int port( final String scheme, final int port )
-    {
-        return port > 0 ? port : "https".equals( scheme ) ? 443 : 80;
-    }
-
-    /**
-     * The request's mapping and the configured ones.
-     */
-    private Stream<VirtualHost> mappings( final PortalRequest request )
-    {
-        return Stream.concat( Stream.ofNullable( request.getVirtualHost() ), configuredMappings().stream() ).distinct();
-    }
-
-    /**
-     * The mappings of the configuration, none of which is in use while virtual hosts are off.
-     */
-    private List<VirtualHost> configuredMappings()
-    {
-        return virtualHostService.isEnabled() ? virtualHostService.getVirtualHosts() : List.of();
+        final TokenReach.Reach reach =
+            tokenReach.of( idProvider, audience, request.getVirtualHost(), request.getScheme(), request.getPort() );
+        return scopeService.getScopes( reach.mappings(), reach.managementByDefault() );
     }
 
     /**

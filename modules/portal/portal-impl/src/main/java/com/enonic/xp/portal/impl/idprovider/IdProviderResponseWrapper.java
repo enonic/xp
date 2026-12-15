@@ -11,9 +11,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 
+import org.jspecify.annotations.Nullable;
+
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.portal.idprovider.IdProviderControllerExecutionParams;
 import com.enonic.xp.portal.idprovider.IdProviderControllerService;
+import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.vhost.IdProviderFlow;
@@ -28,6 +31,8 @@ public class IdProviderResponseWrapper
 
     private final HttpServletRequest request;
 
+    private final @Nullable ScopeRegistry scopeRegistry;
+
     private final HttpServletResponse response;
 
     private boolean errorHandled;
@@ -39,10 +44,17 @@ public class IdProviderResponseWrapper
     public IdProviderResponseWrapper( final IdProviderControllerService idProviderControllerService, final HttpServletRequest request,
                                       final HttpServletResponse response )
     {
+        this( idProviderControllerService, request, response, null );
+    }
+
+    IdProviderResponseWrapper( final IdProviderControllerService idProviderControllerService, final HttpServletRequest request,
+                               final HttpServletResponse response, final @Nullable ScopeRegistry scopeRegistry )
+    {
         super( response );
         this.idProviderControllerService = idProviderControllerService;
         this.request = request;
         this.response = response;
+        this.scopeRegistry = scopeRegistry;
     }
 
     @Override
@@ -149,14 +161,14 @@ public class IdProviderResponseWrapper
 
     /**
      * A bearer challenge is the application's choice of a client at a machine, not a person at a
-     * browser: it is completed with the resource metadata URL and the login page stays out of it.
+     * browser: it is completed with the required scope and the resource metadata URL, and the login page stays out of it.
      */
     private String challenge( final String name, final String value )
     {
         if ( BearerChallenge.HEADER.equalsIgnoreCase( name ) && BearerChallenge.isBearer( value ) )
         {
             bearerChallenged = true;
-            return BearerChallenge.withResourceMetadata( value, request );
+            return BearerChallenge.complete( value, request, scopeRegistry );
         }
         return value;
     }

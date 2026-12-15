@@ -1,14 +1,18 @@
 package com.enonic.xp.security.auth;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
+import com.enonic.xp.security.token.GrantedScope;
 
 import static java.util.Objects.requireNonNull;
 
@@ -28,7 +32,7 @@ public final class AccessTokenInfo
 
     private final @Nullable String grantId;
 
-    private final ImmutableSet<String> scope;
+    private final ImmutableMap<String, GrantedScope> scope;
 
     private final ImmutableSet<String> audience;
 
@@ -37,7 +41,7 @@ public final class AccessTokenInfo
         this.issuer = requireNonNull( builder.issuer, "issuer is required" );
         this.clientId = builder.clientId;
         this.grantId = builder.grantId;
-        this.scope = builder.scope.build();
+        this.scope = ImmutableMap.copyOf( builder.scope );
         this.audience = builder.audience.build();
     }
 
@@ -66,11 +70,22 @@ public final class AccessTokenInfo
     }
 
     /**
-     * The scopes the request was granted; empty if none.
+     * The identifiers of the scopes the request was granted; empty if none.
      */
     public Set<String> getScope()
     {
-        return scope;
+        return scope.keySet();
+    }
+
+    /**
+     * Returns the scopes the request was granted. A scope of a token issued under an XP grant has the application it
+     * is a scope of; a scope of a token of another issuer has none.
+     *
+     * @return the granted scopes; empty if none
+     */
+    public Set<GrantedScope> getGrantedScopes()
+    {
+        return ImmutableSet.copyOf( scope.values() );
     }
 
     /**
@@ -90,7 +105,8 @@ public final class AccessTokenInfo
     public boolean equals( final Object o )
     {
         return this == o || o instanceof AccessTokenInfo that && issuer.equals( that.issuer ) && Objects.equals( clientId, that.clientId ) &&
-            Objects.equals( grantId, that.grantId ) && scope.equals( that.scope ) && audience.equals( that.audience );
+            Objects.equals( grantId, that.grantId ) && scope.equals( that.scope ) &&
+            audience.equals( that.audience );
     }
 
     @Override
@@ -102,8 +118,8 @@ public final class AccessTokenInfo
     @Override
     public String toString()
     {
-        return "AccessTokenInfo{" + "issuer=" + issuer + ", clientId=" + clientId + ", grantId=" + grantId + ", scope=" + scope + ", audience=" +
-            audience + '}';
+        return "AccessTokenInfo{" + "issuer=" + issuer + ", clientId=" + clientId + ", grantId=" + grantId + ", scope=" + scope.values() +
+            ", audience=" + audience + '}';
     }
 
     /**
@@ -117,7 +133,7 @@ public final class AccessTokenInfo
 
         private @Nullable String grantId;
 
-        private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
+        private final Map<String, GrantedScope> scope = new LinkedHashMap<>();
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
@@ -153,11 +169,15 @@ public final class AccessTokenInfo
         }
 
         /**
-         * Adds scopes.
+         * Adds scopes, each with the application it is a scope of: the scopes of the grant a token of XP was issued
+         * under. A scope replaces one added before with the same identifier.
+         *
+         * @param grantedScopes the granted scopes
+         * @return this builder
          */
-        public Builder scope( final Iterable<String> scope )
+        public Builder grantedScopes( final Iterable<GrantedScope> grantedScopes )
         {
-            this.scope.addAll( scope );
+            grantedScopes.forEach( granted -> this.scope.put( granted.getId(), granted ) );
             return this;
         }
 
