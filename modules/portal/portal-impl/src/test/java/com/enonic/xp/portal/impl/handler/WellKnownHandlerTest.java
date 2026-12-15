@@ -57,7 +57,7 @@ class WellKnownHandlerTest
     {
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( Scopes.empty() );
         when( accessTokenService.getIssuer() ).thenReturn( "xp-issuer" );
-        metadata = new OAuthMetadataService( scopeService, mock( VirtualHostService.class ), accessTokenService );
+        metadata = new OAuthMetadataService( scopeService, mock( VirtualHostService.class ) );
         handler = new WellKnownHandler( metadata );
     }
 

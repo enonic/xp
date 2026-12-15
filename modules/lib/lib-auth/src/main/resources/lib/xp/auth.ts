@@ -128,7 +128,7 @@ const isLoginParams = (params: unknown): params is LoginParams =>
  * @param {string} params.accessToken.issuer The token's issuer.
  * @param {string} [params.accessToken.clientId] The client the token was issued to.
  * @param {string[]} [params.accessToken.scope] The token's scopes. An API that requires a scope refuses the token when it lacks that scope; elsewhere the scopes are the controller's to check, with `hasScope`.
- * @param {string[]} [params.accessToken.audience] The token's audiences. One of them must be declared by the virtual host, or the login is refused.
+ * @param {string[]} [params.accessToken.audience] The token's audiences. One of them must be an audience the virtual host declares, or a URL under the virtual host that the request is at or below; otherwise the login is refused.
  * @returns {LoginResult} Information for logged-in user.
  */
 export function login(params: LoginParams | LoginWithoutPasswordParams): LoginResult {

@@ -33,9 +33,8 @@ public interface AccessTokenService
     AccessTokenVerification verify( VerifyAccessTokenParams params );
 
     /**
-     * The issuer name written into every token ({@code token.issuer}). It also names XP as an
-     * audience: a token issued for no particular resource names it, and a vhost declaring no
-     * audience accepts tokens naming it.
+     * The issuer name written into every token ({@code token.issuer}). A token is verified only by the XP that
+     * issued it. The issuer name is no audience.
      */
     String getIssuer();
 

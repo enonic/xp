@@ -208,7 +208,7 @@ public class OAuthHandler
         this.scopeService = scopeService;
         this.localeService = localeService;
         this.virtualHostService = virtualHostService;
-        this.tokenReach = new TokenReach( virtualHostService, accessTokenService );
+        this.tokenReach = new TokenReach( virtualHostService );
         this.idProviderControllerService = idProviderControllerService;
         this.store = new DeviceCodeStore( sharedMapService, clock );
         this.codes = new AuthorizationCodeStore( sharedMapService, clock );
@@ -368,18 +368,18 @@ public class OAuthHandler
         if ( requestedAudience.isEmpty() )
         {
             audience = new LinkedHashSet<>();
-            audience.add( accessTokenService.getIssuer() );
             final VirtualHost here = request.getVirtualHost();
-            if ( here != null )
+            if ( here == null )
             {
-                if ( here.getAudience().isEmpty() )
-                {
-                    audience.add( here.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
-                }
-                else
-                {
-                    audience.addAll( here.getAudience() );
-                }
+                return Asked.refused( "invalid_target", "resource is required" );
+            }
+            if ( here.getAudience().isEmpty() )
+            {
+                audience.add( here.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
+            }
+            else
+            {
+                audience.addAll( here.getAudience() );
             }
         }
         else
@@ -906,7 +906,7 @@ public class OAuthHandler
 
     /**
      * The scopes the user's logins of the client hold for the audiences asked for, with the scopes those
-     * include. A login holds an audience the way a refresh does: the audience itself or a URL above it.
+     * include. A login holds an audience that is among its own.
      * The consent page marks them, so the user sees what a request adds.
      */
     private Set<String> heldScopes( final PortalRequest request, final IdProviderKey idProvider, final PrincipalKey user,
@@ -917,7 +917,7 @@ public class OAuthHandler
         grantService.list( user )
             .stream()
             .filter( grant -> grant.getClientId().equals( clientId ) && audience.stream()
-                .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
+                .allMatch( grant.getAudience()::contains ) )
             .forEach( grant -> held.addAll( known.expand( grant.getGrantedScopes()
                                                               .stream()
                                                               .filter( granted -> known.get( granted.getId() )
@@ -1277,7 +1277,7 @@ public class OAuthHandler
 
     /**
      * The audiences a token is for (RFC 8707): those asked for with {@code resource}, each one the
-     * grant holds or a URL under one it holds, or all the grant's when none is asked for. Null when
+     * grant holds, or all the grant's when none is asked for. Null when
      * one is beyond the grant.
      */
     private static @Nullable Set<String> tokenAudience( final PortalRequest request, final Set<String> granted )
@@ -1287,12 +1287,7 @@ public class OAuthHandler
         {
             return granted;
         }
-        return asked.stream().allMatch( resource -> granted.stream().anyMatch( held -> holds( held, resource ) ) ) ? asked : null;
-    }
-
-    private static boolean holds( final String held, final String resource )
-    {
-        return held.equals( resource ) || ( held.contains( "://" ) && resource.startsWith( held.endsWith( "/" ) ? held : held + "/" ) );
+        return granted.containsAll( asked ) ? asked : null;
     }
 
     private static PortalResponse beyondGrant( final Set<String> granted )
@@ -1613,16 +1608,12 @@ public class OAuthHandler
     }
 
     /**
-     * Whether XP serves the resource (RFC 8707): its issuer name, for XP as a whole; an audience a
+     * Whether XP serves the resource (RFC 8707): an audience a
      * vhost mapping is configured with; or a URL under a web or management mapping, at or below the
      * URL its source path is served at for a host it matches.
      */
     private boolean isServed( final PortalRequest request, final String resource )
     {
-        if ( accessTokenService.getIssuer().equals( resource ) )
-        {
-            return true;
-        }
         final List<VirtualHost> mappings =
             Stream.concat( Stream.ofNullable( request.getVirtualHost() ), virtualHostService.getVirtualHosts().stream() ).toList();
         if ( mappings.stream().anyMatch( mapping -> mapping.getAudience().contains( resource ) ) )
@@ -1655,7 +1646,7 @@ public class OAuthHandler
 
     /**
      * The {@code resource} parameters (RFC 8707), possibly repeated: the audiences the client wants.
-     * None means a token for XP itself.
+     * None means a token for the mapping the request came to.
      */
     private static Set<String> audience( final PortalRequest request )
     {

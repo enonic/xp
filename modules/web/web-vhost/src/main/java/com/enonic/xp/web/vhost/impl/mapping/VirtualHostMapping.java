@@ -206,10 +206,9 @@ public final class VirtualHostMapping
     }
 
     @Override
-    public boolean acceptsAudience( final Set<String> audience, final String self, final @Nullable String requestUrl )
+    public boolean acceptsAudience( final Set<String> audience, final @Nullable String requestUrl )
     {
-        final Set<String> served = getAudience();
-        if ( served.isEmpty() ? audience.contains( self ) : audience.stream().anyMatch( served::contains ) )
+        if ( audience.stream().anyMatch( getAudience()::contains ) )
         {
             return true;
         }

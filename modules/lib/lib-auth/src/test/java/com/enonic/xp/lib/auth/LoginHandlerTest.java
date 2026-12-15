@@ -21,7 +21,6 @@ import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.security.auth.AuthenticationToken;
-import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.auth.EmailPasswordAuthToken;
 import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.session.Session;
@@ -52,9 +51,6 @@ class LoginHandlerTest
         super.initialize();
         this.securityService = Mockito.mock( SecurityService.class );
         addService( SecurityService.class, this.securityService );
-        final AccessTokenService accessTokenService = Mockito.mock( AccessTokenService.class );
-        Mockito.when( accessTokenService.getIssuer() ).thenReturn( "xp" );
-        addService( AccessTokenService.class, accessTokenService );
 
         ContextAccessor.current().getLocalScope().setSession( new SessionMock() );
     }
@@ -269,17 +265,14 @@ class LoginHandlerTest
     }
 
     @Test
-    void testLoginWithAccessTokenForXpItselfOutsideAVirtualHost()
+    void testLoginWithAccessTokenForXpItselfIsRefused()
     {
-        final AuthenticationInfo authInfo = AuthenticationInfo.create().user( TestDataFixtures.getTestUser() ).build();
-        Mockito.when( this.securityService.authenticate( Mockito.any() ) ).thenReturn( authInfo );
-
         runFunction( "/test/login-test.js", "loginWithAccessTokenForXp" );
+        verifyNoInteractions( this.securityService );
 
-        final ArgumentCaptor<AuthenticationToken> token = ArgumentCaptor.forClass( AuthenticationToken.class );
-        verify( this.securityService ).authenticate( token.capture() );
-        assertEquals( RoleRestriction.none(), token.getValue().getRestriction() );
-        assertEquals( Set.of( "xp" ), ContextAccessor.current().getAuthInfo().getAccessToken().getAudience() );
+        serveVirtualHost( Set.of(), withScopes() );
+        runFunction( "/test/login-test.js", "loginWithAccessTokenForXp" );
+        verifyNoInteractions( this.securityService );
     }
 
     @Test

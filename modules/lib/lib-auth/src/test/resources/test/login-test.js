@@ -301,7 +301,7 @@ exports.loginWithAccessTokenForXp = function () {
         }
     });
 
-    t.assertTrue(result.authenticated);
+    t.assertFalse(result.authenticated);
 };
 
 exports.loginWithAccessTokenWithoutAudience = function () {

@@ -252,6 +252,7 @@ class OAuthHandlerTest
         request.setHost( "admin.example.com" );
         request.setRawPath( "/_/idprovider/" + idProvider + "/" + endpoint );
         request.setUrl( "https://admin.example.com/_/idprovider/" + idProvider + "/" + endpoint + ( method == HttpMethod.GET ? "?x=1" : "" ) );
+        request.setVirtualHost( mapping( "admin.example.com", "/", Set.of() ) );
         params.forEach( ( k, v ) -> request.getParams().put( k, v ) );
 
         final Map<String, Object> attributes = new HashMap<>();
@@ -407,7 +408,7 @@ class OAuthHandlerTest
             final PortalResponse form = handler.handle( page, IDP, "device", UNRESTRICTED );
             assertThat( form.getBody() ).isEqualTo( "page:confirm" );
             assertThat( lastContext ).containsEntry( "idProvider", "system" ).containsEntry( "userCode", userCode )
-                .containsEntry( "clientId", "my-cli" ).containsEntry( "audience", List.of( "xp" ) )
+                .containsEntry( "clientId", "my-cli" ).containsEntry( "audience", List.of( "https://admin.example.com" ) )
                 .as( "device login sends the browser nowhere" ).doesNotContainKey( "redirectOrigin" );
             assertThat( scopeIds( lastContext ) ).isEmpty();
             assertThat( lastContext ).as( "the page can say the token gets the user's full rights" ).containsEntry( "unrestricted", true );
@@ -444,7 +445,8 @@ class OAuthHandlerTest
         assertThat( grant.getValue().getClientId() ).isEqualTo( "my-cli" );
         assertThat( grant.getValue().getScope() ).isEmpty();
         assertThat( grant.getValue().getRestriction() ).as( "no scopes: unrestricted" ).isEqualTo( RoleRestriction.none() );
-        assertThat( grant.getValue().getAudience() ).as( "no resource asked for: the token is for XP itself" ).containsExactly( "xp" );
+        assertThat( grant.getValue().getAudience() ).as( "no resource asked for: the token is for the mapping the request came to" )
+            .containsExactly( "https://admin.example.com" );
 
         final ArgumentCaptor<IssueAccessTokenParams> token = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
         verify( accessTokenService ).issue( token.capture() );
@@ -1430,10 +1432,9 @@ class OAuthHandlerTest
 
         final PortalRequest under = request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) );
         under.getParams().put( "resource", "https://x.example.com/api/mcp/tools" );
-        assertThat( handler.handle( under, IDP, "token", UNRESTRICTED ).getStatus() ).as( "a URL under one the grant holds" ).isEqualTo( HttpStatus.OK );
-        final ArgumentCaptor<IssueAccessTokenParams> narrowed = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
-        verify( accessTokenService, times( 2 ) ).issue( narrowed.capture() );
-        assertThat( narrowed.getValue().getAudience() ).containsExactly( "https://x.example.com/api/mcp/tools" );
+        assertThat( body( handler.handle( under, IDP, "token", UNRESTRICTED ) ).get( "error" ).asText() ).as(
+            "a URL under one the grant holds" ).isEqualTo( "invalid_target" );
+        verify( accessTokenService ).issue( any() );
 
         final PortalRequest beyond = request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) );
         beyond.getParams().put( "resource", "api" );
@@ -1442,7 +1443,7 @@ class OAuthHandlerTest
         assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_target" );
         verify( grantService, never() ).revoke( any(), any() );
         verify( grantService, never() ).update( any() );
-        verify( grantService, Mockito.times( 2 ) ).redeem( any() );
+        verify( grantService ).redeem( any() );
     }
 
     @Test
@@ -1694,24 +1695,23 @@ class OAuthHandlerTest
         declared( Scopes.from( Scope.create().id( "content:write" ).includes( Set.of( "content:read" ) ).build(),
                                Scope.create().id( "content:read" ).build(), Scope.create().id( "repo" ).build(),
                                Scope.create().id( "system" ).build(), Scope.create().id( "app" ).build() ) );
-        when( accessTokenService.getIssuer() ).thenReturn( "https://xp.example.com/api" );
         final Map<String, String> ask = Map.of( "client_id", "cli", "scope", "content:write content:read repo system app" );
         final JsonNode first = body( handler.handle( request( HttpMethod.POST, "device/code", ask ), IDP, "device/code", UNRESTRICTED ) );
         approve( first.get( "user_code" ).asText(), "repo" );
         assertThat( shownScopes() ).as( "a first login holds nothing yet" ).containsOnlyKeys( ask.get( "scope" ).split( " " ) )
             .containsValues( false );
         @SuppressWarnings("unchecked") final Set<String> audience = Set.copyOf( (List<String>) lastContextOfConfirm.get( "audience" ) );
-        assertThat( audience ).containsExactly( "https://xp.example.com/api" );
+        assertThat( audience ).containsExactly( "https://admin.example.com" );
 
         when( grantService.list( ALICE ) ).thenReturn(
             Grants.from( held( "g1", "cli", audience, "content:write" ), held( "g2", "other", audience, "repo" ),
-                         held( "g3", "cli", Set.of( "elsewhere" ), "system" ), held( "g4", "cli", Set.of( "https://xp.example.com" ), "app" ) ) );
+                         held( "g3", "cli", Set.of( "elsewhere" ), "system" ), held( "g4", "cli", Set.of( "https://admin.example.com/api" ), "app" ) ) );
         final JsonNode second = body( handler.handle( request( HttpMethod.POST, "device/code", ask ), IDP, "device/code", UNRESTRICTED ) );
         approve( second.get( "user_code" ).asText(), "repo" );
 
         assertThat( shownScopes() ).containsEntry( "content:write", true )
             .containsEntry( "content:read", true )
-            .containsEntry( "app", true )
+            .containsEntry( "app", false )
             .containsEntry( "repo", false )
             .containsEntry( "system", false );
     }
@@ -1998,9 +1998,12 @@ class OAuthHandlerTest
         assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "other" );
 
         org.mockito.Mockito.clearInvocations( scopeService );
-        handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) ), IDP, "device/code", UNRESTRICTED );
+        final PortalRequest unnamed = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        unnamed.setVirtualHost( open );
+        unnamed.setHost( "open.example.com" );
+        handler.handle( unnamed, IDP, "device/code", UNRESTRICTED );
         verify( scopeService ).getScopes( mappings.capture(), org.mockito.ArgumentMatchers.anyBoolean() );
-        assertThat( mappings.getValue() ).as( "a token for XP itself is taken where no audience is declared" )
+        assertThat( mappings.getValue() ).as( "a token asked for without a resource is for the mapping the request came to" )
             .extracting( VirtualHost::getName )
             .containsExactly( "open" );
     }
@@ -2030,7 +2033,7 @@ class OAuthHandlerTest
     {
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
 
-        assertThat( managementByDefault( null ) ).as( "a token for XP itself" ).isTrue();
+        assertThat( managementByDefault( null ) ).as( "no resource: the mapping the request came to" ).isFalse();
         assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "another port than the web endpoint" ).isTrue();
         assertThat( managementByDefault( "https://shop.example.com/api/com.example.orders:orders" ) ).as( "a URL the web mapping serves" )
             .isFalse();
@@ -2048,7 +2051,7 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_resource_is_a_mappings_identifier_a_configured_audience_or_xp_itself()
+    void a_resource_is_a_mappings_identifier_or_a_configured_audience()
         throws Exception
     {
         final VirtualHost api = mapping( "api.example.com", "/", Set.of( "api" ) );
@@ -2056,7 +2059,7 @@ class OAuthHandlerTest
         final VirtualHost mgmt = mapping( "mgmt.example.com", "/", Set.of() );
         when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api, mcp, mgmt ) );
 
-        for ( String unknown : List.of( "other", "https://x.example.com/api/mcpx", "ftp://mgmt.example.com", "https://elsewhere.org" ) )
+        for ( String unknown : List.of( "other", "xp", "https://x.example.com/api/mcpx", "ftp://mgmt.example.com", "https://elsewhere.org" ) )
         {
             final PortalRequest request = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
             request.getParams().put( "resource", unknown );
@@ -2071,7 +2074,6 @@ class OAuthHandlerTest
         several.getParams().put( "resource", "https://mgmt.example.com/" );
         several.getParams().put( "resource", "https://x.example.com/api/mcp/tools/" );
         several.getParams().put( "resource", "https://api.example.com" );
-        several.getParams().put( "resource", "xp" );
         final JsonNode issued = body( handler.handle( several, IDP, "device/code", UNRESTRICTED ) );
         asAlice( () -> {
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issued.get( "user_code" ).asText() ) ), IDP, "device",
@@ -2079,7 +2081,7 @@ class OAuthHandlerTest
             @SuppressWarnings("unchecked") final List<String> audience = (List<String>) lastContext.get( "audience" );
             assertThat( audience ).as( "a resource is kept as asked; a mapping is its own URL whatever it declares" )
                 .containsExactlyInAnyOrder( "api", "https://x.example.com/api/mcp", "https://mgmt.example.com/",
-                                            "https://x.example.com/api/mcp/tools/", "https://api.example.com", "xp" );
+                                            "https://x.example.com/api/mcp/tools/", "https://api.example.com" );
             return null;
         } );
     }
@@ -2119,7 +2121,7 @@ class OAuthHandlerTest
     }
 
     @Test
-    void naming_no_resource_gets_xp_itself_and_the_mapping_the_request_came_through()
+    void naming_no_resource_gets_the_mapping_the_request_came_through()
         throws Exception
     {
         final PortalRequest outside = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
@@ -2137,17 +2139,22 @@ class OAuthHandlerTest
         asAlice( () -> {
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issuedOutside.get( "user_code" ).asText() ) ), IDP,
                             "device", UNRESTRICTED );
-            assertThat( lastContext ).containsEntry( "audience", List.of( "xp" ) );
+            assertThat( lastContext ).containsEntry( "audience", List.of( "https://admin.example.com" ) );
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issuedViaMapping.get( "user_code" ).asText() ) ), IDP,
                             "device", UNRESTRICTED );
             @SuppressWarnings("unchecked") final List<String> own = (List<String>) lastContext.get( "audience" );
-            assertThat( own ).containsExactlyInAnyOrder( "xp", "https://admin.example.com/admin" );
+            assertThat( own ).containsExactly( "https://admin.example.com/admin" );
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issuedViaConfigured.get( "user_code" ).asText() ) ), IDP,
                             "device", UNRESTRICTED );
             @SuppressWarnings("unchecked") final List<String> configured = (List<String>) lastContext.get( "audience" );
-            assertThat( configured ).containsExactlyInAnyOrder( "xp", "management", "ops" );
+            assertThat( configured ).containsExactlyInAnyOrder( "management", "ops" );
             return null;
         } );
+
+        final PortalRequest withoutMapping = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        withoutMapping.setVirtualHost( null );
+        assertThat( body( handler.handle( withoutMapping, IDP, "device/code", UNRESTRICTED ) ).get( "error" ).asText() ).isEqualTo(
+            "invalid_target" );
     }
 
     private Client registered( final Client.Builder client )
@@ -2533,15 +2540,15 @@ class OAuthHandlerTest
     }
 
     @Test
-    void the_issuer_may_be_named_as_a_resource_and_a_clients_lifetime_reaches_its_grant()
+    void a_clients_lifetime_reaches_its_grant()
         throws Exception
     {
-        registered( cli().resource( List.of( "xp" ) ).grantTtl( Duration.ofDays( 7 ) ) );
+        registered( cli().resource( List.of( "https://admin.example.com" ) ).grantTtl( Duration.ofDays( 7 ) ) );
         final PortalRequest forXp = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        forXp.getParams().put( "resource", "xp" );
+        forXp.getParams().put( "resource", "https://admin.example.com" );
         final JsonNode issued = body( handler.handle( forXp, IDP, "device/code", UNRESTRICTED ) );
         approve( issued.get( "user_code" ).asText() );
-        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "xp" ) );
+        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "https://admin.example.com" ) );
 
         handler.handle( request( HttpMethod.POST, "token",
                                  Map.of( "grant_type", OAuthHandler.DEVICE_CODE_GRANT, "device_code", issued.get( "device_code" ).asText(),
@@ -2549,7 +2556,7 @@ class OAuthHandlerTest
         final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
         verify( grantService ).create( grant.capture() );
         assertThat( grant.getValue().getTtl() ).isEqualTo( Duration.ofDays( 7 ) );
-        assertThat( grant.getValue().getAudience() ).containsExactly( "xp" );
+        assertThat( grant.getValue().getAudience() ).containsExactly( "https://admin.example.com" );
     }
 
     private static final String VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -2635,7 +2642,7 @@ class OAuthHandlerTest
         final Callable<Map<String, String>> consentToBoth = () -> asAlice( () -> {
             final PortalRequest authorize = request( HttpMethod.GET, "authorize", authorizeParams( redirectUri ) );
             authorize.getParams().put( "resource", "api" );
-            authorize.getParams().put( "resource", "xp" );
+            authorize.getParams().put( "resource", "https://admin.example.com" );
             handler.handle( authorize, IDP, "authorize", UNRESTRICTED );
             return query( handler.handle( request( HttpMethod.POST, "authorize",
                                                    Map.of( "request", (String) lastContext.get( "requestId" ), "approve", "true", "_csrf",
@@ -2651,7 +2658,7 @@ class OAuthHandlerTest
         assertThat( token.getValue().getAudience() ).as( "the token is for what was asked" ).containsExactly( "api" );
         final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
         verify( grantService ).create( grant.capture() );
-        assertThat( grant.getValue().getAudience() ).as( "the grant keeps everything consented to" ).containsExactlyInAnyOrder( "api", "xp" );
+        assertThat( grant.getValue().getAudience() ).as( "the grant keeps everything consented to" ).containsExactlyInAnyOrder( "api", "https://admin.example.com" );
 
         final PortalRequest beyond = request( HttpMethod.POST, "token",
                                               Map.of( "grant_type", OAuthHandler.AUTHORIZATION_CODE_GRANT, "code", consentToBoth.call().get( "code" ),
@@ -2770,7 +2777,7 @@ class OAuthHandlerTest
 
         assertThat( lastContextOfConfirm ).containsEntry( "flow", "code" )
             .containsEntry( "clientId", "cli" )
-            .containsEntry( "audience", List.of( "xp" ) )
+            .containsEntry( "audience", List.of( "https://admin.example.com" ) )
             .containsEntry( "unrestricted", true )
             .containsEntry( "redirectOrigin", "http://127.0.0.1:51234" )
             .doesNotContainKey( "userCode" );
@@ -2805,7 +2812,7 @@ class OAuthHandlerTest
         verify( grantService ).create( grant.capture() );
         assertThat( grant.getValue().getSubject() ).isEqualTo( ALICE );
         assertThat( grant.getValue().getClientId() ).isEqualTo( "cli" );
-        assertThat( grant.getValue().getAudience() ).containsExactly( "xp" );
+        assertThat( grant.getValue().getAudience() ).containsExactly( "https://admin.example.com" );
         assertThat( grant.getValue().getRestriction() ).isEqualTo( RoleRestriction.none() );
 
         final PortalResponse replay = handler.handle( request( HttpMethod.POST, "token",

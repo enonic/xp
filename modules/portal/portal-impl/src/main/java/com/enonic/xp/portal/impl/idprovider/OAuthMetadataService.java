@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
@@ -17,7 +18,6 @@ import org.jspecify.annotations.NullMarked;
 
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.portal.impl.api.ScopeRegistry;
-import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.security.token.XpScopes;
@@ -42,11 +42,10 @@ public class OAuthMetadataService
     private final TokenReach tokenReach;
 
     @Activate
-    public OAuthMetadataService( @Reference final ScopeRegistry scopeService, @Reference final VirtualHostService virtualHostService,
-                                 @Reference final AccessTokenService accessTokenService )
+    public OAuthMetadataService( @Reference final ScopeRegistry scopeService, @Reference final VirtualHostService virtualHostService )
     {
         this.scopeService = scopeService;
-        this.tokenReach = new TokenReach( virtualHostService, accessTokenService );
+        this.tokenReach = new TokenReach( virtualHostService );
     }
 
     /**
@@ -139,7 +138,7 @@ public class OAuthMetadataService
         final Consumer<Scopes> add = scopes -> scopes.forEach( scope -> issuable.putIfAbsent( scope.getId(), scope ) );
         if ( tokenReach.managementByDefault( idProvider ) )
         {
-            add.accept( less( scopeService.getScopes( List.of(), true ), request, idProvider, Set.of( tokenReach.self() ) ) );
+            add.accept( scopeService.getScopes( List.of(), true ) );
         }
         tokenReach.autologin( idProvider, request.getVirtualHost() )
             .toList()
@@ -155,10 +154,16 @@ public class OAuthMetadataService
      */
     private Scopes usable( final WebRequest request, final IdProviderKey idProvider, final VirtualHost mapping )
     {
-        final Set<String> audience = new LinkedHashSet<>( mapping.getAudience().isEmpty() ? Set.of( tokenReach.self() ) : mapping.getAudience() );
+        final Set<String> audience = new LinkedHashSet<>( mapping.getAudience() );
         if ( mapping.equals( request.getVirtualHost() ) )
         {
             audience.add( mapping.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
+        }
+        else
+        {
+            Stream.of( mapping.getHost().split( " " ) )
+                .filter( host -> !host.isBlank() && !host.startsWith( "~" ) )
+                .forEach( host -> audience.add( mapping.identifier( request.getScheme(), host, request.getPort() ) ) );
         }
         final Scopes served = scopeService.getScopes( List.of( mapping ), false );
         final Set<String> usable = new HashSet<>();

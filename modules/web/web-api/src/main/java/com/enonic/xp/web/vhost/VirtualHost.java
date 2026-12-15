@@ -97,8 +97,8 @@ public interface VirtualHost
 
     /**
      * The audiences this vhost is configured to serve (the mapping's {@code audience} list); empty
-     * if none is declared, in which case the mapping serves its own {@link #identifier identifier}
-     * and XP's issuer name. See {@link #acceptsAudience(Set, String, String)}.
+     * if none is declared. A token of another issuer is accepted by one of these names only. See
+     * {@link #acceptsAudience(Set, String)}.
      */
     Set<String> getAudience();
 
@@ -121,15 +121,17 @@ public interface VirtualHost
     boolean matchesHost( String serverName );
 
     /**
-     * Whether a token with the given audiences is accepted here. The token must name one of the
-     * declared audiences, or XP's issuer name {@code self} where none is declared, or a resource
-     * under this mapping that the request is at or below: the mapping's own
-     * {@link #identifier identifier}, or that identifier with more of the request's path.
+     * Whether a token with the given audiences is accepted here. An audience is what a client named with the
+     * {@code resource} parameter (RFC 8707) when it asked for the token. The token must name one of the declared
+     * audiences, or a resource under this mapping that the request is at or below: the mapping's own
+     * {@link #identifier identifier}, which covers every path the mapping serves, or that identifier with more of the
+     * request's path, which covers that path and the paths below it.
      *
-     * @param self       XP's issuer name
+     * @param audience   the audiences of the token
      * @param requestUrl the external URL the request came to, without query, or null when unknown
+     * @return {@code true} if the token is accepted
      */
-    boolean acceptsAudience( Set<String> audience, String self, @Nullable String requestUrl );
+    boolean acceptsAudience( Set<String> audience, @Nullable String requestUrl );
 
     /**
      * Returns the mapping's context attributes ({@code mapping.<name>.context.*}), copied into the

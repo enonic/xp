@@ -10,7 +10,6 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import com.enonic.xp.security.IdProviderKey;
-import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
@@ -29,12 +28,9 @@ final class TokenReach
 
     private final VirtualHostService virtualHostService;
 
-    private final AccessTokenService accessTokenService;
-
-    TokenReach( final VirtualHostService virtualHostService, final AccessTokenService accessTokenService )
+    TokenReach( final VirtualHostService virtualHostService )
     {
         this.virtualHostService = virtualHostService;
-        this.accessTokenService = accessTokenService;
     }
 
     /**
@@ -60,11 +56,11 @@ final class TokenReach
     Reach of( final IdProviderKey idProvider, final Set<String> audience, final @Nullable VirtualHost current, final String scheme,
               final int port )
     {
-        final String self = accessTokenService.getIssuer();
-        final List<VirtualHost> accepting = autologin( idProvider, current ).filter(
-            mapping -> audience.stream().anyMatch( resource -> accepts( mapping, resource, self ) ) ).toList();
-        final boolean managementByDefault = managementByDefault( idProvider ) && audience.stream()
-            .anyMatch( resource -> self.equals( resource ) || reachesDefaultManagement( current, scheme, port, resource ) );
+        final List<VirtualHost> accepting =
+            autologin( idProvider, current ).filter( mapping -> audience.stream().anyMatch( resource -> accepts( mapping, resource ) ) )
+                .toList();
+        final boolean managementByDefault = managementByDefault( idProvider ) &&
+            audience.stream().anyMatch( resource -> reachesDefaultManagement( current, scheme, port, resource ) );
         return new Reach( accepting, managementByDefault );
     }
 
@@ -97,21 +93,12 @@ final class TokenReach
     }
 
     /**
-     * Returns the issuer name of this XP instance, which is the audience of a token for the instance as a whole.
-     */
-    String self()
-    {
-        return accessTokenService.getIssuer();
-    }
-
-    /**
-     * Checks whether a mapping accepts a token for a resource. The resource must be the issuer name of this XP
-     * instance if the mapping declares no audience, an audience that the mapping declares, or a URL at or below the
+     * Checks whether a mapping accepts a token for a resource. The resource must be an audience that the mapping declares, or a URL at or below the
      * URL at which the source path of the mapping is served.
      */
-    private static boolean accepts( final VirtualHost mapping, final String resource, final String self )
+    private static boolean accepts( final VirtualHost mapping, final String resource )
     {
-        if ( mapping.getAudience().isEmpty() ? self.equals( resource ) : mapping.getAudience().contains( resource ) )
+        if ( mapping.getAudience().contains( resource ) )
         {
             return true;
         }
