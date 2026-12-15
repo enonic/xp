@@ -296,6 +296,19 @@ class WellKnownHandlerTest
     }
 
     @Test
+    void an_authorization_server_at_xps_own_endpoints_is_not_elsewhere()
+    {
+        final VirtualHost web = acceptingTokens( Map.of( IdProviderKey.system(), VirtualHostIdProvider.create()
+            .flows( Set.of( "autologin" ) )
+            .authorizationServer( "http://example.com:8080/_/idprovider/system" )
+            .build() ), false );
+        when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
+        when( scopeService.getAmbiguousIds() ).thenReturn( Set.of( "read" ) );
+
+        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders", "read" ) );
+    }
+
+    @Test
     void an_id_provider_whose_tokens_the_mapping_does_not_accept_adds_no_scopes()
     {
         final Map<IdProviderKey, VirtualHostIdProvider> idProviders = new LinkedHashMap<>();

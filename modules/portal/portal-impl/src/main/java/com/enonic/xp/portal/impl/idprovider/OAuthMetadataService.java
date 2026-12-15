@@ -57,7 +57,7 @@ public class OAuthMetadataService
      * a web mapping that serves the id provider's {@code device} or {@code code} flow, the mapping
      * itself. The scopes are the scopes that a token of one of those id providers can use at the mapping, for id
      * providers whose {@code autologin} flow the mapping enables. For an id provider with an authorization server
-     * of its own, an identifier that several applications define is not listed, as it is no scope of a token
+     * that is not XP, an identifier that several applications define is not listed, as it is no scope of a token
      * that another issuer issued. {@code global} is not listed: a client that requests
      * every listed scope then requests specific scopes, and a client requests {@code global} by name.
      */
@@ -75,7 +75,7 @@ public class OAuthMetadataService
                 if ( settings.serves( IdProviderFlow.AUTOLOGIN ) )
                 {
                     final Set<String> usable = new LinkedHashSet<>( usable( request, idProvider, mapping ).getIds() );
-                    if ( settings.getAuthorizationServer() != null )
+                    if ( isElsewhere( settings.getAuthorizationServer(), idProvider ) )
                     {
                         usable.removeAll( scopeService.getAmbiguousIds() );
                     }
@@ -85,6 +85,15 @@ public class OAuthMetadataService
         } );
         scopes.remove( XpScopes.GLOBAL );
         return authorizationServers.isEmpty() ? null : OAuthMetadata.protectedResource( origin, resourcePath, authorizationServers, scopes );
+    }
+
+    /**
+     * Checks whether a configured authorization server is another issuer than XP. An authorization server at the
+     * endpoints of the ID provider ({@code /_/idprovider/<id provider>}) is XP itself, on this or another host.
+     */
+    private static boolean isElsewhere( final @Nullable String authorizationServer, final IdProviderKey idProvider )
+    {
+        return authorizationServer != null && !authorizationServer.endsWith( "/_/idprovider/" + idProvider );
     }
 
     private static @Nullable String authorizationServer( final String origin, final VirtualHost mapping, final IdProviderKey idProvider,
