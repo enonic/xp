@@ -1,10 +1,12 @@
 package com.enonic.xp.security.auth;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertySet;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.security.IdProviderKey;
@@ -144,6 +146,7 @@ class AuthenticationInfoTest
             .grantId( "grant-1" )
             .scope( Set.of( "content:read", "profile" ) )
             .audience( Set.of( "xp-api" ) )
+            .scopeApplications( Map.of( "content:read", ApplicationKey.SYSTEM, "profile", ApplicationKey.from( "com.example.orders" ) ) )
             .build();
         final AuthenticationInfo viaToken =
             AuthenticationInfo.create().user( user ).principals( RoleKeys.ADMIN_LOGIN ).accessToken( token ).build();
@@ -157,6 +160,10 @@ class AuthenticationInfoTest
         {
             final AuthenticationInfo roundTripped = (AuthenticationInfo) SerializableUtils.deserialize( SerializableUtils.serialize( info ) );
             assertEquals( info.getAccessToken(), roundTripped.getAccessToken() );
+            if ( info.getAccessToken() != null )
+            {
+                assertEquals( info.getAccessToken().getScopeApplications(), roundTripped.getAccessToken().getScopeApplications() );
+            }
             assertEquals( info, roundTripped );
         }
     }

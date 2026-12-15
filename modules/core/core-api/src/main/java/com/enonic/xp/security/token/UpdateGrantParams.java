@@ -1,13 +1,18 @@
 package com.enonic.xp.security.token;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.annotation.PublicApi;
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleRestriction;
 
@@ -28,6 +33,8 @@ public final class UpdateGrantParams
 
     private final @Nullable ImmutableSet<String> scope;
 
+    private final ImmutableMap<String, ApplicationKey> scopeApplications;
+
     private final @Nullable ImmutableSet<String> audience;
 
     private final @Nullable RoleRestriction restriction;
@@ -37,7 +44,8 @@ public final class UpdateGrantParams
         this.subject = requireNonNull( builder.subject, "subject is required" );
         checkArgument( this.subject.isUser(), "subject must be a user: %s", this.subject );
         this.grantId = requireNonNull( builder.grantId, "grantId is required" );
-        this.scope = builder.scope == null ? null : builder.scope.build();
+        this.scope = builder.scope == null ? null : ImmutableSet.copyOf( builder.scope );
+        this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
         this.audience = builder.audience == null ? null : builder.audience.build();
         this.restriction = builder.restriction;
     }
@@ -64,6 +72,15 @@ public final class UpdateGrantParams
     public @Nullable Set<String> getScope()
     {
         return scope;
+    }
+
+    /**
+     * The applications of the new scopes that were given one, by scope identifier. A new scope that is not among
+     * them keeps the application the grant has for it, and is a scope of XP if the grant does not have it.
+     */
+    public Map<String, ApplicationKey> getScopeApplications()
+    {
+        return scopeApplications;
     }
 
     /**
@@ -96,7 +113,9 @@ public final class UpdateGrantParams
 
         private @Nullable String grantId;
 
-        private ImmutableSet.@Nullable Builder<String> scope;
+        private @Nullable Set<String> scope;
+
+        private final Map<String, ApplicationKey> scopeApplications = new LinkedHashMap<>();
 
         private ImmutableSet.@Nullable Builder<String> audience;
 
@@ -125,15 +144,38 @@ public final class UpdateGrantParams
         }
 
         /**
-         * The new scopes, replacing the grant's. Call with an empty set for none.
+         * The new scopes, replacing the grant's. Call with an empty set for none. A scope the grant has keeps its
+         * application; a scope the grant does not have is a scope of XP, unless
+         * {@link #scopeApplications(Map)} names its application.
          *
          * @throws IllegalArgumentException if a scope is not a {@link ScopeNames scope name}
          */
         public Builder scope( final Iterable<String> scope )
         {
-            final ImmutableSet.Builder<String> builder = ImmutableSet.builder();
-            scope.forEach( s -> builder.add( ScopeNames.checkScope( s ) ) );
-            this.scope = builder;
+            final Set<String> ids = new LinkedHashSet<>( scopeApplications.keySet() );
+            scope.forEach( s -> ids.add( ScopeNames.checkScope( s ) ) );
+            this.scope = ids;
+            return this;
+        }
+
+        /**
+         * New scopes with the application each is a scope of, {@link ApplicationKey#SYSTEM} for a scope of XP. They
+         * are among the new scopes, which replace the grant's.
+         *
+         * @param scopeApplications the applications, by scope identifier
+         * @throws IllegalArgumentException if a scope is not a {@link ScopeNames scope name}
+         */
+        public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
+        {
+            if ( this.scope == null )
+            {
+                this.scope = new LinkedHashSet<>();
+            }
+            final Set<String> ids = this.scope;
+            scopeApplications.forEach( ( id, application ) -> {
+                ids.add( ScopeNames.checkScope( id ) );
+                this.scopeApplications.put( id, requireNonNull( application, "application is required" ) );
+            } );
             return this;
         }
 

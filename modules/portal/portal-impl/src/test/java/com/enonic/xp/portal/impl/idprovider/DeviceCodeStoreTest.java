@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +18,7 @@ import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
@@ -78,8 +80,8 @@ class DeviceCodeStoreTest
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Waiting.class );
 
         store.show( IDP, typed, ALICE );
-        assertThat( store.resolve( IDP, typed, true, ALICE, Set.of( "content:read" ), RoleRestriction.to( PrincipalKeys.from( "role:cms.cm.app" ) ) ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
-        assertThat( store.resolve( IDP, typed, false, ALICE, Set.of(), RoleRestriction.none() ) ).as( "already resolved" ).isEqualTo( DeviceCodeStore.Resolution.GONE );
+        assertThat( store.resolve( IDP, typed, true, ALICE, Map.of( "content:read", ApplicationKey.SYSTEM ), RoleRestriction.to( PrincipalKeys.from( "role:cms.cm.app" ) ) ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
+        assertThat( store.resolve( IDP, typed, false, ALICE, Map.of(), RoleRestriction.none() ) ).as( "already resolved" ).isEqualTo( DeviceCodeStore.Resolution.GONE );
         assertThat( store.findByUserCode( IDP, typed ) ).map( DeviceCodeStore.Pending::status ).contains( DeviceCodeStore.Status.APPROVED );
 
         final DeviceCodeStore.Pending approved = switch ( store.poll( IDP, pending.deviceCode(), "cli" ) )
@@ -90,7 +92,7 @@ class DeviceCodeStoreTest
         assertThat( approved.subject() ).isEqualTo( ALICE );
         assertThat( approved.clientId() ).isEqualTo( "cli" );
         assertThat( approved.scope() ).containsExactly( "content:read" );
-        assertThat( approved.approvedScope() ).containsExactly( "content:read" );
+        assertThat( approved.approvedScope() ).containsOnly( Map.entry( "content:read", ApplicationKey.SYSTEM ) );
         assertThat( approved.approvedRestriction() ).isEqualTo( RoleRestriction.to( PrincipalKeys.from( "role:cms.cm.app" ) ) );
         assertThat( approved.audience() ).containsExactly( "api" );
 
@@ -118,14 +120,14 @@ class DeviceCodeStoreTest
         now = deadline.minusSeconds( 1 );
         assertThat( store.findByUserCode( IDP, pending.userCode() ) ).isPresent();
         store.show( IDP, pending.userCode(), ALICE );
-        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
+        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Map.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
         assertThat( ttlsWritten.getLast() ).isEqualTo( 1 );
 
         now = deadline;
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).as( "approved, but past the advertised lifetime" )
             .isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
         assertThat( store.findByUserCode( IDP, pending.userCode() ) ).isEmpty();
-        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.GONE );
+        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Map.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.GONE );
     }
 
     @Test
@@ -136,7 +138,7 @@ class DeviceCodeStoreTest
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Waiting.class );
         now = now.plusSeconds( 1 );
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
-        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() ) ).as( "nothing left to approve" ).isEqualTo( DeviceCodeStore.Resolution.GONE );
+        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Map.of(), RoleRestriction.none() ) ).as( "nothing left to approve" ).isEqualTo( DeviceCodeStore.Resolution.GONE );
     }
 
     @Test
@@ -144,7 +146,7 @@ class DeviceCodeStoreTest
     {
         final DeviceCodeStore.Pending pending = store.create( IDP, "cli", Set.of(), Set.of() );
         store.show( IDP, pending.userCode(), ALICE );
-        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
+        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Map.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
         now = now.plusSeconds( DeviceCodeStore.POLL_INTERVAL_SECONDS );
 
         assertThat( store.poll( IDP, pending.deviceCode(), "other" ) ).isInstanceOf( DeviceCodeStore.Outcome.ClientMismatch.class );
@@ -159,7 +161,7 @@ class DeviceCodeStoreTest
     {
         final DeviceCodeStore.Pending pending = store.create( IDP, "cli", Set.of(), Set.of( "api" ) );
         assertThat( store.show( IDP, pending.userCode(), ALICE ) ).isTrue();
-        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() ) ).isEqualTo(
+        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Map.of(), RoleRestriction.none() ) ).isEqualTo(
             DeviceCodeStore.Resolution.RESOLVED );
         return pending;
     }
@@ -174,7 +176,7 @@ class DeviceCodeStoreTest
         assertThat( store.poll( IDP, "no-such-code", "cli", () -> asked.add( "unknown" ) ) ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
 
         assertThat( store.show( IDP, pending.userCode(), ALICE ) ).isTrue();
-        store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() );
+        store.resolve( IDP, pending.userCode(), true, ALICE, Map.of(), RoleRestriction.none() );
         assertThat( store.poll( IDP, pending.deviceCode(), "another-client", () -> asked.add( "another client" ) ) ).isInstanceOf(
             DeviceCodeStore.Outcome.ClientMismatch.class );
         assertThat( asked ).isEmpty();
@@ -267,15 +269,15 @@ class DeviceCodeStoreTest
     {
         final PrincipalKey bob = PrincipalKey.ofUser( IDP, "bob" );
         final DeviceCodeStore.Pending pending = store.create( IDP, "cli", Set.of(), Set.of() );
-        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Set.of(), RoleRestriction.none() ) ).as( "never shown" )
+        assertThat( store.resolve( IDP, pending.userCode(), true, ALICE, Map.of(), RoleRestriction.none() ) ).as( "never shown" )
             .isEqualTo( DeviceCodeStore.Resolution.SHOWN_TO_ANOTHER );
         assertThat( store.show( IDP, pending.userCode(), ALICE ) ).isTrue();
-        assertThat( store.resolve( IDP, pending.userCode(), true, bob, Set.of(), RoleRestriction.none() ) ).as( "shown to Alice" )
+        assertThat( store.resolve( IDP, pending.userCode(), true, bob, Map.of(), RoleRestriction.none() ) ).as( "shown to Alice" )
             .isEqualTo( DeviceCodeStore.Resolution.SHOWN_TO_ANOTHER );
         assertThat( store.findByUserCode( IDP, pending.userCode() ) ).map( DeviceCodeStore.Pending::status )
             .contains( DeviceCodeStore.Status.PENDING );
         assertThat( store.show( IDP, pending.userCode(), bob ) ).isTrue();
-        assertThat( store.resolve( IDP, pending.userCode(), true, bob, Set.of(), RoleRestriction.none() ) )
+        assertThat( store.resolve( IDP, pending.userCode(), true, bob, Map.of(), RoleRestriction.none() ) )
             .isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
         assertThat( store.findByUserCode( IDP, pending.userCode() ) ).map( DeviceCodeStore.Pending::subject ).contains( bob );
         assertThat( store.show( IDP, pending.userCode(), ALICE ) ).as( "decided already" ).isFalse();
@@ -287,7 +289,7 @@ class DeviceCodeStoreTest
     {
         final DeviceCodeStore.Pending pending = store.create( IDP, "cli", Set.of(), Set.of() );
         store.show( IDP, pending.userCode(), ALICE );
-        assertThat( store.resolve( IDP, pending.userCode(), false, ALICE, Set.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
+        assertThat( store.resolve( IDP, pending.userCode(), false, ALICE, Map.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.RESOLVED );
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Denied.class );
         assertThat( store.poll( IDP, pending.deviceCode(), "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
     }
@@ -296,7 +298,7 @@ class DeviceCodeStoreTest
     void unknown_codes()
     {
         assertThat( store.poll( IDP, "nope", "cli" ) ).isInstanceOf( DeviceCodeStore.Outcome.Expired.class );
-        assertThat( store.resolve( IDP, "ZZZZZZZZ", true, ALICE, Set.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.GONE );
+        assertThat( store.resolve( IDP, "ZZZZZZZZ", true, ALICE, Map.of(), RoleRestriction.none() ) ).isEqualTo( DeviceCodeStore.Resolution.GONE );
         assertThat( store.findByUserCode( IDP, null ) ).isEmpty();
         final Optional<DeviceCodeStore.Pending> none = store.findByUserCode( IDP, "" );
         assertThat( none ).isEmpty();

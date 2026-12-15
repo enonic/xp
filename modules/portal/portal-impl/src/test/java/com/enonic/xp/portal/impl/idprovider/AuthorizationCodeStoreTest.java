@@ -6,11 +6,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.internal.security.MessageDigests;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
@@ -103,7 +105,7 @@ class AuthorizationCodeStoreTest
         final PrincipalKey alice = PrincipalKey.ofUser( IDP, "alice" );
         final RoleRestriction restriction = RoleRestriction.to( PrincipalKeys.from( "role:cms.cm.app" ) );
 
-        final AuthorizationCodeStore.IssuedCode issued = store.issue( pending, alice, Set.of( "content:read" ), restriction );
+        final AuthorizationCodeStore.IssuedCode issued = store.issue( pending, alice, Map.of( "content:read", ApplicationKey.from( "com.example.orders" ) ), restriction );
 
         assertThat( issued.code() ).hasSize( 43 ).isNotEqualTo( pending.id() );
         assertThat( store.isIssued( IDP, issued.code() ) ).isTrue();
@@ -112,14 +114,14 @@ class AuthorizationCodeStoreTest
         final Optional<AuthorizationCodeStore.IssuedCode> redeemed = store.redeem( IDP, issued.code() );
         assertThat( redeemed ).contains( issued );
         assertThat( redeemed.orElseThrow().subject() ).isEqualTo( alice );
-        assertThat( redeemed.orElseThrow().scope() ).containsExactly( "content:read" );
+        assertThat( redeemed.orElseThrow().scope() ).containsOnly( Map.entry( "content:read", ApplicationKey.from( "com.example.orders" ) ) );
         assertThat( redeemed.orElseThrow().audience() ).containsExactly( "xp" );
         assertThat( redeemed.orElseThrow().restriction() ).isEqualTo( restriction );
         assertThat( redeemed.orElseThrow().codeChallenge() ).isEqualTo( CHALLENGE );
         assertThat( store.redeem( IDP, issued.code() ) ).as( "single use" ).isEmpty();
         assertThat( store.isIssued( IDP, issued.code() ) ).isFalse();
 
-        final AuthorizationCodeStore.IssuedCode unrestricted = store.issue( pending, alice, Set.of(), RoleRestriction.none() );
+        final AuthorizationCodeStore.IssuedCode unrestricted = store.issue( pending, alice, Map.of(), RoleRestriction.none() );
         assertThat( store.redeem( IDP, unrestricted.code() ).orElseThrow().restriction() ).isEqualTo( RoleRestriction.none() );
     }
 

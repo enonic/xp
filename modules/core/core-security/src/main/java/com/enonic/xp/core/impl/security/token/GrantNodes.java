@@ -174,10 +174,12 @@ final class GrantNodes
          * The grant with new scopes, audiences and restriction. A scope that stays keeps its application; a scope
          * that is added is a scope of XP.
          */
-        GrantNode changed( final Set<String> scope, final Set<String> audience, final RoleRestriction restriction )
+        GrantNode changed( final Set<String> scope, final Map<String, ApplicationKey> scopeApplications, final Set<String> audience,
+                           final RoleRestriction restriction )
         {
             final Map<String, ApplicationKey> changed = new LinkedHashMap<>();
-            scope.forEach( scopeId -> changed.put( scopeId, this.scope.getOrDefault( scopeId, ApplicationKey.SYSTEM ) ) );
+            scope.forEach( scopeId -> changed.put( scopeId, scopeApplications.getOrDefault( scopeId, this.scope.getOrDefault( scopeId,
+                                                                                                              ApplicationKey.SYSTEM ) ) ) );
             return new GrantNode( id, subject, clientId, audience, changed, restriction, createdAt, rotatedAt, expiresAt, hash, key,
                                   generation, grace, keyThumbprint );
         }

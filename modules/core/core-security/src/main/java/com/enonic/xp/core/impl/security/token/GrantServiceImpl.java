@@ -306,6 +306,7 @@ public class GrantServiceImpl
                 return Optional.empty();
             }
             final GrantNode changed = change( current.get().id(), g -> g.changed( params.getScope() != null ? params.getScope() : g.scope().keySet(),
+                                                                                  params.getScopeApplications(),
                                                                                   params.getAudience() != null ? params.getAudience() : g.audience(),
                                                                                   params.getRestriction() != null
                                                                                       ? params.getRestriction()

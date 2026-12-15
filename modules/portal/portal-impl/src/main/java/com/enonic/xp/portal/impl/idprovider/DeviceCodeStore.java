@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,9 +13,12 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Maps;
 
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
@@ -65,7 +69,7 @@ final class DeviceCodeStore
      * A device authorization request, as created and as resolved.
      */
     record Pending(IdProviderKey idProvider, String deviceCode, String userCode, String clientId, Set<String> scope, Set<String> audience,
-                   Status status, PrincipalKey subject, Set<String> approvedScope, RoleRestriction approvedRestriction,
+                   Status status, PrincipalKey subject, Map<String, ApplicationKey> approvedScope, RoleRestriction approvedRestriction,
                    long createdAt, long lastPolledAt, PrincipalKey shownTo)
     {
         /**
@@ -93,7 +97,7 @@ final class DeviceCodeStore
         {
             scope = ImmutableSet.copyOf( scope );
             audience = ImmutableSet.copyOf( audience );
-            approvedScope = ImmutableSet.copyOf( approvedScope );
+            approvedScope = ImmutableMap.copyOf( approvedScope );
         }
 
         private Map<String, Object> toMap()
@@ -107,7 +111,7 @@ final class DeviceCodeStore
             value.put( "audience", new ArrayList<>( audience ) );
             value.put( "status", status.name() );
             value.put( "subject", subject == null ? null : subject.toString() );
-            value.put( "approvedScope", new ArrayList<>( approvedScope ) );
+            value.put( "approvedScope", new LinkedHashMap<>( Maps.transformValues( approvedScope, ApplicationKey::toString ) ) );
             value.put( "approvedPrincipals", switch ( approvedRestriction )
             {
                 case RoleRestriction.None _ -> null;
@@ -130,7 +134,8 @@ final class DeviceCodeStore
                                 ImmutableSet.copyOf( (List<String>) value.get( "scope" ) ),
                                 ImmutableSet.copyOf( (List<String>) value.get( "audience" ) ), Status.valueOf( (String) value.get( "status" ) ),
                                 subject == null ? null : PrincipalKey.from( subject ),
-                                ImmutableSet.copyOf( (List<String>) value.get( "approvedScope" ) ), approvedPrincipals == null
+                                Maps.transformValues( (Map<String, String>) value.get( "approvedScope" ), ApplicationKey::from ),
+                                approvedPrincipals == null
                                     ? RoleRestriction.none()
                                     : RoleRestriction.to(
                                         approvedPrincipals.stream().map( PrincipalKey::from ).collect( PrincipalKeys.collector() ) ),
@@ -211,7 +216,7 @@ final class DeviceCodeStore
         final String deviceCode = newDeviceCode();
         final String userCode = newUserCode();
         final Pending pending =
-            new Pending( idProvider, deviceCode, userCode, clientId, scope, audience, Status.PENDING, null, Set.of(), RoleRestriction.none(), now, 0,
+            new Pending( idProvider, deviceCode, userCode, clientId, scope, audience, Status.PENDING, null, Map.of(), RoleRestriction.none(), now, 0,
                          null );
         map.set( key( idProvider, deviceCode ), pending.toMap(), CODE_TTL_SECONDS );
         final Map<String, Object> ref = new HashMap<>();
@@ -287,12 +292,13 @@ final class DeviceCodeStore
     }
 
     /**
-     * Records the user's decision, with the scopes kept and the restriction they imply. The
+     * Records the user's decision, with the scopes kept, each with the application it is a scope of, and the
+     * restriction they imply. The
      * decision counts only for the user the request was last {@link #show shown} to. The
      * restriction is fixed here, at consent.
      */
     Resolution resolve( final IdProviderKey idProvider, final String userCode, final boolean approved, final PrincipalKey subject,
-                        final Set<String> approvedScope, final RoleRestriction approvedRestriction )
+                        final Map<String, ApplicationKey> approvedScope, final RoleRestriction approvedRestriction )
     {
         final Optional<Pending> found = findByUserCode( idProvider, userCode );
         if ( found.isEmpty() )
@@ -322,7 +328,7 @@ final class DeviceCodeStore
             resolved[0] = Resolution.RESOLVED;
             return new Pending( pending.idProvider(), pending.deviceCode(), pending.userCode(), pending.clientId(), pending.scope(),
                                 pending.audience(), approved ? Status.APPROVED : Status.DENIED, approved ? subject : null,
-                                approved ? approvedScope : Set.of(), approved ? approvedRestriction : RoleRestriction.none(),
+                                approved ? approvedScope : Map.of(), approved ? approvedRestriction : RoleRestriction.none(),
                                 pending.createdAt(), pending.lastPolledAt(), pending.shownTo() ).toMap();
         }, found.get().remainingSeconds( clock.millis() ) );
         return resolved[0];

@@ -7,7 +7,9 @@ import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -15,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.google.common.collect.ImmutableSet;
 
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
@@ -168,12 +171,18 @@ public final class AuthenticationInfo
             oos.writeObject( accessToken.getGrantId() );
             oos.writeObject( accessToken.getScope().toArray( String[]::new ) );
             oos.writeObject( accessToken.getAudience().toArray( String[]::new ) );
+            oos.writeInt( accessToken.getScopeApplications().size() );
+            for ( Map.Entry<String, ApplicationKey> entry : accessToken.getScopeApplications().entrySet() )
+            {
+                oos.writeUTF( entry.getKey() );
+                oos.writeUTF( entry.getValue().toString() );
+            }
         }
     }
 
     /**
-     * The actor, the restriction and the access token were added later, in that order. A stream
-     * written before any of them ends early and reads without them.
+     * The actor, the restriction, the access token and the applications of the token's scopes were added later, in
+     * that order. A stream written before any of them ends early and reads without them.
      */
     private static PrincipalKey deserializeActor( final ObjectInputStream ois )
         throws IOException
@@ -231,7 +240,29 @@ public final class AuthenticationInfo
             .grantId( (String) ois.readObject() )
             .scope( List.of( (String[]) ois.readObject() ) )
             .audience( List.of( (String[]) ois.readObject() ) )
+            .scopeApplications( deserializeScopeApplications( ois ) )
             .build();
+    }
+
+    private static Map<String, ApplicationKey> deserializeScopeApplications( final ObjectInputStream ois )
+        throws IOException
+    {
+        final int size;
+        try
+        {
+            size = ois.readInt();
+        }
+        catch ( EOFException e )
+        {
+            return Map.of();
+        }
+        final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
+        for ( int i = 0; i < size; i++ )
+        {
+            final String scope = ois.readUTF();
+            applications.put( scope, ApplicationKey.from( ois.readUTF() ) );
+        }
+        return applications;
     }
 
     private void serializeUser( final ObjectOutputStream oos, final User user )

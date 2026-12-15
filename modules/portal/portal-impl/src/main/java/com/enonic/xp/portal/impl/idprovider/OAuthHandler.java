@@ -552,7 +552,8 @@ public class OAuthHandler
             return redirectError( pending.redirectUri(), pending.state(), "access_denied", "No permission was kept" );
         }
         final RoleRestriction restriction = ContextAccessor.current().getAuthInfo().getRestriction();
-        final AuthorizationCodeStore.IssuedCode issued = codes.issue( pending, user.get().getKey(), kept, restriction );
+        final AuthorizationCodeStore.IssuedCode issued =
+            codes.issue( pending, user.get().getKey(), scopeApplications( known, kept ), restriction );
         final Map<String, String> params = new LinkedHashMap<>();
         params.put( "code", issued.code() );
         if ( pending.state() != null )
@@ -598,7 +599,7 @@ public class OAuthHandler
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "The code was not issued to this client, redirect_uri and verifier" );
         }
-        final PortalResponse beyond = beyondClient( client.get(), issued.scope(), issued.audience() );
+        final PortalResponse beyond = beyondClient( client.get(), issued.scope().keySet(), issued.audience() );
         if ( beyond != null )
         {
             return beyond;
@@ -615,10 +616,7 @@ public class OAuthHandler
         final GrantWithRefreshToken grant = grantService.create( CreateGrantParams.create()
                                                                      .subject( issued.subject() )
                                                                      .clientId( issued.clientId() )
-                                                                     .scope( issued.scope() )
-                                                                     .scopeApplications(
-                                                                         scopeApplications( request, idProvider, issued.audience(),
-                                                                                            issued.scope() ) )
+                                                                     .scopeApplications( issued.scope() )
                                                                      .audience( issued.audience() )
                                                                      .restriction( issued.restriction() )
                                                                      .ttl( client.get().getGrantTtl() )
@@ -897,7 +895,7 @@ public class OAuthHandler
         kept.retainAll( known.getIds() );
         final boolean granted = approve && ( pending.get().scope().isEmpty() || ( known.isNotEmpty() && !kept.isEmpty() ) );
         final RoleRestriction restriction = ContextAccessor.current().getAuthInfo().getRestriction();
-        return switch ( store.resolve( idProvider, userCode, granted, user.get().getKey(), kept, restriction ) )
+        return switch ( store.resolve( idProvider, userCode, granted, user.get().getKey(), scopeApplications( known, kept ), restriction ) )
         {
             case GONE -> render( request, idProvider, new OAuthConsentContext.Enter( idProvider, user.get(), OAuthConsentContext.INVALID_CODE ) );
             case SHOWN_TO_ANOTHER -> verificationPage( request, idProvider, settings );
@@ -929,18 +927,18 @@ public class OAuthHandler
     }
 
     /**
-     * Returns the application of each approved scope that an application defines, as resolved for the audiences. A
-     * grant records them: an identifier approved as the scope of one application is not the scope of another.
+     * Returns the approved scopes, each with the application it is a scope of, as consent resolved them. A grant
+     * records them: an identifier approved as the scope of one application is not the scope of another. The scopes of
+     * XP belong to {@link ApplicationKey#SYSTEM}.
+     *
+     * @param known the scopes offered at consent
+     * @param kept  the identifiers approved, all among the offered scopes
      */
-    private Map<String, ApplicationKey> scopeApplications( final PortalRequest request, final IdProviderKey idProvider,
-                                                           final Set<String> audience, final Set<String> scope )
+    private static Map<String, ApplicationKey> scopeApplications( final Scopes known, final Set<String> kept )
     {
-        final Scopes known = scopesFor( request, idProvider, audience );
         final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
-        scope.forEach( id -> known.get( id )
-            .map( Scope::getApplication )
-            .filter( application -> !ApplicationKey.SYSTEM.equals( application ) )
-            .ifPresent( application -> applications.put( id, application ) ) );
+        kept.forEach( id -> known.get( id )
+            .ifPresent( scope -> applications.put( id, Objects.requireNonNullElse( scope.getApplication(), ApplicationKey.SYSTEM ) ) ) );
         return applications;
     }
 
@@ -1111,7 +1109,7 @@ public class OAuthHandler
             {
                 final Optional<Client> client = client( idProvider, clientId );
                 final PortalResponse refused = Optional.ofNullable( refusal( clientId, client, GrantTypes.DEVICE_CODE ) )
-                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope(), pending.audience() ) ) )
+                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope().keySet(), pending.audience() ) ) )
                     .orElse( null );
                 if ( refused != null )
                 {
@@ -1129,11 +1127,7 @@ public class OAuthHandler
                 final GrantWithRefreshToken grant = grantService.create( CreateGrantParams.create()
                                                                              .subject( pending.subject() )
                                                                              .clientId( pending.clientId() )
-                                                                             .scope( pending.approvedScope() )
-                                                                             .scopeApplications(
-                                                                                 scopeApplications( request, idProvider,
-                                                                                                    pending.audience(),
-                                                                                                    pending.approvedScope() ) )
+                                                                             .scopeApplications( pending.approvedScope() )
                                                                              .audience( pending.audience() )
                                                                              .restriction( pending.approvedRestriction() )
                                                                              .ttl( client.get().getGrantTtl() )
