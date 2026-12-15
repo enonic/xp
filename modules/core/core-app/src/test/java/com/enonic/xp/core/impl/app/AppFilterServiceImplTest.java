@@ -18,18 +18,15 @@ class AppFilterServiceImplTest
     }
 
     @Test
-    void modified_configuration_applies_in_place()
+    void modified_configuration_takes_effect_at_the_next_start()
     {
         final ApplicationKey applicationKey = ApplicationKey.from( "some.app" );
-        final AppFilterServiceImpl service = new AppFilterServiceImpl( config( "*" ) );
-        assertTrue( service.accept( applicationKey ) );
-
-        service.modified( config( "!some.app,*" ) );
+        final AppFilterServiceImpl service = new AppFilterServiceImpl( config( "!some.app,*" ) );
         assertFalse( service.accept( applicationKey ) );
-        assertTrue( service.accept( ApplicationKey.from( "another.app" ) ) );
 
         service.modified( config( "*" ) );
-        assertTrue( service.accept( applicationKey ) );
+        assertFalse( service.accept( applicationKey ) );
+        assertTrue( service.accept( ApplicationKey.from( "another.app" ) ) );
     }
 
     private static AppConfig config( final String filter )
