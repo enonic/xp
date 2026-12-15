@@ -182,6 +182,36 @@ class AccessTokenFilterTest
     }
 
     @Test
+    void a_token_for_fewer_audiences_than_its_grant_keeps_a_scope_that_is_ambiguous_elsewhere()
+        throws Exception
+    {
+        when( grantService.get( ALICE, "grant-1" ) ).thenReturn(
+            Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api", "bookings" ), Set.of( "read" ) ) ) );
+        final VirtualHost here = VirtualHostHelper.getVirtualHost( request );
+        final VirtualHost bookings =
+            new VirtualHostMapping( "bookings", "bookings.example.com", "/", "/",
+                                    VirtualHostIdProvidersMapping.create()
+                                        .addIdProviderWithSettings( IdProviderKey.system(), VirtualHostIdProvider.create()
+                                            .flows( Set.of( IdProviderFlow.AUTOLOGIN ) )
+                                            .build() )
+                                        .build(), 0, Map.of(),
+                                    DispatchConstants.WEB_CONNECTOR, PrincipalKeys.empty(), Set.of( "bookings" ) );
+        when( virtualHostService.isEnabled() ).thenReturn( true );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( here, bookings ) );
+        when( scopeRegistry.getConflicts( argThat( mappings -> mappings.spliterator().getExactSizeIfKnown() > 1 ),
+                                          anyBoolean() ) ).thenReturn( Set.of( "read" ) );
+        final AuthenticationInfo[] seen = new AuthenticationInfo[1];
+        org.mockito.Mockito.doAnswer( i -> {
+            seen[0] = ContextAccessor.current().getAuthInfo();
+            return null;
+        } ).when( chain ).doFilter( any(), any() );
+
+        run();
+
+        assertThat( seen[0].getAccessToken().getScope() ).containsExactly( "read" );
+    }
+
+    @Test
     void valid_token_authenticates_the_request()
         throws Exception
     {

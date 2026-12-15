@@ -261,7 +261,8 @@ public final class AccessTokenFilter
      */
     /**
      * Returns the scopes of a grant without the identifiers that are ambiguous where the token is accepted, that is,
-     * identifiers defined by two applications that are served there.
+     * identifiers defined by two applications that are served there. The token is accepted where both its own
+     * audiences and the audiences of the grant are accepted.
      */
     private Set<String> scopeHere( final Grant grant, final AccessTokenClaims claims, final VirtualHost virtualHost,
                                    final HttpServletRequest req )
@@ -270,9 +271,12 @@ public final class AccessTokenFilter
         {
             return grant.getScope();
         }
-        final TokenReach.Reach reach =
-            tokenReach.of( claims.getSubject().getIdProviderKey(), grant.getAudience(), virtualHost, req.getScheme(), req.getServerPort() );
-        final Set<String> conflicts = scopeRegistry.getConflicts( reach.mappings(), reach.managementByDefault() );
+        final IdProviderKey idProvider = claims.getSubject().getIdProviderKey();
+        final TokenReach.Reach ofToken = tokenReach.of( idProvider, claims.getAudience(), virtualHost, req.getScheme(), req.getServerPort() );
+        final TokenReach.Reach ofGrant = tokenReach.of( idProvider, grant.getAudience(), virtualHost, req.getScheme(), req.getServerPort() );
+        final Set<String> conflicts =
+            scopeRegistry.getConflicts( ofToken.mappings().stream().filter( ofGrant.mappings()::contains ).toList(),
+                                        ofToken.managementByDefault() && ofGrant.managementByDefault() );
         return grant.getScope().stream().filter( id -> !conflicts.contains( id ) ).collect( Collectors.toCollection( LinkedHashSet::new ) );
     }
 
