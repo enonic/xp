@@ -256,17 +256,6 @@ public final class Grant
         }
 
         /**
-         * Adds approved scopes of XP. An identifier added before keeps its application.
-         *
-         * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
-         */
-        public Builder scope( final Iterable<String> scope )
-        {
-            scope.forEach( s -> this.scope.putIfAbsent( ScopeNames.checkScope( s ), GrantedScope.of( s, ApplicationKey.SYSTEM ) ) );
-            return this;
-        }
-
-        /**
          * Adds approved scopes, each with the application it is a scope of. A scope without an application is a scope
          * of XP. A scope replaces one added before with the same identifier.
          *

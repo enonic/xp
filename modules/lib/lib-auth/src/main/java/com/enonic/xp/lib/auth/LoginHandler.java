@@ -26,6 +26,7 @@ import com.enonic.xp.security.auth.UsernamePasswordAuthToken;
 import com.enonic.xp.security.auth.VerifiedEmailAuthToken;
 import com.enonic.xp.security.auth.VerifiedUsernameAuthToken;
 import com.enonic.xp.security.token.AccessTokenService;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.session.Session;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
@@ -147,7 +148,7 @@ public final class LoginHandler
             accessToken = AccessTokenInfo.create()
                 .issuer( tokenIssuer )
                 .clientId( tokenClientId )
-                .scope( tokenScope )
+                .grantedScopes( tokenScope.stream().map( GrantedScope::of ).toList() )
                 .audience( tokenAudience )
                 .build();
         }

@@ -20,6 +20,7 @@ import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.snapshot.SnapshotService;
 import com.enonic.xp.task.TaskService;
@@ -69,7 +70,7 @@ class ManagementApiScopeTest
     {
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
-            .accessToken( AccessTokenInfo.create().issuer( "xp" ).scope( List.of( tokenScope ) ).build() )
+            .accessToken( AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( tokenScope ).stream().map( GrantedScope::of ).toList() ).build() )
             .build();
         return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( () -> handler.handle( request ) );
     }

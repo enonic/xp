@@ -6,6 +6,7 @@ import java.util.concurrent.Callable;
 import org.junit.jupiter.api.Test;
 
 import com.enonic.xp.app.ApplicationKey;
+import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.security.PrincipalKey;
@@ -35,7 +36,7 @@ class ScopeServiceTest
     {
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
-            .accessToken( AccessTokenInfo.create().issuer( "xp" ).scope( List.of( scope ) ).build() )
+            .accessToken( AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( scope ).stream().map( GrantedScope::of ).toList() ).build() )
             .build();
         return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( call );
     }
@@ -65,6 +66,30 @@ class ScopeServiceTest
     {
         assertThat( withToken( () -> service.hasScope( ORDERS, "cms.read" ), "cms" ) ).isTrue();
         assertThat( withToken( () -> service.hasScope( "cms.read" ), "orders", "read" ) ).isFalse();
+    }
+
+    @Test
+    void an_identifier_in_an_area_of_xp_that_xp_does_not_define_is_no_scope()
+    {
+        assertThat( withToken( () -> service.hasScope( "cms.write" ), "cms.write" ) ).isFalse();
+        assertThat( withToken( () -> service.hasScope( ORDERS, "cms.write" ), "cms.write" ) ).isFalse();
+    }
+
+    @Test
+    void a_scope_of_a_grant_without_an_application_is_a_scope_of_xp_only()
+    {
+        final AuthenticationInfo authInfo = AuthenticationInfo.create()
+            .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
+            .accessToken( AccessTokenInfo.create()
+                              .issuer( "xp" )
+                              .grantId( "grant-1" )
+                              .grantedScopes( List.of( GrantedScope.of( "orders" ), GrantedScope.of( "cms" ) ) )
+                              .build() )
+            .build();
+        final Context context = ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build();
+
+        assertThat( context.callWith( () -> service.hasScope( ORDERS, "orders" ) ) ).isFalse();
+        assertThat( context.callWith( () -> service.hasScope( "cms.read" ) ) ).isTrue();
     }
 
     @Test

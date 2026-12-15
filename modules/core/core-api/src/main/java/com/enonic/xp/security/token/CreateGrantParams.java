@@ -2,7 +2,6 @@ package com.enonic.xp.security.token;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -191,27 +190,6 @@ public final class CreateGrantParams
         {
             this.audience.add( audience );
             return this;
-        }
-
-        /**
-         * Adds approved scopes of XP. An identifier added before keeps its application.
-         *
-         * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
-         */
-        public Builder scope( final Iterable<String> scope )
-        {
-            scope.forEach( s -> this.scope.putIfAbsent( ScopeNames.checkScope( s ), GrantedScope.of( s, ApplicationKey.SYSTEM ) ) );
-            return this;
-        }
-
-        /**
-         * Adds approved scopes of XP. An identifier added before keeps its application.
-         *
-         * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
-         */
-        public Builder scope( final String... scope )
-        {
-            return scope( List.of( scope ) );
         }
 
         /**

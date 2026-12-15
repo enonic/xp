@@ -139,20 +139,6 @@ public final class UpdateGrantParams
         }
 
         /**
-         * Adds new scopes by identifier; the new scopes replace the grant's. Call with an empty set for none. A scope
-         * the grant has keeps its application, and a scope the grant does not have is a scope of XP. An identifier
-         * added before keeps its application.
-         *
-         * @throws IllegalArgumentException if a scope is not a {@link ScopeNames scope name}
-         */
-        public Builder scope( final Iterable<String> scope )
-        {
-            final Map<String, GrantedScope> scopes = scopes();
-            scope.forEach( s -> scopes.putIfAbsent( ScopeNames.checkScope( s ), GrantedScope.of( s ) ) );
-            return this;
-        }
-
-        /**
          * Adds new scopes, each with the application it is a scope of; the new scopes replace the grant's. A scope
          * replaces one added before with the same identifier.
          *

@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableSet;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertySet;
 import com.enonic.xp.data.PropertyTree;
+import com.enonic.xp.data.ValueTypes;
 import com.enonic.xp.index.IndexConfig;
 import com.enonic.xp.index.IndexConfigDocument;
 import com.enonic.xp.index.PatternIndexConfigDocument;
@@ -221,7 +222,17 @@ final class GrantNodes
         private static Map<String, ApplicationKey> scope( final PropertySet data )
         {
             final Map<String, ApplicationKey> scope = new LinkedHashMap<>();
-            data.getSets( "scope" ).forEach( entry -> scope.put( entry.getString( "id" ), ApplicationKey.from( entry.getString( "application" ) ) ) );
+            data.getProperties( "scope" ).forEach( property -> {
+                if ( property.getType().equals( ValueTypes.PROPERTY_SET ) )
+                {
+                    final PropertySet entry = property.getSet();
+                    scope.put( entry.getString( "id" ), ApplicationKey.from( entry.getString( "application" ) ) );
+                }
+                else
+                {
+                    scope.put( property.getString(), ApplicationKey.SYSTEM );
+                }
+            } );
             return scope;
         }
 

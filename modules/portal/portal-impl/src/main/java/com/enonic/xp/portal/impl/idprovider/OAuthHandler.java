@@ -937,17 +937,17 @@ public class OAuthHandler
      * @param known the scopes offered at consent
      * @param kept  the identifiers approved, all among the offered scopes
      */
-    private static List<GrantedScope> grantedScopes( final Map<String, ApplicationKey> applications )
-    {
-        return applications.entrySet().stream().map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) ).toList();
-    }
-
     private static Map<String, ApplicationKey> scopeApplications( final Scopes known, final Set<String> kept )
     {
         final Map<String, ApplicationKey> applications = new LinkedHashMap<>();
         kept.forEach( id -> known.get( id )
             .ifPresent( scope -> applications.put( id, Objects.requireNonNullElse( scope.getApplication(), ApplicationKey.SYSTEM ) ) ) );
         return applications;
+    }
+
+    private static List<GrantedScope> grantedScopes( final Map<String, ApplicationKey> applications )
+    {
+        return applications.entrySet().stream().map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) ).toList();
     }
 
     /**

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -240,7 +241,7 @@ public final class AuthenticationInfo
             .issuer( ois.readUTF() )
             .clientId( (String) ois.readObject() )
             .grantId( (String) ois.readObject() )
-            .scope( List.of( (String[]) ois.readObject() ) )
+            .grantedScopes( Stream.of( (String[]) ois.readObject() ).map( GrantedScope::of ).toList() )
             .audience( List.of( (String[]) ois.readObject() ) )
             .grantedScopes( deserializeGrantedScopes( ois ) )
             .build();

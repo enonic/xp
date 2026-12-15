@@ -48,6 +48,7 @@ import com.enonic.xp.security.User;
 import com.enonic.xp.security.acl.AccessControlEntry;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.security.token.Scopes;
@@ -560,7 +561,7 @@ class SlashApiHandlerTest
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
             .principals( RoleKeys.EVERYONE )
-            .accessToken( AccessTokenInfo.create().issuer( "xp" ).scope( List.of( tokenScope ) ).build() )
+            .accessToken( AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( tokenScope ).stream().map( GrantedScope::of ).toList() ).build() )
             .build();
         return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( () -> this.handler.handle( request ) );
     }
@@ -677,7 +678,7 @@ class SlashApiHandlerTest
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
             .principals( RoleKeys.EVERYONE )
-            .accessToken( AccessTokenInfo.create().issuer( "xp" ).scope( List.of( tokenScope ) ).build() )
+            .accessToken( AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( tokenScope ).stream().map( GrantedScope::of ).toList() ).build() )
             .build();
         return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( () -> this.handler.handle( request ) );
     }

@@ -77,6 +77,10 @@ public interface ScopeService
             return true;
         }
         final Scopes all = getScopes();
+        if ( XpScopes.isReserved( scope ) && all.get( scope ).isEmpty() )
+        {
+            return false;
+        }
         final Set<ApplicationKey> definers =
             all.stream().filter( defined -> defined.getId().equals( scope ) ).map( ScopeService::owner ).collect( Collectors.toSet() );
         final ApplicationKey owner;
@@ -101,7 +105,9 @@ public interface ScopeService
             .collect( Scopes.collector() );
         final Set<String> granted = accessToken.getGrantedScopes()
             .stream()
-            .filter( grantedScope -> grantedScope.getApplication().map( owner::equals ).orElse( true ) )
+            .filter( grantedScope -> grantedScope.getApplication()
+                .map( owner::equals )
+                .orElse( accessToken.getGrantId() == null || ApplicationKey.SYSTEM.equals( owner ) ) )
             .map( GrantedScope::getId )
             .collect( Collectors.toSet() );
         return ofOwner.expand( granted ).contains( scope );

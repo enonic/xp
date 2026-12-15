@@ -109,7 +109,7 @@ class ScopeTest
     @Test
     void a_request_may_use_the_scopes_its_token_carries_and_those_they_include()
     {
-        final AccessTokenInfo write = AccessTokenInfo.create().issuer( "xp" ).scope( List.of( "app:write" ) ).build();
+        final AccessTokenInfo write = AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( "app:write" ).stream().map( GrantedScope::of ).toList() ).build();
         assertThat( hasScope( write, "app:write" ) ).isTrue();
         assertThat( hasScope( write, "app:read" ) ).isTrue();
         assertThat( hasScope( write, "app:all" ) ).isFalse();

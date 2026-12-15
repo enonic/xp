@@ -120,7 +120,7 @@ class ScopeRegistryNamesTest
             .accessToken( AccessTokenInfo.create()
                               .issuer( "xp" )
                               .grantId( "grant-1" )
-                              .scope( List.of( scope ) )
+                              .grantedScopes( List.of( scope ).stream().map( GrantedScope::of ).toList() )
                               .grantedScopes( applications.entrySet()
                                                   .stream()
                                                   .map( entry -> GrantedScope.of( entry.getKey(), entry.getValue() ) )
@@ -134,7 +134,7 @@ class ScopeRegistryNamesTest
     {
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
-            .accessToken( AccessTokenInfo.create().issuer( issuer ).scope( List.of( scope ) ).build() )
+            .accessToken( AccessTokenInfo.create().issuer( issuer ).grantedScopes( List.of( scope ).stream().map( GrantedScope::of ).toList() ).build() )
             .build();
         return ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( call );
     }

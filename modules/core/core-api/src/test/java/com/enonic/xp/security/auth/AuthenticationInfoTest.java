@@ -145,7 +145,7 @@ class AuthenticationInfoTest
             .issuer( "https://issuer.example" )
             .clientId( "cli" )
             .grantId( "grant-1" )
-            .scope( Set.of( "email" ) )
+            .grantedScopes( Set.of( "email" ).stream().map( GrantedScope::of ).toList() )
             .audience( Set.of( "xp-api" ) )
             .grantedScopes( List.of( GrantedScope.of( "content:read", ApplicationKey.SYSTEM ), GrantedScope.of( "profile", ApplicationKey.from( "com.example.orders" ) ) ) )
             .build();

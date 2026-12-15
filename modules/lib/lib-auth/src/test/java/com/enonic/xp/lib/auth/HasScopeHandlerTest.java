@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.security.token.Scopes;
@@ -33,7 +34,7 @@ class HasScopeHandlerTest
                                                                                  .user( TestDataFixtures.getTestUser() )
                                                                                  .accessToken( AccessTokenInfo.create()
                                                                                                    .issuer( "xp" )
-                                                                                                   .scope( List.of( scope ) )
+                                                                                                   .grantedScopes( List.of( scope ).stream().map( GrantedScope::of ).toList() )
                                                                                                    .build() )
                                                                                  .build() );
     }

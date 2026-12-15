@@ -16,6 +16,7 @@ import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.web.vhost.VirtualHost;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -132,7 +133,7 @@ class ManagementRestFilterTest
     {
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
-            .accessToken( AccessTokenInfo.create().issuer( "xp" ).scope( List.of( scope ) ).build() )
+            .accessToken( AccessTokenInfo.create().issuer( "xp" ).grantedScopes( List.of( scope ).stream().map( GrantedScope::of ).toList() ).build() )
             .build();
         ContextBuilder.copyOf( ContextAccessor.current() ).authInfo( authInfo ).build().callWith( () -> {
             filter.doFilter( request, response, chain );

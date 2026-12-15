@@ -169,19 +169,6 @@ public final class AccessTokenInfo
         }
 
         /**
-         * Adds scopes that have no application: the scopes of a token of another issuer. An identifier added before
-         * keeps its application.
-         *
-         * @param scope the scope identifiers
-         * @return this builder
-         */
-        public Builder scope( final Iterable<String> scope )
-        {
-            scope.forEach( id -> this.scope.putIfAbsent( id, GrantedScope.of( id ) ) );
-            return this;
-        }
-
-        /**
          * Adds scopes, each with the application it is a scope of: the scopes of the grant a token of XP was issued
          * under. A scope replaces one added before with the same identifier.
          *

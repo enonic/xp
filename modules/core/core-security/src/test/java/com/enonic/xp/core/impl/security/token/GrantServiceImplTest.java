@@ -10,6 +10,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import com.enonic.xp.app.ApplicationKey;
+import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.core.impl.security.InMemorySharedMapService;
 import com.enonic.xp.core.impl.security.token.GrantNodes.GrantNode;
 import com.enonic.xp.node.EditableNode;
@@ -81,7 +82,7 @@ class GrantServiceImplTest
         } );
 
         final Optional<Grant> updated =
-            service.update( UpdateGrantParams.create().subject( USER ).grantId( "g1" ).scope( Set.of( "read", "write" ) ).build() );
+            service.update( UpdateGrantParams.create().subject( USER ).grantId( "g1" ).grantedScopes( Set.of( "read", "write" ).stream().map( GrantedScope::of ).toList() ).build() );
 
         assertThat( updated ).isPresent();
         assertThat( updated.get().getScope() ).containsExactlyInAnyOrder( "read", "write" );
@@ -130,6 +131,22 @@ class GrantServiceImplTest
                            "hash", new byte[32], 0, null, null );
         assertThat( unbound.toData().getRoot().hasProperty( "jkt" ) ).isFalse();
         assertThat( GrantNode.from( node( unbound ) ).toGrant().getKeyThumbprint() ).isNull();
+    }
+
+    @Test
+    void a_grant_whose_node_holds_scopes_as_identifiers_reads_them_as_scopes_of_xp()
+    {
+        final Instant now = Instant.parse( "2026-01-01T00:00:00Z" );
+        final GrantNode stored =
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of(), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ), "hash",
+                           new byte[32], 0, null, null );
+        final PropertyTree data = stored.toData();
+        data.removeProperties( "scope" );
+        data.addStrings( "scope", "cms.read", "read" );
+        final Node legacy = Node.create( node( stored ) ).data( data ).build();
+
+        assertThat( GrantNode.from( legacy ).toGrant().getGrantedScopes() ).containsOnly( GrantedScope.of( "cms.read", ApplicationKey.SYSTEM ),
+                                                                                          GrantedScope.of( "read", ApplicationKey.SYSTEM ) );
     }
 
     private static Node node( final GrantNode grant )

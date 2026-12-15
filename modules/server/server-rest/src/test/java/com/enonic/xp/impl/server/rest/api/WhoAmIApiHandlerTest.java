@@ -16,6 +16,7 @@ import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.server.VersionInfo;
 import com.enonic.xp.web.HttpMethod;
@@ -115,7 +116,7 @@ class WhoAmIApiHandlerTest
                                              .accessToken( AccessTokenInfo.create()
                                                                .issuer( "xp" )
                                                                .clientId( "enonic-cli" )
-                                                               .scope( List.of( "write", "read" ) )
+                                                               .grantedScopes( List.of( "write", "read" ).stream().map( GrantedScope::of ).toList() )
                                                                .audience( List.of( "https://mgmt.example.com" ) )
                                                                .build() )
                                              .build() );

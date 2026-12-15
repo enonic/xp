@@ -28,6 +28,7 @@ import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
@@ -137,7 +138,7 @@ class PortalRequestMapperTest
                               .issuer( "xp" )
                               .clientId( "my-cli" )
                               .grantId( "grant-1" )
-                              .scope( Set.of( "content:write", "content:read" ) )
+                              .grantedScopes( Set.of( "content:write", "content:read" ).stream().map( GrantedScope::of ).toList() )
                               .audience( Set.of( "api" ) )
                               .build() )
             .build();
