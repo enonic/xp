@@ -6,14 +6,16 @@ import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.security.token.Scopes;
 
 /**
- * The scopes applications define, each in its scopes descriptor, {@code apis/scopes.yml}.
+ * Provides the scopes that applications define in their scopes descriptor ({@code apis/scopes.yml}).
  */
 @NullMarked
 public interface ScopeDescriptorService
 {
     /**
-     * The scopes an application defines, in the order of its descriptor; none when it has no descriptor or the
-     * descriptor is not valid.
+     * Returns the scopes that an application defines, in the order of its descriptor.
+     *
+     * @param application the application key
+     * @return the scopes, or an empty list if the application has no scopes descriptor or the descriptor is invalid
      */
     Scopes getByApplication( ApplicationKey application );
 }

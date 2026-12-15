@@ -260,8 +260,8 @@ public final class AccessTokenFilter
      * Why the request's proof does not prove the key the token is bound to, or null if it does.
      */
     /**
-     * The grant's scopes less the ids that say nothing where the token is accepted: those two applications served
-     * there define.
+     * Returns the scopes of a grant without the identifiers that are ambiguous where the token is accepted, that is,
+     * identifiers defined by two applications that are served there.
      */
     private Set<String> scopeHere( final Grant grant, final AccessTokenClaims claims, final VirtualHost virtualHost,
                                    final HttpServletRequest req )

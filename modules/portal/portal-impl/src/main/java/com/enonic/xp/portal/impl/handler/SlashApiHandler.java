@@ -376,7 +376,7 @@ public class SlashApiHandler
 
     /**
      * The answer to a token that lacks the scope the request takes, itself or through a scope that includes it: 403
-     * naming it (RFC 6750, section 3.1). The scope is read as the API's application means it. Empty when the request may go on: it takes no scope, its token has the scope,
+     * naming it (RFC 6750, section 3.1). The scope is resolved on behalf of the application of the API. Empty when the request may go on: it takes no scope, its token has the scope,
      * or it has no access token and so is not limited by scopes.
      */
     private Optional<WebResponse> insufficientScope( final ApplicationKey application, final Optional<String> requiredScope )

@@ -74,7 +74,7 @@ class ScopeTest
     void xp_scopes_and_the_names_in_their_areas_are_reserved()
     {
         assertThat( XpScopes.all() ).allSatisfy( scope -> assertThat( XpScopes.isReserved( scope.getId() ) ).isTrue() );
-        assertThat( Stream.of( "global", "cms", "cms.write", "app", "app.install", "iam", "iam.admin", "global.read.all" ) )
+        assertThat( Stream.of( "global", "cms", "cms.write", "app", "app.install", "iam", "iam.admin", "global.read", "global.anything" ) )
             .allMatch( XpScopes::isReserved );
         assertThat( Stream.of( "user", "user.read", "orders.read", "read", "content.read", "cms:read", "com.example:cms.read",
                                "apps.read", "my.cms.read" ) ).noneMatch( XpScopes::isReserved );

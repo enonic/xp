@@ -54,7 +54,8 @@ public class OAuthMetadataService
      * authorization server, the default id provider first, as a client that is given no other reason
      * to choose takes the first: the one the mapping names for the id provider, or without one, on
      * a web mapping that serves the id provider's {@code device} or {@code code} flow, the mapping
-     * itself. The scopes are those of the APIs the mapping serves that a token accepted here can carry.
+     * itself. The scopes are the scopes required by the APIs that the mapping serves, without the identifiers that
+     * are ambiguous where a token for the mapping is accepted.
      */
     public @Nullable Map<String, Object> protectedResource( final WebRequest request, final String resourcePath )
     {
@@ -110,8 +111,8 @@ public class OAuthMetadataService
     }
 
     /**
-     * The scopes a token of the id provider can be used with: those of the APIs served by each mapping its
-     * {@code autologin} flow is on that a token accepted there can carry.
+     * Returns the scopes that a token of an ID provider can use: for each mapping that enables the {@code autologin}
+     * flow of the ID provider, the scopes that are usable at that mapping.
      */
     private Scopes issuable( final WebRequest request, final IdProviderKey idProvider )
     {
@@ -128,8 +129,9 @@ public class OAuthMetadataService
     }
 
     /**
-     * The scopes of the APIs a mapping serves that a token of the id provider accepted there can carry: an id that
-     * says nothing where a token for an audience of the mapping is accepted is left out.
+     * Returns the scopes that are usable at a mapping with a token of an ID provider: the scopes required by the APIs
+     * that the mapping serves, without the identifiers that are ambiguous where a token for an audience of the mapping
+     * is accepted.
      */
     private Scopes usable( final WebRequest request, final IdProviderKey idProvider, final VirtualHost mapping )
     {

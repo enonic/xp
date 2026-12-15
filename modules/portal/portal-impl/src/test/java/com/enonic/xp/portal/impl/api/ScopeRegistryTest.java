@@ -166,7 +166,7 @@ class ScopeRegistryTest
         when( other.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
         registry.addApiHandler( other, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
-        assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read",
+        assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "global", "com.example.orders:all", "com.example.orders:read",
                                                                                          "com.example.orders:write" );
     }
 
@@ -182,9 +182,9 @@ class ScopeRegistryTest
     {
         final String management = DispatchConstants.MANAGEMENT_CONNECTOR;
         assertThat( service.getScopes( List.of( mapping( management, "/", "com.example.orders:*" ) ), false ).getIds() ).containsExactly(
-            "com.example.orders:run" );
+            "global", "com.example.orders:run" );
         assertThat( service.getScopes( List.of( mapping( management, "/", "!server:snapshot, *" ) ), false ).getIds() ).containsExactly(
-            "com.example.orders:run" );
+            "global", "com.example.orders:run" );
         assertThat( service.getScopes( List.of( mapping( management, "/", "server:*" ) ), false ).getIds() ).containsExactly( "global" );
     }
 
@@ -220,17 +220,17 @@ class ScopeRegistryTest
     void a_mapping_supports_the_scopes_its_apis_support_and_those_that_include_them()
     {
         final String web = DispatchConstants.WEB_CONNECTOR;
-        final String[] ordersWeb = {"com.example.orders:all", "com.example.orders:read", "com.example.orders:write"};
+        final String[] ordersWeb = {"global", "com.example.orders:all", "com.example.orders:read", "com.example.orders:write"};
         assertThat( servedBy( web, "/api" ) ).containsExactly( ordersWeb );
-        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read" );
-        assertThat( servedBy( web, "/api/com.example.orders:webwrite" ) ).containsExactly( "com.example.orders:all", "com.example.orders:write" );
+        assertThat( servedBy( web, "/api/com.example.orders:web" ) ).containsExactly( "global", "com.example.orders:all", "com.example.orders:read" );
+        assertThat( servedBy( web, "/api/com.example.orders:webwrite" ) ).containsExactly( "global", "com.example.orders:all", "com.example.orders:write" );
         assertThat( servedBy( web, "/api/com.example.orders:plain" ) ).isEmpty();
-        assertThat( servedBy( web, "/webapp/com.example.orders" ) ).containsExactly( "com.example.orders:use" );
+        assertThat( servedBy( web, "/webapp/com.example.orders" ) ).containsExactly( "global", "com.example.orders:use" );
         assertThat( servedBy( web, "/webapp/com.example.shop" ) ).isEmpty();
-        assertThat( servedBy( web, "/site/shop/master/store" ) ).containsExactly( "com.example.shop:edit" );
-        assertThat( servedBy( web, "/admin" ) ).containsExactly( "com.example.shop:edit", "com.example.shop:admin" );
+        assertThat( servedBy( web, "/site/shop/master/store" ) ).containsExactly( "global", "com.example.shop:edit" );
+        assertThat( servedBy( web, "/admin" ) ).containsExactly( "global", "com.example.shop:edit", "com.example.shop:admin" );
         assertThat( servedBy( web, "/" ) ).as( "everything mounted somewhere on the web endpoint" )
-            .containsExactly( "com.example.orders:all", "com.example.orders:read", "com.example.orders:write", "com.example.orders:use",
+            .containsExactly( "global", "com.example.orders:all", "com.example.orders:read", "com.example.orders:write", "com.example.orders:use",
                               "com.example.shop:edit", "com.example.shop:admin" );
         assertThat( servedBy( web, "/apis" ) ).isEmpty();
     }
@@ -244,7 +244,7 @@ class ScopeRegistryTest
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot" ) ).as( "a mapping onto one API" )
             .containsExactly( "global" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:snapshot/restore" ) ).containsExactly( "global" );
-        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/com.example.orders:ops" ) ).containsExactly( "com.example.orders:run" );
+        assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/com.example.orders:ops" ) ).containsExactly( "global", "com.example.orders:run" );
         assertThat( servedBy( DispatchConstants.MANAGEMENT_CONNECTOR, "/server:other" ) ).isEmpty();
         assertThat( servedBy( DispatchConstants.STATISTICS_CONNECTOR, "/" ) ).isEmpty();
         assertThat( service.getScopes( List.of(), true ).getIds() ).as( "the management endpoint without a mapping of its own" )
@@ -256,7 +256,7 @@ class ScopeRegistryTest
     {
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.WEB_CONNECTOR, "/webapp/com.example.orders" ),
                                                 mapping( DispatchConstants.WEB_CONNECTOR, "/site/shop/master" ) ), false ).getIds() ).containsExactly(
-            "com.example.orders:use", "com.example.shop:edit" );
+            "global", "com.example.orders:use", "com.example.shop:edit" );
         assertThat( service.getScopes( List.of(), false ) ).isEmpty();
     }
 }

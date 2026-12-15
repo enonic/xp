@@ -13,29 +13,37 @@ import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.security.auth.AccessTokenInfo;
 
 /**
- * The scopes defined here: {@link XpScopes XP's own} and those the installed applications define in their scopes
- * descriptors, {@code apis/scopes.yml}. An application names its scopes as it likes, so two applications may define
- * a scope of the same id; XP's ids are {@link XpScopes#isReserved reserved}.
+ * Provides access to the scopes that are defined in this XP instance: the {@link XpScopes built-in scopes} and the
+ * scopes that installed applications define in their scopes descriptor ({@code apis/scopes.yml}).
+ * <p>
+ * Scope identifiers of applications are not prefixed with the application key. Two applications can therefore define
+ * scopes with the same identifier. The identifiers of the built-in scopes are {@link XpScopes#isReserved reserved}.
  */
 @PublicApi
 @NullMarked
 public interface ScopeService
 {
     /**
-     * Every defined scope, XP's first, then each application's. An id may come more than once, from different
-     * applications.
+     * Returns all defined scopes. The built-in scopes are listed first, followed by the scopes of each application.
+     * The result can contain several scopes with the same identifier if they are defined by different applications.
+     *
+     * @return all defined scopes
      */
     Scopes getScopes();
 
     /**
-     * Whether the current request may use a scope: its access token was granted the scope, or a scope that includes
-     * it. A request that carries no access token, such as one of a signed-in session, is not limited by scopes, so the
-     * answer is true.
+     * Checks whether the current request is allowed to use a scope. This is the case if the access token of the
+     * request was granted the scope or a scope that includes it. {@link XpScopes#GLOBAL} includes every scope.
      * <p>
-     * The scope is XP's, or else the one application's that defines it. An id several applications define is held by
-     * no token here: ask with {@link #hasScope(ApplicationKey, String)} to say whose is meant.
+     * A request without an access token, for example a request of a session login, is not restricted by scopes.
+     * <p>
+     * The scope is resolved as a built-in scope, or as the scope of the only application that defines the identifier.
+     * If several applications define the identifier, the scope cannot be resolved and the method returns
+     * {@code false}. Use {@link #hasScope(ApplicationKey, String)} to specify the application.
      *
-     * @param scope the scope's id
+     * @param scope the scope identifier
+     * @return {@code true} if the request has no access token or its access token includes the scope, {@code false}
+     * otherwise
      */
     default boolean hasScope( final String scope )
     {
@@ -43,12 +51,16 @@ public interface ScopeService
     }
 
     /**
-     * Whether the current request may use a scope as an application means it: {@link #hasScope(String)}, with the
-     * scope read as the application's own where it defines one of that id. What a scope includes is what its own
-     * application says, so a scope of one application never includes a scope of another.
+     * Checks whether the current request is allowed to use a scope, resolved on behalf of an application. Behaves as
+     * {@link #hasScope(String)}, with one difference: if the specified application defines a scope with the given
+     * identifier, that scope is used.
+     * <p>
+     * A scope includes only scopes that are defined by the same application.
      *
-     * @param application the application that asks: the one of the API the request is for
-     * @param scope       the scope's id
+     * @param application the application that performs the check, normally the application of the requested API
+     * @param scope       the scope identifier
+     * @return {@code true} if the request has no access token or its access token includes the scope, {@code false}
+     * otherwise
      */
     default boolean hasScope( final ApplicationKey application, final String scope )
     {
@@ -58,7 +70,7 @@ public interface ScopeService
     private boolean tokenHas( final @Nullable ApplicationKey asker, final String scope )
     {
         final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
-        if ( accessToken == null )
+        if ( accessToken == null || accessToken.getScope().contains( XpScopes.GLOBAL ) )
         {
             return true;
         }
@@ -95,11 +107,13 @@ public interface ScopeService
     }
 
     /**
-     * The {@code WWW-Authenticate} value that answers a request whose access token lacks a scope: a Bearer challenge
-     * with the error {@code insufficient_scope} that names the scope (RFC 6750, section 3.1). Send it with status 403
-     * from an API that finds out which scope an operation takes while it handles the request.
+     * Returns the {@code WWW-Authenticate} header value for a request whose access token does not include a required
+     * scope: a Bearer challenge with the error {@code insufficient_scope} and the required scope (RFC 6750, section
+     * 3.1). An API that determines the required scope while handling a request sends this value with status 403.
      *
-     * @param scope the id of the scope the operation takes
+     * @param scope the identifier of the required scope
+     * @return the header value
+     * @throws IllegalArgumentException if the identifier is not a valid scope name
      */
     default String insufficientScopeChallenge( final String scope )
     {

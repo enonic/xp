@@ -141,11 +141,11 @@ class ScopeRegistryNamesTest
     void an_id_two_applications_define_is_each_ones_own_where_only_one_is_served()
     {
         final Scopes orders = servedBy( "/api/com.example.orders:api" );
-        assertThat( orders.getIds() ).containsExactly( "orders", "read" );
+        assertThat( orders.getIds() ).containsExactly( "global", "orders", "read" );
         assertThat( orders.get( "read" ).orElseThrow().getApplication() ).isEqualTo( ORDERS );
 
         final Scopes bookings = servedBy( "/api/com.example.bookings:api" );
-        assertThat( bookings.getIds() ).containsExactly( "read" );
+        assertThat( bookings.getIds() ).containsExactly( "global", "read" );
         assertThat( bookings.get( "read" ).orElseThrow().getApplication() ).isEqualTo( BOOKINGS );
     }
 
@@ -153,9 +153,9 @@ class ScopeRegistryNamesTest
     void an_id_two_applications_define_is_not_offered_where_both_are_served()
     {
         assertThat( servedBy( "/api/com.example.orders:api", "/api/com.example.bookings:api" ).getIds() ).as( "two mappings" )
-            .containsExactly( "orders" );
+            .containsExactly( "global", "orders" );
         assertThat( servedBy( "/api" ).getIds() ).as( "one mapping, with the scopes of the other APIs" )
-            .containsExactly( "global", "global.read", "cms", "cms.read", "orders", "orders.detail" );
+            .containsExactly( "global", "cms", "cms.read", "orders", "orders.detail" );
     }
 
     @Test
@@ -180,15 +180,14 @@ class ScopeRegistryNamesTest
     {
         final Scopes offered = servedBy( "/api" );
 
-        assertThat( offered.get( "orders" ).orElseThrow().getIncludes() ).containsExactly( "read", "orders.detail" );
+        assertThat( offered.get( "orders" ).orElseThrow().getIncludes() ).containsExactlyInAnyOrder( "read", "orders.detail" );
         assertThat( offered.expand( Set.of( "orders" ) ) ).contains( "orders.detail" );
     }
 
     @Test
     void an_api_may_take_a_scope_of_xps_or_of_the_one_other_application_that_defines_it()
     {
-        assertThat( servedBy( "/api/com.example.bookings:shared" ).getIds() ).containsExactly( "global", "global.read", "cms",
-                                                                                              "cms.read", "orders" );
+        assertThat( servedBy( "/api/com.example.bookings:shared" ).getIds() ).containsExactly( "global", "cms", "cms.read", "orders" );
     }
 
     @Test
@@ -197,6 +196,17 @@ class ScopeRegistryNamesTest
         assertThat( servedBy( "/api/com.example.plain:api" ) ).isEmpty();
         assertThat( withToken( () -> service.hasScope( PLAIN, "read" ), "read", "orders" ) ).isFalse();
         assertThat( withToken( () -> service.hasScope( "read" ), "read", "orders" ) ).isFalse();
+    }
+
+    @Test
+    void the_global_scope_is_offered_wherever_any_is_and_includes_them_all()
+    {
+        final Scopes offered = servedBy( "/api" );
+
+        assertThat( offered.expand( Set.of( "global" ) ) ).containsAll( offered.getIds() );
+        assertThat( servedBy( "/api/com.example.orders:api" ).expand( Set.of( "global" ) ) ).contains( "orders", "read" );
+        assertThat( withToken( () -> service.hasScope( BOOKINGS, "read" ), "global" ) ).isTrue();
+        assertThat( withToken( () -> service.hasScope( PLAIN, "read" ), "global" ) ).isTrue();
     }
 
     @Test
@@ -221,7 +231,7 @@ class ScopeRegistryNamesTest
     @Test
     void xps_scopes_are_read_the_same_whoever_asks()
     {
-        assertThat( withToken( () -> service.hasScope( BOOKINGS, "cms.read" ), "global.read" ) ).isTrue();
+        assertThat( withToken( () -> service.hasScope( BOOKINGS, "cms.read" ), "cms" ) ).isTrue();
         assertThat( withToken( () -> service.hasScope( "cms.read" ), "cms" ) ).isTrue();
         assertThat( withToken( () -> service.hasScope( BOOKINGS, "cms" ), "cms.read", "orders", "read" ) ).isFalse();
     }

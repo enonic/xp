@@ -22,7 +22,7 @@ class ScopeServiceTest
     private static final ApplicationKey BOOKINGS = ApplicationKey.from( "com.example.bookings" );
 
     private final ScopeService service = () -> Scopes.from(
-        List.of( XpScopes.all().get( "global.read" ).orElseThrow(), XpScopes.all().get( "cms.read" ).orElseThrow(),
+        List.of( XpScopes.all().get( "cms" ).orElseThrow(), XpScopes.all().get( "cms.read" ).orElseThrow(),
                  scope( ORDERS, "orders", "read" ), scope( ORDERS, "read" ), scope( BOOKINGS, "read", "bookings.write" ),
                  scope( BOOKINGS, "bookings.write" ) ) );
 
@@ -63,8 +63,18 @@ class ScopeServiceTest
     @Test
     void xps_scopes_are_read_the_same_whoever_asks()
     {
-        assertThat( withToken( () -> service.hasScope( ORDERS, "cms.read" ), "global.read" ) ).isTrue();
+        assertThat( withToken( () -> service.hasScope( ORDERS, "cms.read" ), "cms" ) ).isTrue();
         assertThat( withToken( () -> service.hasScope( "cms.read" ), "orders", "read" ) ).isFalse();
+    }
+
+    @Test
+    void the_global_scope_includes_every_scope()
+    {
+        assertThat( withToken( () -> service.hasScope( BOOKINGS, "read" ), "global" ) ).isTrue();
+        assertThat( withToken( () -> service.hasScope( ORDERS, "read" ), "global" ) ).isTrue();
+        assertThat( withToken( () -> service.hasScope( "read" ), "global" ) ).as( "though two define it" ).isTrue();
+        assertThat( withToken( () -> service.hasScope( "cms" ), "global" ) ).isTrue();
+        assertThat( withToken( () -> service.hasScope( ORDERS, "nobodys" ), "global" ) ).isTrue();
     }
 
     @Test

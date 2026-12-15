@@ -21,8 +21,8 @@ import com.enonic.xp.security.token.XpScopes;
 import static com.google.common.base.Preconditions.checkArgument;
 
 /**
- * Reads a scopes descriptor: the scopes an application defines, each with the id a client asks for and a token
- * carries, as it is written.
+ * Parses a scopes descriptor into the scopes that an application defines. The identifier of each scope is used
+ * exactly as it is written in the descriptor.
  */
 @NullMarked
 public final class YmlScopesDescriptorParser
@@ -36,11 +36,14 @@ public final class YmlScopesDescriptorParser
     }
 
     /**
-     * The scopes of a descriptor, in its order. A scope whose id is {@link XpScopes#isReserved XP's to define} is left
-     * out, with what includes it no longer including it.
+     * Parses a scopes descriptor. A scope with a {@link XpScopes#isReserved reserved} identifier is skipped and removed
+     * from the scopes that include it.
      *
-     * @throws IllegalArgumentException when an id is not a scope name or is defined twice, or a scope includes what
-     *                                  is not another scope of the descriptor
+     * @param yaml        the descriptor content
+     * @param application the application that owns the descriptor
+     * @return the scopes, in the order of the descriptor
+     * @throws IllegalArgumentException if an identifier is not a valid scope name or is defined more than once, or if
+     *                                  a scope includes an identifier that is not another scope of the descriptor
      */
     public static Scopes parse( final String resource, final ApplicationKey application )
     {
@@ -81,13 +84,15 @@ public final class YmlScopesDescriptorParser
     }
 
     /**
-     * A scope as the descriptor defines it.
+     * A scope definition of the descriptor.
      *
-     * @param id          the scope's id
-     * @param title       a short title for the consent page, as text or as text with an i18n key, or null for the id
-     * @param description what approving the scope allows, in the user's words, or null
-     * @param includes    the ids of the descriptor's scopes this one includes, or null for none
-     * @param required    whether the user may not drop the scope when approving a request that names it
+     * @param id          the scope identifier
+     * @param title       the title shown on the consent page, as text or as text with an i18n key; {@code null} to
+     *                    use the identifier
+     * @param description the description of the access that the scope grants; may be {@code null}
+     * @param includes    the identifiers of the scopes of the descriptor that this scope includes; {@code null} for
+     *                    none
+     * @param required    {@code true} if the user cannot deselect the scope when approving a request that asks for it
      */
     private record Definition(String id, @Nullable LocalizedText title, @Nullable LocalizedText description,
                               @Nullable List<String> includes, boolean required)

@@ -920,9 +920,9 @@ public class OAuthHandler
     }
 
     /**
-     * The scopes a token for the audiences may be asked for, as the consent page shows them: a title or description
-     * that names a phrase of its application is worded in the language the browser prefers, where the application has
-     * it. Among these an id names one scope, though two applications may define it elsewhere.
+     * Returns the scopes that can be requested for the audiences, localized for the consent page. A title or
+     * description with an i18n key is replaced by the phrase of the owning application in the preferred language of
+     * the browser, if the application provides one. Each identifier in the result refers to exactly one scope.
      */
     private Scopes localizedScopes( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
     {

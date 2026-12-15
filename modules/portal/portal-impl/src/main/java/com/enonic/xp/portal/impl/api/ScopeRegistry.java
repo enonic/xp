@@ -13,6 +13,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NullMarked;
@@ -42,21 +43,33 @@ import com.enonic.xp.webapp.WebappDescriptor;
 import com.enonic.xp.webapp.WebappService;
 
 /**
- * The scopes defined here, XP's own and those the installed applications define in their scopes descriptors, as a
- * whole or for what a vhost mapping serves: the scopes that let a token into an API the mapping serves, which are those
- * the API accepts, or its operations take, and those that include them.
+ * Resolves the scopes that are defined in this XP instance: the built-in scopes and the scopes that installed
+ * applications define in their scopes descriptor. The scopes are available as a complete list, or limited to the
+ * scopes that apply to a set of vhost mappings. A scope applies to a mapping if the mapping serves an API that requires
+ * the scope, or if the scope includes such a scope.
  * <p>
- * An application names its scopes as it likes, so two may define a scope of the same id. The scope an API names is its
- * own application's where that defines one of the id, and otherwise the one application's that does. What a scope
- * includes is what its own application says. Where mappings serve APIs of two applications that define one id, the id
- * is not offered there: a token that carried it would say nothing about which was approved.
+ * Scope identifiers of applications are not prefixed with the application key, therefore two applications can define
+ * scopes with the same identifier. A scope identifier that an API requires is resolved as follows:
+ * <ol>
+ * <li>the scope of the application that owns the API, if that application defines the identifier;</li>
+ * <li>otherwise, the scope of the only application that defines the identifier.</li>
+ * </ol>
+ * A scope includes only scopes of the same application. If the mappings serve two applications that define the same
+ * identifier, the identifier is ambiguous for those mappings and is not offered.
  * <p>
- * A mapping serves the APIs its target reaches, less those its API filter rejects. On the management endpoint those are the APIs
- * mounted on {@code management}, or the one the target names, {@code /<application>:<api>}. On the web endpoint: under {@code /api}, the APIs mounted on
- * {@code web}, or the one the target names; under {@code /webapp/<app>}, the APIs that web
- * application mounts; under {@code /site}, the APIs any installed application mounts on sites, as
- * which sites lie under a target is content, not configuration; under {@code /admin}, the APIs
- * mounted on admin tools and on sites; at the root, all of these. Any other target serves none.
+ * A mapping serves the APIs that its target reaches, except those that its API filter rejects:
+ * <ul>
+ * <li>management endpoint: the APIs mounted on {@code management}, or the single API that the target specifies
+ * ({@code /<application>:<api>});</li>
+ * <li>web endpoint, target under {@code /api}: the APIs mounted on {@code web}, or the single API that the target
+ * specifies;</li>
+ * <li>web endpoint, target under {@code /webapp/<app>}: the APIs mounted by that web application;</li>
+ * <li>web endpoint, target under {@code /site}: the APIs that any installed application mounts on sites, because the
+ * sites below a target are determined by content;</li>
+ * <li>web endpoint, target under {@code /admin}: the APIs mounted on admin tools and on sites;</li>
+ * <li>web endpoint, root target: all of the above.</li>
+ * </ul>
+ * A mapping with any other target serves no APIs.
  */
 @Component(service = {ScopeRegistry.class, ScopeService.class})
 @NullMarked
@@ -113,11 +126,16 @@ public class ScopeRegistry
     }
 
     /**
-     * The scopes that let a token into an API any of the mappings serves, less those of {@link #getConflicts ids}
-     * that say nothing there. A scope of an application lists all it includes, directly or through others.
+     * Returns the scopes that can be granted for the specified mappings: the scopes required by the APIs that the
+     * mappings serve and the scopes that include them. {@link #getConflicts Ambiguous identifiers} are excluded.
+     * <p>
+     * Each returned application scope lists every scope that it includes, directly or indirectly.
+     * {@link XpScopes#GLOBAL} is returned whenever at least one scope is returned, and includes all returned scopes.
      *
-     * @param managementByDefault whether the management endpoint is served too, as it is, without a
-     *                            mapping of its own, when no mapping is configured for it
+     * @param mappings            the vhost mappings
+     * @param managementByDefault {@code true} to include the management endpoint, which is served without a mapping
+     *                            when no mapping is configured for it
+     * @return the scopes that can be granted
      */
     public Scopes getScopes( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
@@ -125,9 +143,14 @@ public class ScopeRegistry
     }
 
     /**
-     * The ids that say nothing where the mappings are served: those that are scopes of two applications there. An
-     * application's scopes are there when the mappings serve an API of it, and so is a scope offered there with all it
-     * includes.
+     * Returns the scope identifiers that are ambiguous for the specified mappings. An identifier is ambiguous if two
+     * applications define it and both definitions are present. A scope is present if the mappings serve an API of the
+     * application that defines it, or if a scope that can be granted for the mappings includes it.
+     *
+     * @param mappings            the vhost mappings
+     * @param managementByDefault {@code true} to include the management endpoint, which is served without a mapping
+     *                            when no mapping is configured for it
+     * @return the ambiguous scope identifiers
      */
     public Set<String> getConflicts( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
@@ -169,6 +192,11 @@ public class ScopeRegistry
             .filter( anyServed )
             .forEach( api -> offer.accept( api.getKey().getApplicationKey(), api.getSupportedScopes() ) );
 
+        final Scope global = XpScopes.all().get( XpScopes.GLOBAL ).orElseThrow();
+        if ( !offered.isEmpty() )
+        {
+            offered.add( global );
+        }
         final Map<Scope, Set<String>> included = new IdentityHashMap<>();
         offered.forEach( scope -> {
             final Scopes own = defined.getOrDefault( scope.getApplication(), XpScopes.all() );
@@ -189,9 +217,14 @@ public class ScopeRegistry
                           applications );
             }
         } );
-        final Scopes scopes = all( defined ).stream()
-            .filter( scope -> offered.contains( scope ) && !definers.containsKey( scope.getId() ) )
-            .map( scope -> ApplicationKey.SYSTEM.equals( scope.getApplication() ) ? scope : withIncludes( scope, included.get( scope ) ) )
+        final List<Scope> unambiguous =
+            all( defined ).stream().filter( scope -> offered.contains( scope ) && !definers.containsKey( scope.getId() ) ).toList();
+        final Set<String> others =
+            unambiguous.stream().filter( scope -> scope != global ).map( Scope::getId ).collect( Collectors.toCollection( LinkedHashSet::new ) );
+        final Scopes scopes = unambiguous.stream()
+            .map( scope -> scope == global
+                ? withIncludes( scope, others )
+                : ApplicationKey.SYSTEM.equals( scope.getApplication() ) ? scope : withIncludes( scope, included.get( scope ) ) )
             .collect( Scopes.collector() );
         return new Offer( scopes, Set.copyOf( definers.keySet() ) );
     }
@@ -211,7 +244,7 @@ public class ScopeRegistry
     }
 
     /**
-     * The scopes each installed application defines, for those that define any.
+     * Returns the scopes of each installed application that defines at least one scope.
      */
     private Map<ApplicationKey, Scopes> defined()
     {
@@ -232,11 +265,14 @@ public class ScopeRegistry
     }
 
     /**
-     * The scopes an id is read among: XP's, with those of the application whose scope the id is. That is the
-     * application that asks, where it defines one of the id, and otherwise the one application that does. Null when
-     * several others do, as the id then says nothing about which is meant.
+     * Returns the scopes among which a scope identifier is resolved: the built-in scopes and the scopes of the
+     * application that owns the identifier. The owner is the specified application if it defines the identifier,
+     * otherwise the only application that defines it.
      *
-     * @param asker the application of the API that names the scope, or null when it is not known
+     * @param asker   the application of the API that requires the scope, or {@code null} if unknown
+     * @param id      the scope identifier
+     * @param defined the scopes of each application
+     * @return the scopes, or {@code null} if several other applications define the identifier
      */
     private static @Nullable Scopes meant( final @Nullable ApplicationKey asker, final String id,
                                            final Map<ApplicationKey, Scopes> defined )
@@ -304,8 +340,8 @@ public class ScopeRegistry
     }
 
     /**
-     * The APIs a management target reaches: all mounted on the endpoint at the root, or the one the target names, which
-     * the endpoint serves at {@code /<application>:<api>}.
+     * Returns a predicate for the APIs that a management target reaches: all APIs mounted on the endpoint for the root
+     * target, or the single API that the target specifies ({@code /<application>:<api>}).
      */
     private static Predicate<ApiDescriptor> management( final String target )
     {
@@ -322,7 +358,8 @@ public class ScopeRegistry
     }
 
     /**
-     * The APIs under an {@code /api} target: the one it names, or all mounted on the endpoint.
+     * Returns a predicate for the APIs that an {@code /api} target reaches: the single API that the target specifies,
+     * or all APIs mounted on the endpoint.
      */
     private static Predicate<ApiDescriptor> underApi( final String target, final String mount )
     {

@@ -168,7 +168,7 @@ class AccessTokenFilterTest
         throws Exception
     {
         when( grantService.get( ALICE, "grant-1" ) ).thenReturn(
-            Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api" ), Set.of( "read", "orders", "global.read" ) ) ) );
+            Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api" ), Set.of( "read", "orders", "cms.read" ) ) ) );
         when( scopeRegistry.getConflicts( any(), anyBoolean() ) ).thenReturn( Set.of( "read" ) );
         final AuthenticationInfo[] seen = new AuthenticationInfo[1];
         org.mockito.Mockito.doAnswer( i -> {
@@ -178,7 +178,7 @@ class AccessTokenFilterTest
 
         run();
 
-        assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "orders", "global.read" );
+        assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "orders", "cms.read" );
     }
 
     @Test

@@ -18,8 +18,9 @@ import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 import com.enonic.xp.web.vhost.VirtualHostService;
 
 /**
- * Where a token of an id provider for given audiences is accepted: the mappings the id provider's {@code autologin}
- * flow is on and that take one of the audiences, and the management endpoint where it is served without a mapping.
+ * Determines where an access token is accepted, based on its ID provider and audiences: the vhost mappings that enable
+ * the {@code autologin} flow of the ID provider and accept one of the audiences, and the management endpoint if it is
+ * served without a mapping.
  */
 @NullMarked
 final class TokenReach
@@ -37,16 +38,24 @@ final class TokenReach
     }
 
     /**
-     * @param managementByDefault whether the token reaches the management endpoint served without a mapping
+     * The places where an access token is accepted.
+     *
+     * @param mappings            the vhost mappings that accept the token
+     * @param managementByDefault {@code true} if the management endpoint, served without a mapping, accepts the token
      */
     record Reach(List<VirtualHost> mappings, boolean managementByDefault)
     {
     }
 
     /**
-     * @param current the mapping of the request at hand
-     * @param scheme  the scheme of the request at hand
-     * @param port    the port of the request at hand
+     * Returns the places where an access token of an ID provider with the specified audiences is accepted.
+     *
+     * @param idProvider the ID provider of the token
+     * @param audience   the audiences of the token
+     * @param current    the vhost mapping of the current request, or {@code null} if there is none
+     * @param scheme     the scheme of the current request
+     * @param port       the port of the current request
+     * @return the places where the token is accepted
      */
     Reach of( final IdProviderKey idProvider, final Set<String> audience, final @Nullable VirtualHost current, final String scheme,
               final int port )
@@ -60,8 +69,12 @@ final class TokenReach
     }
 
     /**
-     * The mappings that take the id provider's tokens: the current one and the configured ones its {@code autologin}
-     * flow is on.
+     * Returns the vhost mappings that enable the {@code autologin} flow of an ID provider, among the mapping of the
+     * current request and the configured mappings.
+     *
+     * @param idProvider the ID provider
+     * @param current    the vhost mapping of the current request, or {@code null} if there is none
+     * @return the mappings
      */
     Stream<VirtualHost> autologin( final IdProviderKey idProvider, final @Nullable VirtualHost current )
     {
@@ -72,7 +85,10 @@ final class TokenReach
     }
 
     /**
-     * Whether the id provider's tokens are taken by a management endpoint that has no mapping of its own.
+     * Checks whether tokens of an ID provider are accepted by a management endpoint that is served without a mapping.
+     *
+     * @param idProvider the ID provider
+     * @return {@code true} for the system ID provider when no management mapping is configured
      */
     boolean managementByDefault( final IdProviderKey idProvider )
     {
@@ -81,7 +97,7 @@ final class TokenReach
     }
 
     /**
-     * XP's issuer name, the audience of a token for XP as a whole.
+     * Returns the issuer name of this XP instance, which is the audience of a token for the instance as a whole.
      */
     String self()
     {
@@ -89,8 +105,9 @@ final class TokenReach
     }
 
     /**
-     * Whether the mapping takes a token for the resource: XP's issuer name where the mapping declares
-     * no audience, an audience it declares, or a URL at or below the one its source path is served at.
+     * Checks whether a mapping accepts a token for a resource. The resource must be the issuer name of this XP
+     * instance if the mapping declares no audience, an audience that the mapping declares, or a URL at or below the
+     * URL at which the source path of the mapping is served.
      */
     private static boolean accepts( final VirtualHost mapping, final String resource, final String self )
     {
@@ -119,10 +136,9 @@ final class TokenReach
     }
 
     /**
-     * Whether a URL is one the management endpoint is reached at where it has no mapping of its own, and so takes the
-     * system id provider's tokens for any URL of its own. Nothing here tells which URLs those are, so it is a URL no
-     * mapping serves: none matches its host and path, or it is on another port than this request, which a mapping
-     * served.
+     * Checks whether a URL addresses a management endpoint that is served without a mapping. The URLs of such an
+     * endpoint are not configured, therefore a URL qualifies if no mapping serves it: no mapping matches its host and
+     * path, or its port differs from the port of the current request.
      */
     private boolean reachesDefaultManagement( final @Nullable VirtualHost current, final String requestScheme, final int requestPort,
                                               final String resource )
@@ -163,7 +179,7 @@ final class TokenReach
     }
 
     /**
-     * The mappings of the configuration, none of which is in use while virtual hosts are off.
+     * Returns the configured mappings, or an empty list if virtual hosts are disabled.
      */
     private List<VirtualHost> configuredMappings()
     {

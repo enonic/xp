@@ -61,8 +61,8 @@ public final class Scope
 
     /**
      * The scope's id: what a client puts in {@code scope} and what the token carries. A
-     * {@link ScopeNames scope name}. An application names its scopes as it likes, outside the names XP
-     * {@link XpScopes#isReserved(String) keeps}.
+     * {@link ScopeNames scope name}. An application can choose any identifier that is not
+     * {@link XpScopes#isReserved(String) reserved} for XP.
      */
     public String getId()
     {

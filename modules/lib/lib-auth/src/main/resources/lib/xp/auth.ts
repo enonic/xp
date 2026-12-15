@@ -232,14 +232,15 @@ interface HasScopeHandler {
 }
 
 /**
- * Checks if the request may use a scope: its access token was granted the scope, or a scope that
- * includes it. A request that carries no access token, such as one of a signed-in session, is not
- * limited by scopes, so the answer is true.
+ * Checks whether the current request is allowed to use a scope. This is the case if the access token of the request
+ * was granted the scope or a scope that includes it. The `global` scope includes every scope.
+ *
+ * A request without an access token, for example a request of a session login, is not restricted by scopes.
  *
  * @example-ref examples/auth/hasScope.js
  *
- * @param {string} scope The scope's id: a name of XP's, such as `cms.read`, or one the application's `apis/scopes.yml` defines.
- * @returns {boolean} True if the request may use the scope, false otherwise.
+ * @param {string} scope Scope identifier: a built-in scope, such as `cms.read`, or a scope defined in `apis/scopes.yml` of the application.
+ * @returns {boolean} `true` if the request has no access token or its access token includes the scope, `false` otherwise.
  */
 export function hasScope(scope: string): boolean {
     checkRequiredArg(scope, 'scope');

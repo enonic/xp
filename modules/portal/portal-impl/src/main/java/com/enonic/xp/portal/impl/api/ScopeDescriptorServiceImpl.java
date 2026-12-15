@@ -50,8 +50,8 @@ public final class ScopeDescriptorServiceImpl
     }
 
     /**
-     * A descriptor that is not valid defines no scopes. It is said once, as the answer is kept until the application
-     * changes.
+     * Parses a scopes descriptor. An invalid descriptor is logged and results in an empty list. The result is cached
+     * until the application changes, therefore the warning is logged once.
      */
     private static Scopes load( final ApplicationKey application, final Resource resource )
     {
