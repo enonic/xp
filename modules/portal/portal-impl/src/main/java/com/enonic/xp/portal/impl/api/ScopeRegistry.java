@@ -272,8 +272,12 @@ public class ScopeRegistry
         {
             return handler.getSupportedScopes();
         }
-        final ApiDescriptor api = apiDescriptorService.getByKey( key );
-        return api != null ? api.getSupportedScopes() : Set.of();
+        return applications().filter( key.getApplicationKey()::equals )
+            .flatMap( application -> apiDescriptorService.getByApplication( application ).stream() )
+            .filter( api -> api.getKey().equals( key ) )
+            .findFirst()
+            .map( ApiDescriptor::getSupportedScopes )
+            .orElse( Set.of() );
     }
 
     private record Offer(Scopes scopes, Set<String> conflicts)
