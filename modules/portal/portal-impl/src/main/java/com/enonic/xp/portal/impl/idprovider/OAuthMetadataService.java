@@ -1,13 +1,10 @@
 package com.enonic.xp.portal.impl.idprovider;
 
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
@@ -18,7 +15,6 @@ import org.jspecify.annotations.NullMarked;
 
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.portal.impl.api.ScopeRegistry;
-import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.WebRequest;
@@ -129,42 +125,32 @@ public class OAuthMetadataService
     }
 
     /**
-     * Returns the scopes that a token of an ID provider can use: for each mapping that enables the {@code autologin}
-     * flow of the ID provider, the scopes that are usable at that mapping. {@code global} is not listed.
+     * Returns the scopes that a token of an ID provider can use at the mapping of the request, which serves the
+     * authorization server: the scopes that are usable there if the mapping enables the {@code autologin} flow of the
+     * ID provider. {@code global} is not listed.
      */
     private Scopes issuable( final WebRequest request, final IdProviderKey idProvider )
     {
-        final Map<String, Scope> issuable = new LinkedHashMap<>();
-        final Consumer<Scopes> add = scopes -> scopes.forEach( scope -> issuable.putIfAbsent( scope.getId(), scope ) );
-        if ( tokenReach.managementByDefault( idProvider ) )
+        final VirtualHost mapping = request.getVirtualHost();
+        final VirtualHostIdProvider settings = mapping.getIdProviders().get( idProvider );
+        if ( settings == null || !settings.serves( IdProviderFlow.AUTOLOGIN ) )
         {
-            add.accept( scopeService.getScopes( List.of(), true ) );
+            return Scopes.empty();
         }
-        tokenReach.autologin( idProvider, request.getVirtualHost() )
-            .toList()
-            .forEach( mapping -> add.accept( usable( request, idProvider, mapping ) ) );
-        issuable.remove( XpScopes.GLOBAL );
-        return Scopes.from( issuable.values() );
+        return usable( request, idProvider, mapping ).stream()
+            .filter( scope -> !XpScopes.GLOBAL.equals( scope.getId() ) )
+            .collect( Scopes.collector() );
     }
 
     /**
-     * Returns the scopes that are usable at a mapping with a token of an ID provider: the scopes required by the APIs
-     * that the mapping serves and that are unambiguous for at least one audience of the mapping. An identifier is
-     * ambiguous for an audience if it is ambiguous where a token for that audience is accepted.
+     * Returns the scopes that are usable at the mapping of the request with a token of an ID provider: the scopes
+     * required by the APIs that the mapping serves and that are unambiguous for at least one audience of the mapping.
+     * An identifier is ambiguous for an audience if it is ambiguous where a token for that audience is accepted.
      */
     private Scopes usable( final WebRequest request, final IdProviderKey idProvider, final VirtualHost mapping )
     {
         final Set<String> audience = new LinkedHashSet<>( mapping.getAudience() );
-        if ( mapping.equals( request.getVirtualHost() ) )
-        {
-            audience.add( mapping.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
-        }
-        else
-        {
-            Stream.of( mapping.getHost().split( " " ) )
-                .filter( host -> !host.isBlank() && !host.startsWith( "~" ) )
-                .forEach( host -> audience.add( mapping.identifier( request.getScheme(), host, request.getPort() ) ) );
-        }
+        audience.add( mapping.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
         final Scopes served = scopeService.getScopes( List.of( mapping ), false );
         final Set<String> usable = new HashSet<>();
         audience.forEach( resource -> usable.addAll( less( served, request, idProvider, Set.of( resource ) ).getIds() ) );

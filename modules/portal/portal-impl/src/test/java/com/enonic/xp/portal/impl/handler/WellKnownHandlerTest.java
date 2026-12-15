@@ -46,6 +46,8 @@ class WellKnownHandlerTest
 
     private final AccessTokenService accessTokenService = mock( AccessTokenService.class );
 
+    private final VirtualHostService virtualHostService = mock( VirtualHostService.class );
+
     private final WebHandlerChain chain = mock( WebHandlerChain.class );
 
     private OAuthMetadataService metadata;
@@ -57,7 +59,7 @@ class WellKnownHandlerTest
     {
         when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( Scopes.empty() );
         when( accessTokenService.getIssuer() ).thenReturn( "xp-issuer" );
-        metadata = new OAuthMetadataService( scopeService, mock( VirtualHostService.class ) );
+        metadata = new OAuthMetadataService( scopeService, virtualHostService );
         handler = new WellKnownHandler( metadata );
     }
 
@@ -318,6 +320,39 @@ class WellKnownHandlerTest
         final VirtualHost web = acceptingTokens( idProviders, true );
 
         assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders" ) );
+    }
+
+    @Test
+    void an_authorization_server_lists_the_scopes_of_its_own_mapping_only()
+    {
+        final Map<IdProviderKey, VirtualHostIdProvider> accepting =
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().allFlows().build() );
+        final VirtualHost web = mock( VirtualHost.class );
+        when( web.identifier( any(), any(), anyInt() ) ).thenReturn( "https://h" );
+        when( web.matchesHost( any() ) ).thenReturn( true );
+        when( web.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+        when( web.getSource() ).thenReturn( "/" );
+        when( web.getIdProviders() ).thenReturn( accepting );
+        final VirtualHost other = mock( VirtualHost.class );
+        when( other.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+        when( other.getIdProviders() ).thenReturn( accepting );
+        when( virtualHostService.isEnabled() ).thenReturn( true );
+        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( web, other ) );
+        when( scopeService.getScopes( List.of( web ), false ) ).thenReturn( scopes( "orders" ) );
+        when( scopeService.getScopes( List.of( other ), false ) ).thenReturn( scopes( "bookings" ) );
+
+        assertThat( metadata.authorizationServer( request( "/", DispatchConstants.WEB_CONNECTOR, web ), IdProviderKey.system() ) ).containsEntry(
+            "scopes_supported", List.of( "orders" ) );
+    }
+
+    @Test
+    void an_authorization_server_on_a_mapping_that_accepts_no_tokens_lists_no_scopes()
+    {
+        final VirtualHost web = acceptingTokens(
+            Map.of( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device" ) ).build() ), true );
+
+        assertThat( metadata.authorizationServer( request( "/", DispatchConstants.WEB_CONNECTOR, web ),
+                                                  IdProviderKey.system() ) ).doesNotContainKey( "scopes_supported" );
     }
 
     private static Scopes scopes( final String... ids )
