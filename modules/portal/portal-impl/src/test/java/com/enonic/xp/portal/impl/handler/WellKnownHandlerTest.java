@@ -16,6 +16,7 @@ import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.portal.impl.idprovider.OAuthMetadataService;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.token.Scope;
+import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
@@ -32,6 +33,8 @@ import com.enonic.xp.web.vhost.VirtualHostService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -39,6 +42,8 @@ import static org.mockito.Mockito.when;
 class WellKnownHandlerTest
 {
     private final ScopeRegistry scopeService = mock( ScopeRegistry.class );
+
+    private final AccessTokenService accessTokenService = mock( AccessTokenService.class );
 
     private final WebHandlerChain chain = mock( WebHandlerChain.class );
 
@@ -49,8 +54,9 @@ class WellKnownHandlerTest
     @BeforeEach
     void setUp()
     {
-        when( scopeService.getScopes( any(), org.mockito.ArgumentMatchers.anyBoolean() ) ).thenReturn( Scopes.empty() );
-        metadata = new OAuthMetadataService( scopeService, mock( VirtualHostService.class ) );
+        when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( Scopes.empty() );
+        when( accessTokenService.getIssuer() ).thenReturn( "xp-issuer" );
+        metadata = new OAuthMetadataService( scopeService, mock( VirtualHostService.class ), accessTokenService );
         handler = new WellKnownHandler( metadata );
     }
 
@@ -85,6 +91,7 @@ class WellKnownHandlerTest
     private static VirtualHost mapping( final String source, final IdProviderKey idProvider )
     {
         final VirtualHost mapping = mock( VirtualHost.class );
+        when( mapping.identifier( any(), any(), anyInt() ) ).thenReturn( "https://example.com" );
         when( mapping.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         when( mapping.getSource() ).thenReturn( source );
         when( mapping.getDefaultIdProviderKey() ).thenReturn( idProvider );
@@ -151,6 +158,7 @@ class WellKnownHandlerTest
     private static VirtualHost mapping( final String connector, final IdProviderKey idProvider, final VirtualHostIdProvider settings )
     {
         final VirtualHost mapping = mock( VirtualHost.class );
+        when( mapping.identifier( any(), any(), anyInt() ) ).thenReturn( "https://example.com" );
         when( mapping.getConnector() ).thenReturn( connector );
         when( mapping.getSource() ).thenReturn( "/" );
         when( mapping.getDefaultIdProviderKey() ).thenReturn( idProvider );
@@ -220,14 +228,26 @@ class WellKnownHandlerTest
         idProviders.put( okta, VirtualHostIdProvider.create().authorizationServer( "https://tenant.auth0.com/" ).build() );
         idProviders.put( IdProviderKey.system(), VirtualHostIdProvider.create().flows( Set.of( "login", "device" ) ).build() );
         final VirtualHost web = mock( VirtualHost.class );
+        when( web.identifier( any(), any(), anyInt() ) ).thenReturn( "https://example.com" );
         when( web.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
         when( web.getSource() ).thenReturn( "/" );
         when( web.getIdProviders() ).thenReturn( idProviders );
-        when( scopeService.getScopes( any(), org.mockito.ArgumentMatchers.anyBoolean() ) ).thenReturn( scopes( "content:read", "content:write" ) );
+        when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "content:read", "content:write" ) );
 
         assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).as( "an id provider with no server adds nothing, a server is named once" )
             .containsEntry( "authorization_servers", List.of( "https://tenant.auth0.com/", "https://h/_/idprovider/system" ) )
             .containsEntry( "scopes_supported", List.of( "content:read", "content:write" ) );
+    }
+
+    @Test
+    void a_scope_that_says_nothing_where_a_token_is_accepted_is_not_advertised()
+    {
+        final VirtualHost web = mapping( DispatchConstants.WEB_CONNECTOR, IdProviderKey.system(),
+                                         VirtualHostIdProvider.create().flows( Set.of( "login", "device" ) ).build() );
+        when( scopeService.getScopes( any(), anyBoolean() ) ).thenReturn( scopes( "orders", "read" ) );
+        when( scopeService.getConflicts( any(), anyBoolean() ) ).thenReturn( Set.of( "read" ) );
+
+        assertThat( protectedResource( DispatchConstants.WEB_CONNECTOR, web ) ).containsEntry( "scopes_supported", List.of( "orders" ) );
     }
 
     private static Scopes scopes( final String... ids )

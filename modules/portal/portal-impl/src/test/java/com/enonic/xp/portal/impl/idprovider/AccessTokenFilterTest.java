@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
+import com.enonic.xp.portal.impl.api.ScopeRegistry;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.PrincipalKeys;
@@ -42,11 +43,13 @@ import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
+import com.enonic.xp.web.vhost.VirtualHostService;
 import com.enonic.xp.web.vhost.impl.mapping.VirtualHostIdProvidersMapping;
 import com.enonic.xp.web.vhost.impl.mapping.VirtualHostMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -66,6 +69,10 @@ class AccessTokenFilterTest
     private final GrantService grantService = mock( GrantService.class );
 
     private final SecurityService securityService = mock( SecurityService.class );
+
+    private final ScopeRegistry scopeRegistry = mock( ScopeRegistry.class );
+
+    private final VirtualHostService virtualHostService = mock( VirtualHostService.class );
 
     private final HttpServletRequest request = mock( HttpServletRequest.class );
 
@@ -92,8 +99,10 @@ class AccessTokenFilterTest
     @BeforeEach
     void setUp()
     {
-        filter = new AccessTokenFilter( accessTokenService, grantService, securityService, new InMemorySharedMapService(),
+        filter = new AccessTokenFilter( accessTokenService, grantService, securityService, scopeRegistry, virtualHostService,
+                                        new InMemorySharedMapService(),
                                         Clock.fixed( now, ZoneOffset.UTC ) );
+        when( accessTokenService.getIssuer() ).thenReturn( "xp" );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer xp-token" );
         when( accessTokenService.verify( token( "xp-token" ) ) ).thenReturn( new AccessTokenVerification.Verified( claims ) );
         when( grantService.get( ALICE, "grant-1" ) ).thenReturn( Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ) ) ) );
@@ -110,11 +119,16 @@ class AccessTokenFilterTest
 
     private Grant grant( final RoleRestriction restriction, final Set<String> audience )
     {
+        return grant( restriction, audience, Set.of( "content:read" ) );
+    }
+
+    private Grant grant( final RoleRestriction restriction, final Set<String> audience, final Set<String> scope )
+    {
         return Grant.create()
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "my-cli" )
-            .scope( Set.of( "content:read" ) )
+            .scope( scope )
             .audience( audience )
             .restriction( restriction )
             .createdAt( now )
@@ -147,6 +161,24 @@ class AccessTokenFilterTest
             filter.doHandle( request, response, chain );
             return null;
         } );
+    }
+
+    @Test
+    void a_scope_two_applications_served_here_define_is_not_carried()
+        throws Exception
+    {
+        when( grantService.get( ALICE, "grant-1" ) ).thenReturn(
+            Optional.of( grant( RoleRestriction.to( RoleKeys.ADMIN_LOGIN ), Set.of( "api" ), Set.of( "read", "orders", "global.read" ) ) ) );
+        when( scopeRegistry.getConflicts( any(), anyBoolean() ) ).thenReturn( Set.of( "read" ) );
+        final AuthenticationInfo[] seen = new AuthenticationInfo[1];
+        org.mockito.Mockito.doAnswer( i -> {
+            seen[0] = ContextAccessor.current().getAuthInfo();
+            return null;
+        } ).when( chain ).doFilter( any(), any() );
+
+        run();
+
+        assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "orders", "global.read" );
     }
 
     @Test

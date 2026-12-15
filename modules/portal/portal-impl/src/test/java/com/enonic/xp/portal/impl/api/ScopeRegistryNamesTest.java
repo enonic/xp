@@ -2,6 +2,7 @@ package com.enonic.xp.portal.impl.api;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,7 +93,17 @@ class ScopeRegistryNamesTest
         } ).toList(), false );
     }
 
-    private static <T> T withToken( final java.util.concurrent.Callable<T> call, final String... scope )
+    private Set<String> conflictsWhereServedBy( final String... targets )
+    {
+        return service.getConflicts( List.of( targets ).stream().map( target -> {
+            final VirtualHost mapping = mock( VirtualHost.class );
+            when( mapping.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
+            when( mapping.getTarget() ).thenReturn( target );
+            return mapping;
+        } ).toList(), false );
+    }
+
+    private static <T> T withToken( final Callable<T> call, final String... scope )
     {
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:alice" ) ).login( "alice" ).build() )
@@ -109,10 +120,10 @@ class ScopeRegistryNamesTest
         when( adminToolDescriptorService.getAll() ).thenReturn( AdminToolDescriptors.from( List.of() ) );
         when( scopeDescriptorService.getByApplication( any() ) ).thenReturn( Scopes.empty() );
         when( scopeDescriptorService.getByApplication( ORDERS ) ).thenReturn(
-            Scopes.from( scope( ORDERS, "orders", "read" ), scope( ORDERS, "read" ) ) );
+            Scopes.from( scope( ORDERS, "orders", "read" ), scope( ORDERS, "read", "orders.detail" ), scope( ORDERS, "orders.detail" ) ) );
         when( scopeDescriptorService.getByApplication( BOOKINGS ) ).thenReturn( Scopes.from( scope( BOOKINGS, "read" ) ) );
         when( apiDescriptorService.getByApplication( any() ) ).thenReturn( ApiDescriptors.empty() );
-        when( apiDescriptorService.getByApplication( ORDERS ) ).thenReturn( ApiDescriptors.from( api( ORDERS, "api", "read" ) ) );
+        when( apiDescriptorService.getByApplication( ORDERS ) ).thenReturn( ApiDescriptors.from( api( ORDERS, "api", "read" ), api( ORDERS, "detail", "orders.detail" ) ) );
         when( apiDescriptorService.getByApplication( BOOKINGS ) ).thenReturn(
             ApiDescriptors.from( api( BOOKINGS, "api", "read" ), api( BOOKINGS, "shared", "orders", "cms.read" ),
                                  api( BOOKINGS, "loose", "nobodys" ) ) );
@@ -123,7 +134,7 @@ class ScopeRegistryNamesTest
     void every_defined_scope_though_an_id_comes_twice()
     {
         assertThat( service.getScopes().stream().filter( scope -> scope.getApplication() != ApplicationKey.SYSTEM ) ).extracting(
-            Scope::getId ).containsExactly( "orders", "read", "read" );
+            Scope::getId ).containsExactly( "orders", "read", "orders.detail", "read" );
     }
 
     @Test
@@ -144,7 +155,33 @@ class ScopeRegistryNamesTest
         assertThat( servedBy( "/api/com.example.orders:api", "/api/com.example.bookings:api" ).getIds() ).as( "two mappings" )
             .containsExactly( "orders" );
         assertThat( servedBy( "/api" ).getIds() ).as( "one mapping, with the scopes of the other APIs" )
-            .containsExactly( "global", "global.read", "cms", "cms.read", "orders" );
+            .containsExactly( "global", "global.read", "cms", "cms.read", "orders", "orders.detail" );
+    }
+
+    @Test
+    void the_ids_that_say_nothing_where_both_are_served()
+    {
+        assertThat( service.getConflicts( List.of(), false ) ).isEmpty();
+        assertThat( servedBy( "/api/com.example.orders:api" ) ).isNotEmpty();
+        assertThat( conflictsWhereServedBy( "/api/com.example.orders:api" ) ).isEmpty();
+        assertThat( conflictsWhereServedBy( "/api/com.example.orders:api", "/api/com.example.bookings:api" ) ).containsExactly( "read" );
+        assertThat( conflictsWhereServedBy( "/api" ) ).containsExactly( "read" );
+    }
+
+    @Test
+    void a_scope_an_offered_one_includes_is_there_too()
+    {
+        assertThat( conflictsWhereServedBy( "/api/com.example.bookings:shared" ) ).as( "orders' orders includes its read" )
+            .containsExactly( "read" );
+    }
+
+    @Test
+    void a_scope_lists_all_it_includes_though_one_between_is_not_offered()
+    {
+        final Scopes offered = servedBy( "/api" );
+
+        assertThat( offered.get( "orders" ).orElseThrow().getIncludes() ).containsExactly( "read", "orders.detail" );
+        assertThat( offered.expand( Set.of( "orders" ) ) ).contains( "orders.detail" );
     }
 
     @Test

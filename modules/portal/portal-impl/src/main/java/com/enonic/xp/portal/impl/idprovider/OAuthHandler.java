@@ -171,6 +171,8 @@ public class OAuthHandler
 
     private final IdProviderControllerService idProviderControllerService;
 
+    private final TokenReach tokenReach;
+
     private final DeviceCodeStore store;
 
     private final AuthorizationCodeStore codes;
@@ -204,6 +206,7 @@ public class OAuthHandler
         this.scopeService = scopeService;
         this.localeService = localeService;
         this.virtualHostService = virtualHostService;
+        this.tokenReach = new TokenReach( virtualHostService, accessTokenService );
         this.idProviderControllerService = idProviderControllerService;
         this.store = new DeviceCodeStore( sharedMapService, clock );
         this.codes = new AuthorizationCodeStore( sharedMapService, clock );
@@ -1573,99 +1576,9 @@ public class OAuthHandler
      */
     private Scopes scopesFor( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
     {
-        final String self = accessTokenService.getIssuer();
-        final List<VirtualHost> accepting = mappings( request ).filter( mapping -> {
-            final VirtualHostIdProvider settings = mapping.getIdProviders().get( idProvider );
-            return settings != null && settings.serves( IdProviderFlow.AUTOLOGIN );
-        } ).filter( mapping -> audience.stream().anyMatch( resource -> accepts( mapping, resource, self ) ) ).toList();
-        final boolean managementByDefault = IdProviderKey.system().equals( idProvider ) && configuredMappings().stream()
-            .noneMatch( mapping -> DispatchConstants.MANAGEMENT_CONNECTOR.equals( mapping.getConnector() ) ) &&
-            audience.stream().anyMatch( resource -> self.equals( resource ) || reachesDefaultManagement( request, resource ) );
-        return scopeService.getScopes( accepting, managementByDefault );
-    }
-
-    /**
-     * Whether the mapping takes a token for the resource: XP's issuer name where the mapping declares
-     * no audience, an audience it declares, or a URL at or below the one its source path is served at.
-     */
-    private static boolean accepts( final VirtualHost mapping, final String resource, final String self )
-    {
-        if ( mapping.getAudience().isEmpty() ? self.equals( resource ) : mapping.getAudience().contains( resource ) )
-        {
-            return true;
-        }
-        final URI uri;
-        try
-        {
-            uri = new URI( resource );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
-        final String scheme = uri.getScheme();
-        final String host = uri.getHost();
-        if ( host == null || !( "https".equals( scheme ) || "http".equals( scheme ) ) || !SERVED_CONNECTORS.contains( mapping.getConnector() ) ||
-            !mapping.matchesHost( host ) )
-        {
-            return false;
-        }
-        final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-        return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
-    }
-
-    /**
-     * Whether a URL is one the management endpoint is reached at where it has no mapping of its own, and so takes the
-     * system id provider's tokens for any URL of its own. Nothing here tells which URLs those are, so it is a URL no
-     * mapping serves: none matches its host and path, or it is on another port than this request, which a mapping
-     * served.
-     */
-    private boolean reachesDefaultManagement( final PortalRequest request, final String resource )
-    {
-        final URI uri;
-        try
-        {
-            uri = new URI( resource );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
-        final String scheme = uri.getScheme();
-        final String host = uri.getHost();
-        if ( host == null || !( "https".equals( scheme ) || "http".equals( scheme ) ) )
-        {
-            return false;
-        }
-        if ( port( scheme, uri.getPort() ) != port( request.getScheme(), request.getPort() ) )
-        {
-            return true;
-        }
-        return mappings( request ).filter( mapping -> mapping.matchesHost( host ) ).noneMatch( mapping -> {
-            final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-            return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
-        } );
-    }
-
-    private static int port( final String scheme, final int port )
-    {
-        return port > 0 ? port : "https".equals( scheme ) ? 443 : 80;
-    }
-
-    /**
-     * The request's mapping and the configured ones.
-     */
-    private Stream<VirtualHost> mappings( final PortalRequest request )
-    {
-        return Stream.concat( Stream.ofNullable( request.getVirtualHost() ), configuredMappings().stream() ).distinct();
-    }
-
-    /**
-     * The mappings of the configuration, none of which is in use while virtual hosts are off.
-     */
-    private List<VirtualHost> configuredMappings()
-    {
-        return virtualHostService.isEnabled() ? virtualHostService.getVirtualHosts() : List.of();
+        final TokenReach.Reach reach =
+            tokenReach.of( idProvider, audience, request.getVirtualHost(), request.getScheme(), request.getPort() );
+        return scopeService.getScopes( reach.mappings(), reach.managementByDefault() );
     }
 
     /**

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,9 +29,7 @@ import com.enonic.xp.api.ApiDescriptorService;
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
-import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.descriptor.DescriptorKey;
-import com.enonic.xp.security.auth.AccessTokenInfo;
 import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.ScopeService;
 import com.enonic.xp.security.token.Scopes;
@@ -49,8 +48,8 @@ import com.enonic.xp.webapp.WebappService;
  * <p>
  * An application names its scopes as it likes, so two may define a scope of the same id. The scope an API names is its
  * own application's where that defines one of the id, and otherwise the one application's that does. What a scope
- * includes is what its own application says. Where mappings serve APIs of two applications that mean different scopes
- * by one id, the id is not offered there: a token that carried it would say nothing about which was approved.
+ * includes is what its own application says. Where mappings serve APIs of two applications that define one id, the id
+ * is not offered there: a token that carried it would say nothing about which was approved.
  * <p>
  * A mapping serves the APIs its target reaches, less those its API filter rejects. On the management endpoint those are the APIs
  * mounted on {@code management}, or the one the target names, {@code /<application>:<api>}. On the web endpoint: under {@code /api}, the APIs mounted on
@@ -113,37 +112,33 @@ public class ScopeRegistry
         return all( defined() );
     }
 
-    @Override
-    public boolean hasScope( final String scope )
-    {
-        return tokenHas( null, scope );
-    }
-
-    @Override
-    public boolean hasScope( final ApplicationKey application, final String scope )
-    {
-        return tokenHas( application, scope );
-    }
-
-    private boolean tokenHas( final @Nullable ApplicationKey asker, final String scope )
-    {
-        final AccessTokenInfo accessToken = ContextAccessor.current().getAuthInfo().getAccessToken();
-        if ( accessToken == null )
-        {
-            return true;
-        }
-        final Scopes meant = meant( asker, scope, defined() );
-        return meant != null && meant.expand( accessToken.getScope() ).contains( scope );
-    }
-
     /**
-     * The scopes that let a token into an API any of the mappings serves, less those two applications served there
-     * define differently.
+     * The scopes that let a token into an API any of the mappings serves, less those of {@link #getConflicts ids}
+     * that say nothing there. A scope of an application lists all it includes, directly or through others.
      *
      * @param managementByDefault whether the management endpoint is served too, as it is, without a
      *                            mapping of its own, when no mapping is configured for it
      */
     public Scopes getScopes( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
+    {
+        return offer( mappings, managementByDefault ).scopes();
+    }
+
+    /**
+     * The ids that say nothing where the mappings are served: those that are scopes of two applications there. An
+     * application's scopes are there when the mappings serve an API of it, and so is a scope offered there with all it
+     * includes.
+     */
+    public Set<String> getConflicts( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
+    {
+        return offer( mappings, managementByDefault ).conflicts();
+    }
+
+    private record Offer(Scopes scopes, Set<String> conflicts)
+    {
+    }
+
+    private Offer offer( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
         Predicate<ApiDescriptor> served = managementByDefault ? api -> api.getMount().contains( "management" ) : api -> false;
         for ( final VirtualHost mapping : mappings )
@@ -155,13 +150,17 @@ public class ScopeRegistry
         final Predicate<ApiDescriptor> anyServed = served;
         final Map<ApplicationKey, Scopes> defined = defined();
         final Set<Scope> offered = Collections.newSetFromMap( new IdentityHashMap<>() );
-        final BiConsumer<ApplicationKey, Set<String>> offer = ( application, supported ) -> supported.forEach( id -> {
-            final Scopes meant = meant( application, id, defined );
-            if ( meant != null )
-            {
-                meant.stream().filter( scope -> meant.expand( Set.of( scope.getId() ) ).contains( id ) ).forEach( offered::add );
-            }
-        } );
+        final Set<Scope> there = Collections.newSetFromMap( new IdentityHashMap<>() );
+        final BiConsumer<ApplicationKey, Set<String>> offer = ( application, supported ) -> {
+            defined.getOrDefault( application, Scopes.empty() ).forEach( there::add );
+            supported.forEach( id -> {
+                final Scopes meant = meant( application, id, defined );
+                if ( meant != null )
+                {
+                    meant.stream().filter( scope -> meant.expand( Set.of( scope.getId() ) ).contains( id ) ).forEach( offered::add );
+                }
+            } );
+        };
         universalApiHandlerRegistry.getAllApiHandlers()
             .stream()
             .filter( handler -> anyServed.test( handler.getApiDescriptor() ) )
@@ -170,8 +169,17 @@ public class ScopeRegistry
             .filter( anyServed )
             .forEach( api -> offer.accept( api.getKey().getApplicationKey(), api.getSupportedScopes() ) );
 
+        final Map<Scope, Set<String>> included = new IdentityHashMap<>();
+        offered.forEach( scope -> {
+            final Scopes own = defined.getOrDefault( scope.getApplication(), XpScopes.all() );
+            final Set<String> ids = new LinkedHashSet<>( own.expand( Set.of( scope.getId() ) ) );
+            ids.forEach( id -> own.get( id ).ifPresent( there::add ) );
+            ids.remove( scope.getId() );
+            included.put( scope, ids );
+        } );
+
         final Map<String, Set<String>> definers = new HashMap<>();
-        offered.forEach(
+        there.forEach(
             scope -> definers.computeIfAbsent( scope.getId(), id -> new TreeSet<>() ).add( String.valueOf( scope.getApplication() ) ) );
         definers.values().removeIf( applications -> applications.size() < 2 );
         definers.forEach( ( id, applications ) -> {
@@ -181,9 +189,25 @@ public class ScopeRegistry
                           applications );
             }
         } );
-        return all( defined ).stream()
+        final Scopes scopes = all( defined ).stream()
             .filter( scope -> offered.contains( scope ) && !definers.containsKey( scope.getId() ) )
+            .map( scope -> ApplicationKey.SYSTEM.equals( scope.getApplication() ) ? scope : withIncludes( scope, included.get( scope ) ) )
             .collect( Scopes.collector() );
+        return new Offer( scopes, Set.copyOf( definers.keySet() ) );
+    }
+
+    private static Scope withIncludes( final Scope scope, final Set<String> includes )
+    {
+        return Scope.create()
+            .id( scope.getId() )
+            .title( scope.getTitle() )
+            .description( scope.getDescription() )
+            .application( scope.getApplication() )
+            .titleI18nKey( scope.getTitleI18nKey() )
+            .descriptionI18nKey( scope.getDescriptionI18nKey() )
+            .includes( includes )
+            .required( scope.isRequired() )
+            .build();
     }
 
     /**
