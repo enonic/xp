@@ -1,6 +1,8 @@
 package com.enonic.xp.security.token;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,9 +34,7 @@ public final class CreateGrantParams
 
     private final ImmutableSet<String> audience;
 
-    private final ImmutableSet<String> scope;
-
-    private final ImmutableMap<String, ApplicationKey> scopeApplications;
+    private final ImmutableMap<String, ApplicationKey> scope;
 
     private final RoleRestriction restriction;
 
@@ -49,10 +49,7 @@ public final class CreateGrantParams
         this.clientId = requireNonNull( builder.clientId, "clientId is required" );
         checkArgument( !this.clientId.isBlank(), "clientId must not be blank" );
         this.audience = builder.audience.build();
-        this.scope = builder.scope.build();
-        this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
-        checkArgument( this.scope.containsAll( this.scopeApplications.keySet() ), "scopeApplications names scopes that are not approved: %s",
-                       this.scopeApplications.keySet() );
+        this.scope = ImmutableMap.copyOf( builder.scope );
         this.restriction = builder.restriction;
         this.ttl = builder.ttl;
         checkArgument( ttl == null || ( !ttl.isNegative() && !ttl.isZero() ), "ttl must be positive: %s", ttl );
@@ -90,17 +87,17 @@ public final class CreateGrantParams
      */
     public Set<String> getScope()
     {
-        return scope;
+        return scope.keySet();
     }
 
     /**
-     * Returns the applications whose scopes were approved.
+     * Returns the application of each approved scope. The scopes of XP belong to {@link ApplicationKey#SYSTEM}.
      *
-     * @return the application of each approved scope that an application defines, by scope identifier
+     * @return the application of each approved scope, by scope identifier
      */
     public Map<String, ApplicationKey> getScopeApplications()
     {
-        return scopeApplications;
+        return scope;
     }
 
     /**
@@ -147,9 +144,7 @@ public final class CreateGrantParams
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
-        private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
-
-        private Map<String, ApplicationKey> scopeApplications = Map.of();
+        private final Map<String, ApplicationKey> scope = new LinkedHashMap<>();
 
         private RoleRestriction restriction = RoleRestriction.none();
 
@@ -198,40 +193,37 @@ public final class CreateGrantParams
         }
 
         /**
-         * Adds approved scopes.
+         * Adds approved scopes of XP. An identifier added before keeps its application.
          *
          * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
          */
         public Builder scope( final Iterable<String> scope )
         {
-            scope.forEach( s -> this.scope.add( ScopeNames.checkScope( s ) ) );
+            scope.forEach( s -> this.scope.putIfAbsent( ScopeNames.checkScope( s ), ApplicationKey.SYSTEM ) );
             return this;
         }
 
         /**
-         * Adds approved scopes.
+         * Adds approved scopes of XP. An identifier added before keeps its application.
          *
          * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
          */
         public Builder scope( final String... scope )
         {
-            for ( String s : scope )
-            {
-                this.scope.add( ScopeNames.checkScope( s ) );
-            }
-            return this;
+            return scope( List.of( scope ) );
         }
 
         /**
-         * Sets the applications whose scopes were approved.
+         * Adds approved scopes of applications. An identifier added before as a scope of XP becomes the scope of the
+         * specified application.
          *
-         * @param scopeApplications the application of each approved scope that an application defines, by scope
-         *                          identifier
+         * @param scopeApplications the application of each scope, by scope identifier
          * @return this builder
+         * @throws IllegalArgumentException if an identifier is not a {@link ScopeNames scope name}
          */
         public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
         {
-            this.scopeApplications = scopeApplications;
+            scopeApplications.forEach( ( id, application ) -> this.scope.put( ScopeNames.checkScope( id ), application ) );
             return this;
         }
 

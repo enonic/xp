@@ -921,14 +921,16 @@ public class OAuthHandler
                 .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
             .forEach( grant -> held.addAll( known.expand( grant.getScope().stream().filter( id -> {
                 final ApplicationKey grantedFor = grant.getScopeApplications().get( id );
-                return grantedFor == null || known.get( id ).filter( scope -> grantedFor.equals( scope.getApplication() ) ).isPresent();
+                return known.get( id )
+                    .filter( scope -> Objects.requireNonNullElse( scope.getApplication(), ApplicationKey.SYSTEM ).equals( grantedFor ) )
+                    .isPresent();
             } ).collect( Collectors.toSet() ) ) ) );
         return held;
     }
 
     /**
-     * Returns the application of each scope that an application defines, among the scopes approved for the audiences.
-     * A grant records them: an identifier approved as the scope of one application is not the scope of another.
+     * Returns the application of each approved scope that an application defines, as resolved for the audiences. A
+     * grant records them: an identifier approved as the scope of one application is not the scope of another.
      */
     private Map<String, ApplicationKey> scopeApplications( final PortalRequest request, final IdProviderKey idProvider,
                                                            final Set<String> audience, final Set<String> scope )

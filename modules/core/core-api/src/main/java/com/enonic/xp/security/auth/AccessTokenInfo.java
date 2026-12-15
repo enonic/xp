@@ -80,11 +80,10 @@ public final class AccessTokenInfo
     }
 
     /**
-     * Returns the applications whose scopes the request was granted. A scope identifier with an entry is the scope
-     * of that application only.
+     * Returns the application of each scope the request was granted, where it is known. A scope identifier with an
+     * entry is the scope of that application only. The scopes of XP belong to {@link ApplicationKey#SYSTEM}.
      *
-     * @return the application of each granted scope that an application defines, by scope identifier; empty for a
-     * token of another issuer
+     * @return the application of each granted scope, by scope identifier; empty for a token of another issuer
      */
     public Map<String, ApplicationKey> getScopeApplications()
     {
@@ -183,10 +182,9 @@ public final class AccessTokenInfo
         }
 
         /**
-         * Sets the applications whose scopes the request was granted.
+         * Sets the application of each scope the request was granted.
          *
-         * @param scopeApplications the application of each granted scope that an application defines, by scope
-         *                          identifier
+         * @param scopeApplications the application of each granted scope, by scope identifier
          * @return this builder
          */
         public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )

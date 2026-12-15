@@ -69,12 +69,12 @@ class GrantServiceImplTest
         service.activate( Map.of() );
         final Instant now = Instant.now();
         final GrantNode stored =
-            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Set.of( "read" ), Map.of( "read", ApplicationKey.from( "com.example.orders" ) ),
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of( "read", ApplicationKey.from( "com.example.orders" ) ),
                            RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
                            "hash", new byte[32], 0, null, null );
         when( nodeService.getById( NodeId.from( "g1" ) ) ).thenReturn( node( stored ) );
         when( nodeService.update( any( UpdateNodeParams.class ) ) ).thenAnswer( invocation -> {
-            final EditableNode editable = new EditableNode( node( stored.changed( stored.scope(), Set.of( "api", "admin" ), stored.restriction() ) ) );
+            final EditableNode editable = new EditableNode( node( stored.changed( stored.scope().keySet(), Set.of( "api", "admin" ), stored.restriction() ) ) );
             invocation.<UpdateNodeParams>getArgument( 0 ).getEditor().edit( editable );
             return editable.build();
         } );
@@ -85,8 +85,8 @@ class GrantServiceImplTest
         assertThat( updated ).isPresent();
         assertThat( updated.get().getScope() ).containsExactlyInAnyOrder( "read", "write" );
         assertThat( updated.get().getAudience() ).as( "the audience the other writer set is kept" ).containsExactlyInAnyOrder( "api", "admin" );
-        assertThat( updated.get().getScopeApplications() ).as( "a scope that stays keeps its application" )
-            .containsExactly( Map.entry( "read", ApplicationKey.from( "com.example.orders" ) ) );
+        assertThat( updated.get().getScopeApplications() ).as( "a scope that stays keeps its application, a new one is XP's" )
+            .containsOnly( Map.entry( "read", ApplicationKey.from( "com.example.orders" ) ), Map.entry( "write", ApplicationKey.SYSTEM ) );
     }
 
     @Test
@@ -95,14 +95,15 @@ class GrantServiceImplTest
         final Instant now = Instant.parse( "2026-01-01T00:00:00Z" );
         final ApplicationKey orders = ApplicationKey.from( "com.example.orders" );
         final GrantNode stored =
-            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Set.of( "read", "cms.read" ), Map.of( "read", orders ), RoleRestriction.none(), now,
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of( "read", orders, "cms.read", ApplicationKey.SYSTEM ), RoleRestriction.none(), now,
                            now, now.plusSeconds( 3600 ), "hash", new byte[32], 0, null, null );
 
         final GrantNode read = GrantNode.from( node( stored ) );
-        assertThat( read.toGrant().getScopeApplications() ).containsExactly( Map.entry( "read", orders ) );
-        assertThat( read.rotated( "next", now, null ).scopeApplications() ).as( "rotation keeps them" ).isEqualTo( read.scopeApplications() );
-        assertThat( read.changed( Set.of( "cms.read" ), read.audience(), read.restriction() ).scopeApplications() ).as(
-            "a scope that goes takes its application with it" ).isEmpty();
+        assertThat( read.toGrant().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
+        assertThat( read.toGrant().getScopeApplications() ).containsOnly( Map.entry( "read", orders ), Map.entry( "cms.read", ApplicationKey.SYSTEM ) );
+        assertThat( read.rotated( "next", now, null ).scope() ).as( "rotation keeps them" ).isEqualTo( read.scope() );
+        assertThat( read.changed( Set.of( "cms.read" ), read.audience(), read.restriction() ).scope() ).as(
+            "a scope that goes takes its application with it" ).containsOnlyKeys( "cms.read" );
     }
 
     @Test
@@ -110,7 +111,7 @@ class GrantServiceImplTest
     {
         final Instant now = Instant.parse( "2026-01-01T00:00:00Z" );
         final GrantNode bound =
-            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Set.of( "read" ), Map.of(), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
+            new GrantNode( "g1", USER, "cli", Set.of( "api" ), Map.of( "read", ApplicationKey.SYSTEM ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
                            "hash", new byte[32], 0, null, "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" );
 
         final GrantNode read = GrantNode.from( node( bound ) );
@@ -120,7 +121,7 @@ class GrantServiceImplTest
         assertThat( read.changed( Set.of(), Set.of(), RoleRestriction.none() ).keyThumbprint() ).isEqualTo( read.keyThumbprint() );
 
         final GrantNode unbound =
-            new GrantNode( "g2", USER, "cli", Set.of( "api" ), Set.of( "read" ), Map.of(), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
+            new GrantNode( "g2", USER, "cli", Set.of( "api" ), Map.of( "read", ApplicationKey.SYSTEM ), RoleRestriction.none(), now, now, now.plusSeconds( 3600 ),
                            "hash", new byte[32], 0, null, null );
         assertThat( unbound.toData().getRoot().hasProperty( "jkt" ) ).isFalse();
         assertThat( GrantNode.from( node( unbound ) ).toGrant().getKeyThumbprint() ).isNull();

@@ -1,5 +1,6 @@
 package com.enonic.xp.security.token;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -57,8 +58,7 @@ public interface ScopeService
      * <p>
      * A scope includes only scopes that are defined by the same application. A scope identifier that the access token
      * was granted as the scope of one application ({@link AccessTokenInfo#getScopeApplications()}) is not counted as
-     * the scope of another application. An access token that was issued under a grant counts a scope identifier
-     * without such an application only if XP defines the identifier.
+     * the scope of another application.
      *
      * @param application the application that performs the check, normally the application of the requested API
      * @param scope       the scope identifier
@@ -100,14 +100,11 @@ public interface ScopeService
         final Scopes ofOwner = all.stream()
             .filter( defined -> ApplicationKey.SYSTEM.equals( owner( defined ) ) || owner.equals( owner( defined ) ) )
             .collect( Scopes.collector() );
-        final Set<String> granted = accessToken.getScope().stream().filter( id -> {
-            final ApplicationKey grantedFor = accessToken.getScopeApplications().get( id );
-            if ( grantedFor != null )
-            {
-                return grantedFor.equals( owner );
-            }
-            return accessToken.getGrantId() == null || XpScopes.isReserved( id ) || XpScopes.all().get( id ).isPresent();
-        } ).collect( Collectors.toSet() );
+        final Map<String, ApplicationKey> grantedFor = accessToken.getScopeApplications();
+        final Set<String> granted = accessToken.getScope()
+            .stream()
+            .filter( id -> !grantedFor.containsKey( id ) || owner.equals( grantedFor.get( id ) ) )
+            .collect( Collectors.toSet() );
         return ofOwner.expand( granted ).contains( scope );
     }
 

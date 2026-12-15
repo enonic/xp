@@ -1818,7 +1818,8 @@ class OAuthHandlerTest
         final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
         verify( grantService ).create( grant.capture() );
         assertThat( grant.getValue().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
-        assertThat( grant.getValue().getScopeApplications() ).containsExactly( Map.entry( "read", orders ) );
+        assertThat( grant.getValue().getScopeApplications() ).containsOnly( Map.entry( "read", orders ),
+                                                                            Map.entry( "cms.read", ApplicationKey.SYSTEM ) );
     }
 
     @Test

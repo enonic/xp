@@ -1,6 +1,7 @@
 package com.enonic.xp.security.token;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -37,9 +38,7 @@ public final class Grant
 
     private final ImmutableSet<String> audience;
 
-    private final ImmutableSet<String> scope;
-
-    private final ImmutableMap<String, ApplicationKey> scopeApplications;
+    private final ImmutableMap<String, ApplicationKey> scope;
 
     private final RoleRestriction restriction;
 
@@ -58,10 +57,7 @@ public final class Grant
         checkArgument( this.subject.isUser(), "subject must be a user: %s", this.subject );
         this.clientId = requireNonNull( builder.clientId, "clientId is required" );
         this.audience = builder.audience.build();
-        this.scope = builder.scope.build();
-        this.scopeApplications = ImmutableMap.copyOf( builder.scopeApplications );
-        checkArgument( this.scope.containsAll( this.scopeApplications.keySet() ), "scopeApplications names scopes that are not approved: %s",
-                       this.scopeApplications.keySet() );
+        this.scope = ImmutableMap.copyOf( builder.scope );
         this.restriction = builder.restriction;
         this.createdAt = requireNonNull( builder.createdAt, "createdAt is required" );
         this.rotatedAt = requireNonNull( builder.rotatedAt, "rotatedAt is required" );
@@ -107,19 +103,19 @@ public final class Grant
      */
     public Set<String> getScope()
     {
-        return scope;
+        return scope.keySet();
     }
 
     /**
-     * Returns the applications whose scopes were approved. A scope identifier that an application defines is approved
-     * as the scope of that application, and is not a scope of another application that defines the same identifier.
+     * Returns the application of each approved scope. A scope identifier is approved as the scope of one application,
+     * and is not a scope of another application that defines the same identifier. The scopes of XP belong to
+     * {@link ApplicationKey#SYSTEM}.
      *
-     * @return the application of each approved scope that an application defines, by scope identifier; scopes of XP
-     * have no entry
+     * @return the application of each approved scope, by scope identifier
      */
     public Map<String, ApplicationKey> getScopeApplications()
     {
-        return scopeApplications;
+        return scope;
     }
 
     /**
@@ -177,21 +173,21 @@ public final class Grant
     {
         return this == o || o instanceof Grant that && id.equals( that.id ) && subject.equals( that.subject ) &&
             clientId.equals( that.clientId ) && audience.equals( that.audience ) && scope.equals( that.scope ) &&
-            scopeApplications.equals( that.scopeApplications ) && restriction.equals( that.restriction ) && createdAt.equals( that.createdAt ) && rotatedAt.equals( that.rotatedAt ) &&
+            restriction.equals( that.restriction ) && createdAt.equals( that.createdAt ) && rotatedAt.equals( that.rotatedAt ) &&
             expiresAt.equals( that.expiresAt ) && Objects.equals( keyThumbprint, that.keyThumbprint );
     }
 
     @Override
     public int hashCode()
     {
-        return Objects.hash( id, subject, clientId, audience, scope, scopeApplications, restriction, createdAt, rotatedAt, expiresAt, keyThumbprint );
+        return Objects.hash( id, subject, clientId, audience, scope, restriction, createdAt, rotatedAt, expiresAt, keyThumbprint );
     }
 
     @Override
     public String toString()
     {
         return "Grant{" + "id=" + id + ", subject=" + subject + ", clientId=" + clientId + ", audience=" + audience + ", scope=" + scope +
-            ", scopeApplications=" + scopeApplications + ", restriction=" + restriction + ", createdAt=" + createdAt + ", rotatedAt=" + rotatedAt + ", expiresAt=" + expiresAt +
+            ", restriction=" + restriction + ", createdAt=" + createdAt + ", rotatedAt=" + rotatedAt + ", expiresAt=" + expiresAt +
             ", keyThumbprint=" + keyThumbprint + '}';
     }
 
@@ -208,9 +204,7 @@ public final class Grant
 
         private final ImmutableSet.Builder<String> audience = ImmutableSet.builder();
 
-        private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
-
-        private Map<String, ApplicationKey> scopeApplications = Map.of();
+        private final Map<String, ApplicationKey> scope = new LinkedHashMap<>();
 
         private RoleRestriction restriction = RoleRestriction.none();
 
@@ -263,26 +257,27 @@ public final class Grant
         }
 
         /**
-         * Adds approved scopes.
+         * Adds approved scopes of XP. An identifier added before keeps its application.
          *
          * @throws IllegalArgumentException when a scope is not a {@link ScopeNames scope name}
          */
         public Builder scope( final Iterable<String> scope )
         {
-            scope.forEach( s -> this.scope.add( ScopeNames.checkScope( s ) ) );
+            scope.forEach( s -> this.scope.putIfAbsent( ScopeNames.checkScope( s ), ApplicationKey.SYSTEM ) );
             return this;
         }
 
         /**
-         * Sets the applications whose scopes were approved.
+         * Adds approved scopes of applications. An identifier added before as a scope of XP becomes the scope of the
+         * specified application.
          *
-         * @param scopeApplications the application of each approved scope that an application defines, by scope
-         *                          identifier
+         * @param scopeApplications the application of each scope, by scope identifier
          * @return this builder
+         * @throws IllegalArgumentException if an identifier is not a {@link ScopeNames scope name}
          */
         public Builder scopeApplications( final Map<String, ApplicationKey> scopeApplications )
         {
-            this.scopeApplications = scopeApplications;
+            scopeApplications.forEach( ( id, application ) -> this.scope.put( ScopeNames.checkScope( id ), application ) );
             return this;
         }
 

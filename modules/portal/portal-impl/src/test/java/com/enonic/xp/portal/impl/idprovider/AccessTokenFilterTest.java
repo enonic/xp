@@ -187,7 +187,8 @@ class AccessTokenFilterTest
         run();
 
         assertThat( seen[0].getAccessToken().getScope() ).containsExactlyInAnyOrder( "read", "cms.read" );
-        assertThat( seen[0].getAccessToken().getScopeApplications() ).containsExactly( Map.entry( "read", orders ) );
+        assertThat( seen[0].getAccessToken().getScopeApplications() ).containsOnly( Map.entry( "read", orders ),
+                                                                                    Map.entry( "cms.read", ApplicationKey.SYSTEM ) );
     }
 
     @Test
@@ -206,7 +207,14 @@ class AccessTokenFilterTest
         assertThat( seen[0].isAuthenticated() ).isTrue();
         assertThat( seen[0].getUser().getKey() ).isEqualTo( ALICE );
         assertThat( seen[0].getAccessToken() ).isEqualTo(
-            AccessTokenInfo.create().issuer( "xp" ).clientId( "my-cli" ).grantId( "grant-1" ).scope( Set.of( "content:read" ) ).audience( Set.of( "api" ) ).build() );
+            AccessTokenInfo.create()
+                .issuer( "xp" )
+                .clientId( "my-cli" )
+                .grantId( "grant-1" )
+                .scope( Set.of( "content:read" ) )
+                .scopeApplications( Map.of( "content:read", ApplicationKey.SYSTEM ) )
+                .audience( Set.of( "api" ) )
+                .build() );
 
         final ArgumentCaptor<AuthenticationToken> token = ArgumentCaptor.forClass( AuthenticationToken.class );
         verify( securityService ).authenticate( token.capture() );

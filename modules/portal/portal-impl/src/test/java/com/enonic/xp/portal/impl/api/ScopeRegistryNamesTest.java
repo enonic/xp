@@ -244,9 +244,10 @@ class ScopeRegistryNamesTest
         assertThat( withGrant( () -> service.hasScope( ORDERS, "read" ), Map.of( "orders", ORDERS ), "orders" ) ).as(
             "included by a scope of the application" ).isTrue();
         assertThat( withGrant( () -> service.hasScope( BOOKINGS, "read" ), Map.of( "orders", ORDERS ), "orders" ) ).isFalse();
-        assertThat( withGrant( () -> service.hasScope( ORDERS, "read" ), Map.of(), "read" ) ).as( "granted without an application" )
-            .isFalse();
-        assertThat( withGrant( () -> service.hasScope( ORDERS, "cms.read" ), Map.of(), "cms.read" ) ).as( "a scope of XP" ).isTrue();
+        assertThat( withGrant( () -> service.hasScope( ORDERS, "read" ), Map.of( "read", ApplicationKey.SYSTEM ), "read" ) ).as(
+            "granted as a scope of XP" ).isFalse();
+        assertThat( withGrant( () -> service.hasScope( ORDERS, "cms.read" ), Map.of( "cms.read", ApplicationKey.SYSTEM ), "cms.read" ) ).as(
+            "a scope of XP" ).isTrue();
         assertThat( withGrant( () -> service.hasScope( BOOKINGS, "read" ), Map.of(), "global" ) ).isTrue();
     }
 
