@@ -34,6 +34,8 @@ public class MockApplication
 
     private boolean codeless;
 
+    private boolean onThisNode = true;
+
     @Override
     public ApplicationKey getKey()
     {
@@ -157,6 +159,17 @@ public class MockApplication
     public void setCodeless( final boolean codeless )
     {
         this.codeless = codeless;
+    }
+
+    @Override
+    public boolean isOnThisNode()
+    {
+        return this.onThisNode;
+    }
+
+    public void setOnThisNode( final boolean onThisNode )
+    {
+        this.onThisNode = onThisNode;
     }
 
     @Override

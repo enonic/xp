@@ -255,6 +255,12 @@ public final class ApplicationImpl
     }
 
     @Override
+    public boolean isOnThisNode()
+    {
+        return true;
+    }
+
+    @Override
     public ServiceRegistration<Application> getRegistration()
     {
         return reference;

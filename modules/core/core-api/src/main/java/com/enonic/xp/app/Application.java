@@ -103,12 +103,20 @@ public interface Application
     boolean isLocal();
 
     /**
-     * Returns whether the application is codeless: it exists as nodes only, installed from a jar without a manifest or created
-     * through {@link ApplicationDescriptorService#createOrUpdate}. It has no bundle on any cluster node, and its descriptor, icon
-     * and schema are served from the application repository. It is always started and can neither be started nor stopped, and
-     * its descriptor is edited through the application descriptor service.
+     * Returns whether the application is codeless: one made of its descriptor, icon and schema, with no code, created through
+     * {@link ApplicationDescriptorService#createOrUpdate}. It is always started and can neither be started nor stopped. Its
+     * descriptor and schema are edited through the application descriptor and schema services.
      *
      * @return {@code true} for a codeless application
      */
     boolean isCodeless();
+
+    /**
+     * Returns whether this cluster node runs the application. An application the application filter of this node excludes is
+     * listed here with its descriptor and icon only, and can neither be started nor stopped here; a codeless application the
+     * filter excludes serves its schema on the other cluster nodes only.
+     *
+     * @return {@code true} when this cluster node runs the application
+     */
+    boolean isOnThisNode();
 }

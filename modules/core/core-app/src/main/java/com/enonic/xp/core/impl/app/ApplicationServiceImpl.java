@@ -130,7 +130,9 @@ public final class ApplicationServiceImpl
 
     private PersistedApplication persistedApplication( final Node applicationNode )
     {
-        return new PersistedApplication( applicationNode );
+        final boolean onThisNode =
+            isCodeless( applicationNode ) && appFilterService.accept( ApplicationKey.from( applicationNode.name().toString() ) );
+        return new PersistedApplication( applicationNode, onThisNode );
     }
 
     private Application doGet( final ApplicationKey key )
@@ -166,9 +168,9 @@ public final class ApplicationServiceImpl
      * application is deployed here, a system application is provisioned by the launcher, and a global application installed before
      * the filter changed runs until the next start of the node.
      */
-    private void requirePermittedApplication( final ApplicationKey key )
+    private void requireOnThisNode( final ApplicationKey key )
     {
-        if ( !isPermittedApplication( key ) )
+        if ( this.registry.get( key ) == null && !appFilterService.accept( key ) )
         {
             throw new ApplicationBundleException( String.format( "Application %s is not permitted on this instance", key ) );
         }
@@ -226,15 +228,9 @@ public final class ApplicationServiceImpl
     }
 
     @Override
-    public boolean isPermittedApplication( final ApplicationKey key )
-    {
-        return this.registry.get( key ) != null || appFilterService.accept( key );
-    }
-
-    @Override
     public void startApplication( final ApplicationKey key )
     {
-        requirePermittedApplication( key );
+        requireOnThisNode( key );
         requireStartableApplication( key, "start" );
         final boolean global = !localApplicationSet.contains( key );
         ApplicationHelper.runWithContext( () -> {
@@ -257,7 +253,7 @@ public final class ApplicationServiceImpl
     @Override
     public void stopApplication( final ApplicationKey key )
     {
-        requirePermittedApplication( key );
+        requireOnThisNode( key );
         final Application app = doGet( key );
         if ( app != null && app.isSystem() )
         {

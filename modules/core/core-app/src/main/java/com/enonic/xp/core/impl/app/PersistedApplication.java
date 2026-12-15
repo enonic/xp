@@ -23,7 +23,8 @@ import com.enonic.xp.util.Version;
  * persisted descriptor, and a schema once its cms descriptor is persisted, but no bundle here, hence no code, class loader or
  * configuration. The codeless application is always started, there is nothing to start or stop; the excluded application reports
  * the started state of the cluster, kept on its node. The version and system version range are the ones the persisted descriptor
- * declares, there is no manifest to read them from.
+ * declares, there is no manifest to read them from. The service creating it says whether this cluster node runs the application:
+ * the codeless application the filter accepts does, the excluded application never.
  */
 final class PersistedApplication
     implements Application
@@ -44,8 +45,11 @@ final class PersistedApplication
 
     private final boolean started;
 
-    PersistedApplication( final Node applicationNode )
+    private final boolean onThisNode;
+
+    PersistedApplication( final Node applicationNode, final boolean onThisNode )
     {
+        this.onThisNode = onThisNode;
         this.key = ApplicationKey.from( applicationNode.name().toString() );
         this.codeless = !ApplicationHelper.hasBundle( applicationNode );
         this.started = this.codeless || Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) );
@@ -158,5 +162,11 @@ final class PersistedApplication
     public boolean isCodeless()
     {
         return this.codeless;
+    }
+
+    @Override
+    public boolean isOnThisNode()
+    {
+        return this.onThisNode;
     }
 }

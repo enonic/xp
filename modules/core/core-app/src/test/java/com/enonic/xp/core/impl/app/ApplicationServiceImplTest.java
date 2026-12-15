@@ -185,6 +185,7 @@ class ApplicationServiceImplTest
         assertEquals( ApplicationKey.from( "app2" ), persisted.getKey() );
         assertTrue( persisted.isStarted() );
         assertFalse( persisted.isSystem() );
+        assertTrue( persisted.isOnThisNode() );
         assertNull( persisted.getClassLoader() );
         assertEquals( Version.emptyVersion, persisted.getVersion() );
         assertNull( persisted.getSystemVersion() );
@@ -237,6 +238,7 @@ class ApplicationServiceImplTest
         assertInstanceOf( PersistedApplication.class, excluded );
         assertEquals( applicationKey, excluded.getKey() );
         assertFalse( excluded.isCodeless() );
+        assertFalse( excluded.isOnThisNode() );
         assertNull( excluded.getClassLoader() );
         assertTrue( excluded.isStarted() );
         assertFalse( excluded.isLocal() );
@@ -271,6 +273,7 @@ class ApplicationServiceImplTest
         assertInstanceOf( PersistedApplication.class, result );
         assertEquals( applicationKey, result.getKey() );
         assertFalse( result.isCodeless() );
+        assertFalse( result.isOnThisNode() );
         assertEquals( applicationKey, this.service.getInstalledApplication( applicationKey ).getKey() );
     }
 
@@ -501,6 +504,7 @@ class ApplicationServiceImplTest
         final Application application = this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).force( true ).build() );
 
         assertNotNull( application.getClassLoader() );
+        assertTrue( application.isOnThisNode() );
         assertNotNull( applicationRegistry.get( applicationKey ) );
         verify( this.repoService ).upsertApplicationNode( any(), any() );
     }
@@ -1320,19 +1324,22 @@ class ApplicationServiceImplTest
     }
 
     @Test
-    void isPermittedApplication_by_filter_unless_installed()
+    void codeless_application_is_on_this_node_when_the_filter_accepts_it()
     {
         final ApplicationKey accepted = ApplicationKey.from( "accepted" );
         final ApplicationKey excluded = ApplicationKey.from( "excluded" );
-        final ApplicationKey installed = ApplicationKey.from( "installed" );
         when( appFilterService.accept( excluded ) ).thenReturn( false );
-        when( appFilterService.accept( installed ) ).thenReturn( false );
-        applicationRegistry.registerApplication( deployAppBundle( "installed" ) );
+        when( this.repoService.getApplications() ).thenReturn(
+            Nodes.from( applicationNode( "accepted", persistedNodeData() ), applicationNode( "excluded", persistedNodeData() ) ) );
 
-        assertTrue( this.service.isPermittedApplication( accepted ) );
-        assertFalse( this.service.isPermittedApplication( excluded ) );
-        // installed before the filter changed: it runs here until the next start of the node
-        assertTrue( this.service.isPermittedApplication( installed ) );
+        final Applications result = this.service.list();
+
+        assertTrue( result.get( 0 ).isCodeless() );
+        assertTrue( result.get( 0 ).isOnThisNode() );
+        assertEquals( accepted, result.get( 0 ).getKey() );
+        assertTrue( result.get( 1 ).isCodeless() );
+        assertFalse( result.get( 1 ).isOnThisNode() );
+        assertEquals( excluded, result.get( 1 ).getKey() );
     }
 
     @Test

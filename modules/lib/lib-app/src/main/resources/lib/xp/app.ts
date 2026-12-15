@@ -46,6 +46,12 @@ export interface Application {
      * {@link createOrUpdate}.
      */
     codeless: boolean;
+    /**
+     * Whether this cluster node runs the application. An application the application filter of this node excludes is listed
+     * here with its descriptor and icon only, and can neither be started nor stopped here; a codeless application the filter
+     * excludes serves its schema on the other cluster nodes only.
+     */
+    onThisNode: boolean;
 }
 
 export interface GetApplicationParams {
