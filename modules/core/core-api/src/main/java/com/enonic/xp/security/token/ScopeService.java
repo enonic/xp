@@ -56,7 +56,7 @@ public interface ScopeService
      * identifier, that scope is used.
      * <p>
      * A scope includes only scopes that are defined by the same application. A scope identifier that the access token
-     * was granted as the scope of one application ({@link AccessTokenInfo#getScopeApplications()}) is not counted as
+     * was granted as the scope of one application ({@link AccessTokenInfo#getGrantedScopes()}) is not counted as
      * the scope of another application.
      *
      * @param application the application that performs the check, normally the application of the requested API
