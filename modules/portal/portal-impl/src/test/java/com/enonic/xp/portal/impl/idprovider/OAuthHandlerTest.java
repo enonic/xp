@@ -2087,7 +2087,8 @@ class OAuthHandlerTest
 
         for ( String unknown : List.of( "other", "xp", "api/mcp", "https://api.example.com", "http://localhost:4849",
                                         "http://localhost:48480/x", "ftp://admin.example.com", "https://admin.example.com.evil.org",
-                                        "https://elsewhere.org" ) )
+                                        "https://elsewhere.org", "https://admin.example.com/api/bad path",
+                                        "https://admin.example.com/api/%zz", "http://localhost:4848/api/%zz" ) )
         {
             final PortalResponse refused = deviceCode( issuing, unknown );
             assertThat( body( refused ).get( "error" ).asText() ).as( unknown ).isEqualTo( "invalid_target" );

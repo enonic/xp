@@ -177,6 +177,18 @@ class ScopeRegistryNamesTest
     }
 
     @Test
+    void an_id_that_two_applications_define_is_no_scope_of_all_apis_though_one_of_them_has_no_api()
+    {
+        when( apiDescriptorService.getByApplication( BOOKINGS ) ).thenReturn( ApiDescriptors.empty() );
+        when( apiDescriptorService.getByApplication( PLAIN ) ).thenReturn( ApiDescriptors.empty() );
+
+        final Scopes scopes = service.getScopesOfAllApis();
+
+        assertThat( scopes.getIds() ).containsExactly( "global", "orders", "orders.detail" );
+        assertThat( scopes.get( "global" ).orElseThrow().getIncludes() ).containsExactlyInAnyOrder( "orders", "orders.detail" );
+    }
+
+    @Test
     void an_id_that_two_served_applications_define_is_not_offered()
     {
         assertThat( service.getScopes( List.of(), false ) ).isEmpty();

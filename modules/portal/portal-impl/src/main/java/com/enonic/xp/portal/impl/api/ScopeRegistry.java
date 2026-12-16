@@ -289,14 +289,22 @@ public class ScopeRegistry
 
     /**
      * Returns the scopes that can be granted for an audience whose APIs are not known: the scopes required by the
-     * APIs of all installed applications and the scopes that include them. An identifier that two of those
-     * applications define is excluded.
+     * APIs of all installed applications and the scopes that include them. An identifier that two installed
+     * applications define is excluded, whether or not both have an API.
      *
      * @return the scopes that can be granted
      */
     public Scopes getScopesOfAllApis()
     {
-        return offer( api -> true );
+        final Set<String> ambiguous = getAmbiguousIds();
+        final List<Scope> unambiguous = offer( api -> true ).stream().filter( scope -> !ambiguous.contains( scope.getId() ) ).toList();
+        final Set<String> others = unambiguous.stream()
+            .map( Scope::getId )
+            .filter( id -> !XpScopes.GLOBAL.equals( id ) )
+            .collect( Collectors.toCollection( LinkedHashSet::new ) );
+        return unambiguous.stream()
+            .map( scope -> XpScopes.GLOBAL.equals( scope.getId() ) ? withIncludes( scope, others ) : scope )
+            .collect( Scopes.collector() );
     }
 
     private Scopes offer( final Iterable<VirtualHost> mappings, final boolean managementByDefault )

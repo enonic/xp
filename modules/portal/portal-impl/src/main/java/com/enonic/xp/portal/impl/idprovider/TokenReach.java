@@ -110,21 +110,21 @@ final class TokenReach
     }
 
     /**
-     * Checks whether the {@code issuesFor} setting lists an audience: the audience is an entry, or a URL below an
-     * entry that is an HTTP URL.
+     * Checks whether the {@code issuesFor} setting lists an audience: the audience is an entry, or a well-formed URL
+     * below an entry that is an HTTP URL.
      */
     private static boolean isListed( final IdProviderKey idProvider, final Issuer issuer, final String resource )
     {
         return settings( idProvider, issuer ).map( VirtualHostIdProvider::getIssuesFor )
-            .filter( listed -> listed.contains( resource ) || listed.stream()
+            .filter( listed -> listed.contains( resource ) || isHttpUrl( resource ) && listed.stream()
                 .filter( entry -> entry.startsWith( "https://" ) || entry.startsWith( "http://" ) )
                 .anyMatch( entry -> resource.startsWith( entry.endsWith( "/" ) ? entry : entry + "/" ) ) )
             .isPresent();
     }
 
     /**
-     * Checks whether an audience is one that the mapping of the issuer declares, or a URL at or below the URL of that
-     * mapping.
+     * Checks whether an audience is one that the mapping of the issuer declares, or a well-formed URL at or below the
+     * URL of that mapping.
      */
     private static boolean isOwn( final Issuer issuer, final String resource )
     {
@@ -134,7 +134,21 @@ final class TokenReach
             return false;
         }
         final String identifier = here.identifier( issuer.scheme(), issuer.host(), issuer.port() );
-        return here.getAudience().contains( resource ) || resource.equals( identifier ) || resource.startsWith( identifier + "/" );
+        return here.getAudience().contains( resource ) || resource.equals( identifier ) ||
+            resource.startsWith( identifier + "/" ) && isHttpUrl( resource );
+    }
+
+    private static boolean isHttpUrl( final String resource )
+    {
+        try
+        {
+            final URI uri = new URI( resource );
+            return uri.getHost() != null && ( "https".equals( uri.getScheme() ) || "http".equals( uri.getScheme() ) );
+        }
+        catch ( URISyntaxException e )
+        {
+            return false;
+        }
     }
 
     /**
