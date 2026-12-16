@@ -13,13 +13,14 @@ declare global {
     }
 }
 
-import type {ByteSource, Component, Content, Region, Request, ScriptValue} from '@enonic-types/core';
+import type {ByteSource, Component, Content, ScriptValue} from '@enonic-types/core';
 
 export type {
     Attachment,
     ByteSource,
     Content,
     Component,
+    MacroContext,
     Region,
     Request,
     ScriptValue,
@@ -1516,12 +1517,6 @@ export function attachmentUrlParts(params: AttachmentUrlPartsParams): Attachment
     bean.setDownload(params.download || false);
 
     return toAttachmentUrlParts(__.toNativeObject(bean.createParts()));
-}
-
-export interface MacroContext {
-    body: string;
-    params: Record<string, string | undefined>;
-    request: Request;
 }
 
 export type CspHashAlgo = 'sha256' | 'sha384' | 'sha512';
