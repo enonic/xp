@@ -115,12 +115,6 @@ public interface VirtualHost
     String identifier( String scheme, String host, int port );
 
     /**
-     * Whether the mapping matches a host name: the mapping's host, one of its space-separated
-     * hosts, or its regular expression when prefixed with {@code ~}.
-     */
-    boolean matchesHost( String serverName );
-
-    /**
      * Whether a token with the given audiences is accepted here. An audience is what a client named with the
      * {@code resource} parameter (RFC 8707) when it asked for the token. The token must name one of the declared
      * audiences, or a resource under this mapping that the request is at or below: the mapping's own

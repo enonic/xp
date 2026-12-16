@@ -148,7 +148,6 @@ class OAuthHandlerTest
     void setUp()
         throws Exception
     {
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
         when( virtualHostService.isEnabled() ).thenReturn( true );
         when( idProviderControllerService.hasFunction( any(), eq( OAuthHandler.CONSENT_FUNCTION ) ) ).thenReturn( true );
         when( idProviderControllerService.execute( any() ) ).thenAnswer( i -> {
@@ -2076,7 +2075,6 @@ class OAuthHandlerTest
         assertThat( managementByDefault( "http://other.example.com:4848" ) ).as( "another host" ).isNull();
 
         when( virtualHostService.isEnabled() ).thenReturn( true );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
         assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "with virtual hosts on, a mapping declares the audience" )
             .isNull();
     }
@@ -2117,7 +2115,6 @@ class OAuthHandlerTest
     void the_mapping_the_request_came_through_is_a_resource_where_nothing_is_configured()
         throws Exception
     {
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
         final PortalRequest request = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
         request.setVirtualHost( mapping( "admin.example.com", "/", Set.of() ) );
         request.getParams().put( "resource", "https://admin.example.com/api/mcp" );
@@ -2498,10 +2495,6 @@ class OAuthHandlerTest
     {
         withScopes( Map.of( "content:read", PrincipalKeys.from( "role:cms.cm.app" ), "content:write", PrincipalKeys.from( "role:cms.cm.app" ),
                             "admin", PrincipalKeys.from( "role:system.admin" ) ) );
-        final VirtualHost api = mock( VirtualHost.class );
-        when( api.getAudience() ).thenReturn( Set.of( "api" ) );
-        when( api.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api ) );
         registered( cli().scope( List.of( "content:read", "content:write" ) ) );
 
         final PortalRequest beyondScope = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read admin" ) );
@@ -2622,7 +2615,6 @@ class OAuthHandlerTest
         throws Exception
     {
         final String redirectUri = "http://127.0.0.1:51234/callback";
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mapping( "api.example.com", "/", Set.of( "api" ) ) ) );
         final Callable<Map<String, String>> consentToBoth = () -> asAlice( () -> {
             final PortalRequest authorize = request( HttpMethod.GET, "authorize", authorizeParams( redirectUri ) );
             authorize.setVirtualHost( issuing( "admin.example.com", "api" ) );

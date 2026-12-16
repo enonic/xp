@@ -98,16 +98,6 @@ class ScopeRegistryNamesTest
         } ).toList(), false );
     }
 
-    private Set<String> conflictsWhereServedBy( final String... targets )
-    {
-        return service.getConflicts( List.of( targets ).stream().map( target -> {
-            final VirtualHost mapping = mock( VirtualHost.class );
-            when( mapping.getConnector() ).thenReturn( DispatchConstants.WEB_CONNECTOR );
-            when( mapping.getTarget() ).thenReturn( target );
-            return mapping;
-        } ).toList(), false );
-    }
-
     private static <T> T withToken( final Callable<T> call, final String... scope )
     {
         return withTokenOf( "xp", call, scope );
@@ -187,20 +177,20 @@ class ScopeRegistryNamesTest
     }
 
     @Test
-    void the_ids_that_say_nothing_where_both_are_served()
+    void an_id_that_two_served_applications_define_is_not_offered()
     {
-        assertThat( service.getConflicts( List.of(), false ) ).isEmpty();
-        assertThat( servedBy( "/api/com.example.orders:api" ) ).isNotEmpty();
-        assertThat( conflictsWhereServedBy( "/api/com.example.orders:api" ) ).isEmpty();
-        assertThat( conflictsWhereServedBy( "/api/com.example.orders:api", "/api/com.example.bookings:api" ) ).containsExactly( "read" );
-        assertThat( conflictsWhereServedBy( "/api" ) ).containsExactly( "read" );
+        assertThat( service.getScopes( List.of(), false ) ).isEmpty();
+        assertThat( servedBy( "/api/com.example.orders:api" ).getIds() ).contains( "read" );
+        assertThat( servedBy( "/api/com.example.orders:api", "/api/com.example.bookings:api" ).getIds() ).isNotEmpty().doesNotContain( "read" );
+        assertThat( servedBy( "/api" ).getIds() ).isNotEmpty().doesNotContain( "read" );
     }
 
     @Test
-    void a_scope_an_offered_one_includes_is_there_too()
+    void an_id_is_not_offered_where_a_scope_of_another_application_includes_its_other_definition()
     {
-        assertThat( conflictsWhereServedBy( "/api/com.example.bookings:shared" ) ).as( "orders' orders includes its read" )
-            .containsExactly( "read" );
+        assertThat( servedBy( "/api/com.example.bookings:shared" ).getIds() ).as( "orders' orders includes its read" )
+            .isNotEmpty()
+            .doesNotContain( "read" );
     }
 
     @Test

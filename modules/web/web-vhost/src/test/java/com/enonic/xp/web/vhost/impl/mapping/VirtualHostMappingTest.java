@@ -133,14 +133,4 @@ class VirtualHostMappingTest
         assertEquals( "http://localhost", mapping( "localhost", "/" ).identifier( "http", "localhost", 80 ) );
         assertEquals( "https://a.example.com/api/mcp", mapping( "~.*\\.example\\.com", "/api/mcp" ).identifier( "https", "a.example.com", 443 ) );
     }
-
-    @Test
-    void host_matching_takes_lists_and_patterns()
-    {
-        assertTrue( mapping( "admin.example.com", "/" ).matchesHost( "ADMIN.example.com" ) );
-        assertFalse( mapping( "admin.example.com", "/" ).matchesHost( "www.example.com" ) );
-        assertTrue( mapping( "a.example.com b.example.com", "/" ).matchesHost( "b.example.com" ) );
-        assertTrue( mapping( "~.*\\.example\\.com", "/" ).matchesHost( "x.example.com" ) );
-        assertFalse( mapping( "~.*\\.example\\.com", "/" ).matchesHost( "example.org" ) );
-    }
 }
