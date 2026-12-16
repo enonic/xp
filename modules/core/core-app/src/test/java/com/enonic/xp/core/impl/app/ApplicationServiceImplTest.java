@@ -1718,6 +1718,56 @@ class ApplicationServiceImplTest
     }
 
     @Test
+    void filter_change_reactivates_the_application_layer()
+        throws Exception
+    {
+        final String bundleName = "my.bundle";
+        final ApplicationKey applicationKey = ApplicationKey.from( bundleName );
+        final ApplicationKey systemKey = ApplicationKey.from( "systemApp" );
+
+        final Bundle systemBundle = deploySystemAppBundle( "systemApp" );
+        systemBundle.start();
+        applicationRegistry.configure( systemBundle, ConfigBuilder.create().build() );
+
+        final PropertyTree data = bundleNodeData();
+        data.setBoolean( ApplicationPropertyNames.STARTED, true );
+        final Node node = applicationNode( bundleName, data );
+        when( this.repoService.getApplications() ).thenReturn( Nodes.from( node ) );
+        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( node );
+        when( this.repoService.getApplicationSource( node.id() ) ).thenReturn( createBundleSource( bundleName ) );
+
+        this.service.installAllStoredApplications();
+        assertTrue( this.applicationRegistry.get( applicationKey ).isStarted() );
+
+        // the filter excludes the stored application: the configuration change deactivates the
+        // application layer and activates it again
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+
+        this.service.deactivate();
+        this.applicationRegistry.deactivate();
+
+        final ApplicationRegistryImpl registry = new ApplicationRegistryImpl( getBundleContext(), new ApplicationListenerHub(),
+                                                                             new ApplicationFactoryServiceMock( appFilterService ) );
+        final ApplicationServiceImpl service =
+            new ApplicationServiceImpl( getBundleContext(), registry, repoService, eventPublisher, appFilterService,
+                                        new ApplicationAuditLogSupportImpl( mock( AuditLogService.class ) ) );
+        registry.configure( systemBundle, ConfigBuilder.create().build() );
+        service.installAllStoredApplications();
+
+        assertEquals( Bundle.ACTIVE, systemBundle.getState() );
+        assertSame( registry.get( systemKey ), service.getInstalledApplication( systemKey ) );
+        // one service per running application: the system one, the excluded one stays stopped
+        assertThat( getBundleContext().getServiceReferences( Application.class, null ) ).map( getBundleContext()::getService )
+            .extracting( Application::getKey )
+            .containsExactly( systemKey );
+
+        final Application excluded = service.getInstalledApplication( applicationKey );
+        assertSame( registry.get( applicationKey ), excluded );
+        assertFalse( excluded.isOnThisNode() );
+        assertFalse( excluded.isStarted() );
+    }
+
+    @Test
     void configuration_comes_first()
         throws Exception
     {
