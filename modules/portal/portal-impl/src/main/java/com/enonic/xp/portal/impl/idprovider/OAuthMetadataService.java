@@ -1,12 +1,9 @@
 package com.enonic.xp.portal.impl.idprovider;
 
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
@@ -17,8 +14,6 @@ import org.jspecify.annotations.NullMarked;
 
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.portal.impl.api.ScopeRegistry;
-import com.enonic.xp.security.token.AccessTokenService;
-import com.enonic.xp.security.token.Scope;
 import com.enonic.xp.security.token.Scopes;
 import com.enonic.xp.security.token.XpScopes;
 import com.enonic.xp.web.WebRequest;
@@ -26,7 +21,6 @@ import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
-import com.enonic.xp.web.vhost.VirtualHostService;
 
 /**
  * The OAuth metadata documents for a request, from its mapping and the scopes that let a token
@@ -39,14 +33,10 @@ public class OAuthMetadataService
 {
     private final ScopeRegistry scopeService;
 
-    private final TokenReach tokenReach;
-
     @Activate
-    public OAuthMetadataService( @Reference final ScopeRegistry scopeService, @Reference final VirtualHostService virtualHostService,
-                                 @Reference final AccessTokenService accessTokenService )
+    public OAuthMetadataService( @Reference final ScopeRegistry scopeService )
     {
         this.scopeService = scopeService;
-        this.tokenReach = new TokenReach( virtualHostService, accessTokenService );
     }
 
     /**
@@ -74,7 +64,7 @@ public class OAuthMetadataService
                 authorizationServers.add( authorizationServer );
                 if ( settings.serves( IdProviderFlow.AUTOLOGIN ) )
                 {
-                    final Set<String> usable = new LinkedHashSet<>( usable( request, idProvider, mapping ).getIds() );
+                    final Set<String> usable = new LinkedHashSet<>( usable( mapping ).getIds() );
                     if ( isElsewhere( settings.getAuthorizationServer(), idProvider ) )
                     {
                         usable.removeAll( scopeService.getAmbiguousIds() );
@@ -130,51 +120,30 @@ public class OAuthMetadataService
     }
 
     /**
-     * Returns the scopes that a token of an ID provider can use: for each mapping that enables the {@code autologin}
-     * flow of the ID provider, the scopes that are usable at that mapping. {@code global} is not listed.
+     * Returns the scopes that a token of an ID provider can use at the mapping of the request, which serves the
+     * authorization server: the scopes that are usable there if the mapping enables the {@code autologin} flow of the
+     * ID provider. {@code global} is not listed.
      */
     private Scopes issuable( final WebRequest request, final IdProviderKey idProvider )
     {
-        final Map<String, Scope> issuable = new LinkedHashMap<>();
-        final Consumer<Scopes> add = scopes -> scopes.forEach( scope -> issuable.putIfAbsent( scope.getId(), scope ) );
-        if ( tokenReach.managementByDefault( idProvider ) )
+        final VirtualHost mapping = request.getVirtualHost();
+        final VirtualHostIdProvider settings = mapping.getIdProviders().get( idProvider );
+        if ( settings == null || !settings.serves( IdProviderFlow.AUTOLOGIN ) )
         {
-            add.accept( less( scopeService.getScopes( List.of(), true ), request, idProvider, Set.of( tokenReach.self() ) ) );
+            return Scopes.empty();
         }
-        tokenReach.autologin( idProvider, request.getVirtualHost() )
-            .toList()
-            .forEach( mapping -> add.accept( usable( request, idProvider, mapping ) ) );
-        issuable.remove( XpScopes.GLOBAL );
-        return Scopes.from( issuable.values() );
+        return usable( mapping ).stream()
+            .filter( scope -> !XpScopes.GLOBAL.equals( scope.getId() ) )
+            .collect( Scopes.collector() );
     }
 
     /**
-     * Returns the scopes that are usable at a mapping with a token of an ID provider: the scopes required by the APIs
-     * that the mapping serves and that are unambiguous for at least one audience of the mapping. An identifier is
-     * ambiguous for an audience if it is ambiguous where a token for that audience is accepted.
+     * Returns the scopes that are usable at a mapping: the scopes required by the APIs that the mapping serves. An
+     * identifier that is ambiguous among those APIs is not usable.
      */
-    private Scopes usable( final WebRequest request, final IdProviderKey idProvider, final VirtualHost mapping )
+    private Scopes usable( final VirtualHost mapping )
     {
-        final Set<String> audience = new LinkedHashSet<>( mapping.getAudience().isEmpty() ? Set.of( tokenReach.self() ) : mapping.getAudience() );
-        if ( mapping.equals( request.getVirtualHost() ) )
-        {
-            audience.add( mapping.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
-        }
-        final Scopes served = scopeService.getScopes( List.of( mapping ), false );
-        final Set<String> usable = new HashSet<>();
-        audience.forEach( resource -> usable.addAll( less( served, request, idProvider, Set.of( resource ) ).getIds() ) );
-        return served.stream().filter( scope -> usable.contains( scope.getId() ) ).collect( Scopes.collector() );
-    }
-
-    private Scopes less( final Scopes scopes, final WebRequest request, final IdProviderKey idProvider, final Set<String> audience )
-    {
-        final Set<String> conflicts = new HashSet<>();
-        audience.forEach( resource -> {
-            final TokenReach.Reach reach =
-                tokenReach.of( idProvider, Set.of( resource ), request.getVirtualHost(), request.getScheme(), request.getPort() );
-            conflicts.addAll( scopeService.getConflicts( reach.mappings(), reach.managementByDefault() ) );
-        } );
-        return scopes.stream().filter( scope -> !conflicts.contains( scope.getId() ) ).collect( Scopes.collector() );
+        return scopeService.getScopes( List.of( mapping ), false );
     }
 
     private static String origin( final WebRequest request )

@@ -138,15 +138,6 @@ public final class CreateClientParams
         }
 
         /**
-         * Adds audiences to the most the client may ask for.
-         */
-        public Builder resource( final Iterable<String> resource )
-        {
-            client.resource( resource );
-            return this;
-        }
-
-        /**
          * How long a grant to the client lives; null for the configured default.
          */
         public Builder grantTtl( final @Nullable Duration grantTtl )

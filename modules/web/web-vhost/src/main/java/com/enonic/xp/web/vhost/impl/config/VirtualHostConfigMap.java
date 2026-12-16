@@ -41,6 +41,8 @@ final class VirtualHostConfigMap
 
     private static final String AUTHORIZATION_SERVER_ID_PROVIDER_SETTING = "authorizationServer";
 
+    private static final String ISSUES_FOR_ID_PROVIDER_SETTING = "issuesFor";
+
     private static final String API_CONTEXT_PREFIX = "api.";
 
     private static final String API_REST_ENABLED = "rest.enabled";
@@ -202,6 +204,7 @@ final class VirtualHostConfigMap
                 case FLOWS_ID_PROVIDER_SETTING -> settings.flows =
                     list( value ).map( flow -> flow.toLowerCase( Locale.ROOT ) ).collect( Collectors.toUnmodifiableSet() );
                 case AUTHORIZATION_SERVER_ID_PROVIDER_SETTING -> settings.authorizationServer = authorizationServer( idProviderName, value );
+                case ISSUES_FOR_ID_PROVIDER_SETTING -> settings.issuesFor = list( value ).collect( Collectors.toUnmodifiableSet() );
                 default -> throw new IllegalArgumentException(
                     "Unknown setting [" + setting + "] for id provider [" + idProviderName + "] in vhost mapping" +
                         " (an id provider whose name contains a dot cannot be configured in a vhost mapping)" );
@@ -256,9 +259,12 @@ final class VirtualHostConfigMap
 
         String authorizationServer;
 
+        Set<String> issuesFor = Set.of();
+
         VirtualHostIdProvider build()
         {
-            final VirtualHostIdProvider.Builder builder = VirtualHostIdProvider.create().authorizationServer( authorizationServer );
+            final VirtualHostIdProvider.Builder builder =
+                VirtualHostIdProvider.create().authorizationServer( authorizationServer ).issuesFor( issuesFor );
             if ( flows != null )
             {
                 builder.flows( flows );

@@ -60,7 +60,6 @@ class StatelessClientsTest
             .grantTypes( List.of( GrantTypes.AUTHORIZATION_CODE, GrantTypes.REFRESH_TOKEN ) )
             .redirectUris( List.of( "https://claude.ai/api/mcp/auth_callback" ) )
             .scope( List.of( "content:read" ) )
-            .resource( List.of( "https://example.com/api/mcp" ) )
             .build()
             .getClient();
     }
@@ -80,7 +79,6 @@ class StatelessClientsTest
         assertThat( read ).isEqualTo( registered );
         assertThat( read.getRedirectUris() ).containsExactly( "https://claude.ai/api/mcp/auth_callback" );
         assertThat( read.getScope() ).containsExactly( "content:read" );
-        assertThat( read.getResource() ).containsExactly( "https://example.com/api/mcp" );
         assertThat( read.getGrantTypes() ).containsExactlyInAnyOrder( GrantTypes.AUTHORIZATION_CODE, GrantTypes.REFRESH_TOKEN );
 
         assertThat( at( NOW.plus( Duration.ofDays( 89 ) ), keys( KEY, KEY ) ).read( IDP, registered.getId() ) ).isPresent();

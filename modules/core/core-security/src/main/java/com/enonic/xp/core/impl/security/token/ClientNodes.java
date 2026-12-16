@@ -94,7 +94,6 @@ final class ClientNodes
             .grantTypes( strings( data, "grantTypes" ) )
             .redirectUris( strings( data, "redirectUris" ) )
             .scope( strings( data, "scope" ) )
-            .resource( strings( data, "resource" ) )
             .grantTtl( grantTtl == null ? null : Duration.parse( grantTtl ) )
             .enabled( Boolean.TRUE.equals( data.getBoolean( "enabled" ) ) )
             .build();
@@ -113,7 +112,6 @@ final class ClientNodes
         data.addStrings( "grantTypes", client.getGrantTypes() );
         data.addStrings( "redirectUris", client.getRedirectUris() );
         data.addStrings( "scope", client.getScope() );
-        data.addStrings( "resource", client.getResource() );
         if ( client.getGrantTtl() != null )
         {
             data.setString( "grantTtl", client.getGrantTtl().toString() );

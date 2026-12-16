@@ -208,7 +208,9 @@ public class ScopeRegistry
 
     /**
      * Returns the scopes that can be granted for the specified mappings: the scopes required by the APIs that the
-     * mappings serve and the scopes that include them. {@link #getConflicts Ambiguous identifiers} are excluded.
+     * mappings serve and the scopes that include them. An identifier is excluded if two applications define it and
+     * both definitions are present: the mappings serve an API of each application, or a scope that can be granted
+     * includes the definition.
      * <p>
      * Each returned application scope lists every scope that it includes, directly or indirectly.
      * {@link XpScopes#GLOBAL} is returned whenever at least one scope is returned, and includes all returned scopes.
@@ -220,22 +222,7 @@ public class ScopeRegistry
      */
     public Scopes getScopes( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
-        return offer( mappings, managementByDefault ).scopes();
-    }
-
-    /**
-     * Returns the scope identifiers that are ambiguous for the specified mappings. An identifier is ambiguous if two
-     * applications define it and both definitions are present. A scope is present if the mappings serve an API of the
-     * application that defines it, or if a scope that can be granted for the mappings includes it.
-     *
-     * @param mappings            the vhost mappings
-     * @param managementByDefault {@code true} to include the management endpoint, which is served without a mapping
-     *                            when no mapping is configured for it
-     * @return the ambiguous scope identifiers
-     */
-    public Set<String> getConflicts( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
-    {
-        return offer( mappings, managementByDefault ).conflicts();
+        return offer( mappings, managementByDefault );
     }
 
     /**
@@ -300,11 +287,27 @@ public class ScopeRegistry
             .orElse( Set.of() );
     }
 
-    private record Offer(Scopes scopes, Set<String> conflicts)
+    /**
+     * Returns the scopes that can be granted for an audience whose APIs are not known: the scopes required by the
+     * APIs of all installed applications and the scopes that include them. An identifier that two installed
+     * applications define is excluded, whether or not both have an API.
+     *
+     * @return the scopes that can be granted
+     */
+    public Scopes getScopesOfAllApis()
     {
+        final Set<String> ambiguous = getAmbiguousIds();
+        final List<Scope> unambiguous = offer( api -> true ).stream().filter( scope -> !ambiguous.contains( scope.getId() ) ).toList();
+        final Set<String> others = unambiguous.stream()
+            .map( Scope::getId )
+            .filter( id -> !XpScopes.GLOBAL.equals( id ) )
+            .collect( Collectors.toCollection( LinkedHashSet::new ) );
+        return unambiguous.stream()
+            .map( scope -> XpScopes.GLOBAL.equals( scope.getId() ) ? withIncludes( scope, others ) : scope )
+            .collect( Scopes.collector() );
     }
 
-    private Offer offer( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
+    private Scopes offer( final Iterable<VirtualHost> mappings, final boolean managementByDefault )
     {
         Predicate<ApiDescriptor> served = managementByDefault ? api -> api.getMount().contains( "management" ) : api -> false;
         for ( final VirtualHost mapping : mappings )
@@ -313,7 +316,11 @@ public class ScopeRegistry
                 mapping.getApiFilter().<Predicate<ApiDescriptor>>map( filter -> api -> filter.accept( api.getKey() ) ).orElse( api -> true );
             served = served.or( servedBy( mapping.getConnector(), mapping.getTarget() ).and( exposed ) );
         }
-        final Predicate<ApiDescriptor> anyServed = served;
+        return offer( served );
+    }
+
+    private Scopes offer( final Predicate<ApiDescriptor> anyServed )
+    {
         final Map<ApplicationKey, Scopes> defined = defined();
         final Set<Scope> offered = Collections.newSetFromMap( new IdentityHashMap<>() );
         final Set<Scope> there = Collections.newSetFromMap( new IdentityHashMap<>() );
@@ -364,12 +371,11 @@ public class ScopeRegistry
             all( defined ).stream().filter( scope -> offered.contains( scope ) && !definers.containsKey( scope.getId() ) ).toList();
         final Set<String> others =
             unambiguous.stream().filter( scope -> scope != global ).map( Scope::getId ).collect( Collectors.toCollection( LinkedHashSet::new ) );
-        final Scopes scopes = unambiguous.stream()
+        return unambiguous.stream()
             .map( scope -> scope == global
                 ? withIncludes( scope, others )
                 : ApplicationKey.SYSTEM.equals( scope.getApplication() ) ? scope : withIncludes( scope, included.get( scope ) ) )
             .collect( Scopes.collector() );
-        return new Offer( scopes, Set.copyOf( definers.keySet() ) );
     }
 
     private static Scope withIncludes( final Scope scope, final Set<String> includes )

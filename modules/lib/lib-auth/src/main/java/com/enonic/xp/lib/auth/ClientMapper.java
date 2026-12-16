@@ -32,7 +32,6 @@ public final class ClientMapper
         strings( gen, "grantTypes", client.getGrantTypes() );
         strings( gen, "redirectUris", client.getRedirectUris() );
         strings( gen, "scope", client.getScope() );
-        strings( gen, "resource", client.getResource() );
         gen.value( "grantTtl", client.getGrantTtl() == null ? null : client.getGrantTtl().toString() );
         gen.value( "enabled", client.isEnabled() );
     }

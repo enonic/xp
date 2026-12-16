@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -74,7 +73,6 @@ import com.enonic.xp.shared.SharedMapService;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
-import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.vhost.IdProviderFlow;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
@@ -130,8 +128,6 @@ public class OAuthHandler
 
     private static final Set<String> LOOPBACK_HOSTS = Set.of( "127.0.0.1", "[::1]", "localhost" );
 
-    private static final Set<String> SERVED_CONNECTORS = Set.of( DispatchConstants.WEB_CONNECTOR, DispatchConstants.MANAGEMENT_CONNECTOR );
-
     /**
      * The request attribute holding the {@link OAuthConsentContext} data for the consent page.
      */
@@ -169,8 +165,6 @@ public class OAuthHandler
 
     private final LocaleService localeService;
 
-    private final VirtualHostService virtualHostService;
-
     private final IdProviderControllerService idProviderControllerService;
 
     private final TokenReach tokenReach;
@@ -207,8 +201,7 @@ public class OAuthHandler
         this.securityService = securityService;
         this.scopeService = scopeService;
         this.localeService = localeService;
-        this.virtualHostService = virtualHostService;
-        this.tokenReach = new TokenReach( virtualHostService, accessTokenService );
+        this.tokenReach = new TokenReach( virtualHostService );
         this.idProviderControllerService = idProviderControllerService;
         this.store = new DeviceCodeStore( sharedMapService, clock );
         this.codes = new AuthorizationCodeStore( sharedMapService, clock );
@@ -354,32 +347,27 @@ public class OAuthHandler
 
     /**
      * Resolves the {@code scope} and {@code resource} parameters against the declared scopes,
-     * what XP serves, and the client's lists.
+     * the audiences that the id provider issues tokens for on the mapping of the request, and the client's scope list.
      */
     private Asked asked( final PortalRequest request, final IdProviderKey idProvider, final Client client )
     {
-        final Set<String> clientResource = client.getResource();
-        final Set<String> requestedAudience = withinClient( audience( request ), clientResource );
-        if ( requestedAudience == null )
-        {
-            return Asked.refused( "invalid_target", "Resource beyond the client's: " + clientResource );
-        }
+        final Set<String> requestedAudience = audience( request );
         final Set<String> audience;
         if ( requestedAudience.isEmpty() )
         {
             audience = new LinkedHashSet<>();
-            audience.add( accessTokenService.getIssuer() );
             final VirtualHost here = request.getVirtualHost();
-            if ( here != null )
+            if ( here == null )
             {
-                if ( here.getAudience().isEmpty() )
-                {
-                    audience.add( here.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
-                }
-                else
-                {
-                    audience.addAll( here.getAudience() );
-                }
+                return Asked.refused( "invalid_target", "resource is required" );
+            }
+            if ( here.getAudience().isEmpty() )
+            {
+                audience.add( here.identifier( request.getScheme(), request.getHost(), request.getPort() ) );
+            }
+            else
+            {
+                audience.addAll( here.getAudience() );
             }
         }
         else
@@ -387,14 +375,14 @@ public class OAuthHandler
             final Set<String> unknown = new LinkedHashSet<>();
             for ( final String resource : requestedAudience )
             {
-                if ( !isServed( request, resource ) )
+                if ( !tokenReach.issues( idProvider, resource, issuer( request ) ) )
                 {
                     unknown.add( resource );
                 }
             }
             if ( !unknown.isEmpty() )
             {
-                return Asked.refused( "invalid_target", "Unknown resource " + unknown );
+                return Asked.refused( "invalid_target", "No tokens are issued here for resource " + unknown );
             }
             audience = requestedAudience;
         }
@@ -600,7 +588,7 @@ public class OAuthHandler
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "The code was not issued to this client, redirect_uri and verifier" );
         }
-        final PortalResponse beyond = beyondClient( client.get(), issued.scope().keySet(), issued.audience() );
+        final PortalResponse beyond = beyondClient( client.get(), issued.scope().keySet() );
         if ( beyond != null )
         {
             return beyond;
@@ -667,7 +655,6 @@ public class OAuthHandler
                                                      .grantTypes( grantTypes.isEmpty() ? List.of( GrantTypes.AUTHORIZATION_CODE ) : grantTypes )
                                                      .redirectUris( strings( metadata, "redirect_uris" ) )
                                                      .scope( scopes( text( metadata, "scope" ) ) )
-                                                     .resource( strings( metadata, "resource" ) )
                                                      .build() );
         }
         catch ( IllegalArgumentException e )
@@ -689,10 +676,6 @@ public class OAuthHandler
         if ( !registered.getScope().isEmpty() )
         {
             body.put( "scope", String.join( " ", registered.getScope() ) );
-        }
-        if ( !registered.getResource().isEmpty() )
-        {
-            body.put( "resource", List.copyOf( registered.getResource() ) );
         }
         return json( HttpStatus.CREATED, body );
     }
@@ -906,7 +889,7 @@ public class OAuthHandler
 
     /**
      * The scopes the user's logins of the client hold for the audiences asked for, with the scopes those
-     * include. A login holds an audience the way a refresh does: the audience itself or a URL above it.
+     * include. A login holds an audience that is among its own.
      * The consent page marks them, so the user sees what a request adds.
      */
     private Set<String> heldScopes( final PortalRequest request, final IdProviderKey idProvider, final PrincipalKey user,
@@ -917,7 +900,7 @@ public class OAuthHandler
         grantService.list( user )
             .stream()
             .filter( grant -> grant.getClientId().equals( clientId ) && audience.stream()
-                .allMatch( resource -> grant.getAudience().stream().anyMatch( has -> holds( has, resource ) ) ) )
+                .allMatch( grant.getAudience()::contains ) )
             .forEach( grant -> held.addAll( known.expand( grant.getGrantedScopes()
                                                               .stream()
                                                               .filter( granted -> known.get( granted.getId() )
@@ -1117,7 +1100,7 @@ public class OAuthHandler
             {
                 final Optional<Client> client = client( idProvider, clientId );
                 final PortalResponse refused = Optional.ofNullable( refusal( clientId, client, GrantTypes.DEVICE_CODE ) )
-                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope().keySet(), pending.audience() ) ) )
+                    .or( () -> Optional.ofNullable( beyondClient( client.get(), pending.approvedScope().keySet() ) ) )
                     .orElse( null );
                 if ( refused != null )
                 {
@@ -1249,14 +1232,14 @@ public class OAuthHandler
     }
 
     /**
-     * Why a refresh is refused for the grant as it is: beyond the client's lists, which ends the
+     * Why a refresh is refused for the grant as it is: beyond the client's scope list, which ends the
      * grant, or asking for a resource the grant does not hold. Checked before the refresh token is
      * redeemed, so a refusal leaves it as it was, and again on the grant as redeemed, since the
      * grant may have been changed in between.
      */
     private @Nullable PortalResponse refusedAtRefresh( final PortalRequest request, final Client client, final Grant grant )
     {
-        final PortalResponse beyond = beyondClient( client, grant.getScope(), grant.getAudience() );
+        final PortalResponse beyond = beyondClient( client, grant.getScope() );
         if ( beyond != null )
         {
             grantService.revoke( grant.getSubject(), grant.getId() );
@@ -1277,7 +1260,7 @@ public class OAuthHandler
 
     /**
      * The audiences a token is for (RFC 8707): those asked for with {@code resource}, each one the
-     * grant holds or a URL under one it holds, or all the grant's when none is asked for. Null when
+     * grant holds, or all the grant's when none is asked for. Null when
      * one is beyond the grant.
      */
     private static @Nullable Set<String> tokenAudience( final PortalRequest request, final Set<String> granted )
@@ -1287,12 +1270,7 @@ public class OAuthHandler
         {
             return granted;
         }
-        return asked.stream().allMatch( resource -> granted.stream().anyMatch( held -> holds( held, resource ) ) ) ? asked : null;
-    }
-
-    private static boolean holds( final String held, final String resource )
-    {
-        return held.equals( resource ) || ( held.contains( "://" ) && resource.startsWith( held.endsWith( "/" ) ? held : held + "/" ) );
+        return granted.containsAll( asked ) ? asked : null;
     }
 
     private static PortalResponse beyondGrant( final Set<String> granted )
@@ -1382,20 +1360,15 @@ public class OAuthHandler
     }
 
     /**
-     * Why a registered client may not hold a grant for these scopes and audiences now, as an OAuth
+     * Why a registered client may not hold a grant for these scopes now, as an OAuth
      * error, or null if it may. A list on the client bounds its grants, those made before the list
      * was set included; a grant for everything is beyond any list.
      */
-    private static @Nullable PortalResponse beyondClient( final Client client, final Set<String> scope, final Set<String> audience )
+    private static @Nullable PortalResponse beyondClient( final Client client, final Set<String> scope )
     {
         if ( exceeds( scope, client.getScope() ) )
         {
             return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant", "The grant's scope is beyond the client's: " + client.getScope() );
-        }
-        if ( exceeds( audience, client.getResource() ) )
-        {
-            return oauthError( HttpStatus.BAD_REQUEST, "invalid_grant",
-                               "The grant's audience is beyond the client's resources: " + client.getResource() );
         }
         return null;
     }
@@ -1600,62 +1573,30 @@ public class OAuthHandler
     }
 
     /**
-     * The scopes a token for these audiences may be asked for: those of the APIs served by the
-     * mappings that would accept the token, which are the mappings the id provider's
-     * {@code autologin} flow is on and that take one of the audiences: the scopes those APIs accept
-     * and the scopes that include them. Scopes of APIs the token cannot reach are not offered.
+     * Returns the scopes that a token for the audiences can be requested with. For audiences of the mapping of the
+     * request, these are the scopes of the APIs that the mapping serves, if it accepts tokens of the ID provider.
+     * If an audience is one that the {@code issuesFor} setting lists, the APIs behind it are not known, and the scopes
+     * of the APIs of all applications are returned.
      */
     private Scopes scopesFor( final PortalRequest request, final IdProviderKey idProvider, final Set<String> audience )
     {
-        final TokenReach.Reach reach =
-            tokenReach.of( idProvider, audience, request.getVirtualHost(), request.getScheme(), request.getPort() );
-        return scopeService.getScopes( reach.mappings(), reach.managementByDefault() );
+        final TokenReach.Reach reach = tokenReach.of( idProvider, audience, issuer( request ) );
+        if ( reach.elsewhere() )
+        {
+            return scopeService.getScopesOfAllApis();
+        }
+        final VirtualHost here = request.getVirtualHost();
+        return scopeService.getScopes( reach.mapping() && here != null ? List.of( here ) : List.of(), reach.managementByDefault() );
     }
 
-    /**
-     * Whether XP serves the resource (RFC 8707): its issuer name, for XP as a whole; an audience a
-     * vhost mapping is configured with; or a URL under a web or management mapping, at or below the
-     * URL its source path is served at for a host it matches.
-     */
-    private boolean isServed( final PortalRequest request, final String resource )
+    private static TokenReach.Issuer issuer( final PortalRequest request )
     {
-        if ( accessTokenService.getIssuer().equals( resource ) )
-        {
-            return true;
-        }
-        final List<VirtualHost> mappings =
-            Stream.concat( Stream.ofNullable( request.getVirtualHost() ), virtualHostService.getVirtualHosts().stream() ).toList();
-        if ( mappings.stream().anyMatch( mapping -> mapping.getAudience().contains( resource ) ) )
-        {
-            return true;
-        }
-        final URI uri;
-        try
-        {
-            uri = new URI( resource );
-        }
-        catch ( URISyntaxException e )
-        {
-            return false;
-        }
-        final String scheme = uri.getScheme();
-        final String host = uri.getHost();
-        if ( host == null || !( "https".equals( scheme ) || "http".equals( scheme ) ) )
-        {
-            return false;
-        }
-        return mappings.stream()
-            .filter( mapping -> SERVED_CONNECTORS.contains( mapping.getConnector() ) )
-            .filter( mapping -> mapping.matchesHost( host ) )
-            .anyMatch( mapping -> {
-                final String identifier = mapping.identifier( scheme, host, uri.getPort() );
-                return resource.equals( identifier ) || resource.startsWith( identifier + "/" );
-            } );
+        return new TokenReach.Issuer( request.getVirtualHost(), request.getScheme(), request.getHost(), request.getPort() );
     }
 
     /**
      * The {@code resource} parameters (RFC 8707), possibly repeated: the audiences the client wants.
-     * None means a token for XP itself.
+     * None means a token for the mapping the request came to.
      */
     private static Set<String> audience( final PortalRequest request )
     {

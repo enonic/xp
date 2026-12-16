@@ -59,11 +59,6 @@ public final class EditableClient
     public Set<String> scope;
 
     /**
-     * The most audiences the client may ask for; empty for any.
-     */
-    public Set<String> resource;
-
-    /**
      * How long a grant to the client lives; null for the configured default.
      */
     public @Nullable Duration grantTtl;
@@ -87,7 +82,6 @@ public final class EditableClient
         this.grantTypes = source.getGrantTypes();
         this.redirectUris = source.getRedirectUris();
         this.scope = source.getScope();
-        this.resource = source.getResource();
         this.grantTtl = source.getGrantTtl();
         this.enabled = source.isEnabled();
     }
@@ -108,7 +102,6 @@ public final class EditableClient
             .grantTypes( grantTypes )
             .redirectUris( redirectUris )
             .scope( scope )
-            .resource( resource )
             .grantTtl( grantTtl )
             .enabled( enabled )
             .build();

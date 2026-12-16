@@ -93,30 +93,35 @@ class VirtualHostMappingTest
     }
 
     @Test
-    void a_host_declaring_no_audience_stands_for_xp_itself_and_for_its_own_identifier()
+    void a_host_declaring_no_audience_accepts_its_own_identifier()
     {
-        assertTrue( serving().acceptsAudience( Set.of( "xp" ), "xp", HERE ) );
-        assertTrue( serving().acceptsAudience( Set.of( "xp", "api" ), "xp", HERE ) );
-        assertTrue( serving().acceptsAudience( Set.of( HERE ), "xp", HERE ) );
-        assertFalse( serving().acceptsAudience( Set.of( "api" ), "xp", HERE ) );
-        assertFalse( serving().acceptsAudience( Set.of( "xp" ), "prod-eu", HERE ) );
-        assertFalse( serving().acceptsAudience( Set.of( HERE ), "xp", null ) );
-        assertFalse( serving().acceptsAudience( Set.of(), "xp", HERE ) );
+        assertTrue( serving().acceptsAudience( Set.of( HERE ), HERE ) );
+        assertTrue( serving().acceptsAudience( Set.of( "api", HERE ), HERE ) );
+        assertFalse( serving().acceptsAudience( Set.of( "api" ), HERE ) );
+        assertFalse( serving().acceptsAudience( Set.of( HERE ), null ) );
+        assertFalse( serving().acceptsAudience( Set.of(), HERE ) );
     }
 
     @Test
-    void a_host_declaring_audiences_matches_its_list_and_its_own_url_but_not_xp()
+    void the_issuer_name_of_xp_is_no_audience_of_a_host()
     {
-        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( "mgmt" ), "xp", HERE ) );
-        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( "other", "api" ), "xp", HERE ) );
-        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE ), "xp", HERE ) );
-        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp" ), "xp", HERE + "/api/mcp/tools" ) );
-        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp/" ), "xp", HERE + "/api/mcp/" ) );
-        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp/" ), "xp", HERE + "/api/mcp/tools" ) );
-        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp/" ), "xp", HERE + "/api/mcp" ) );
-        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of( "other" ), "xp", HERE ) );
-        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of( "xp" ), "xp", HERE ) );
-        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of(), "xp", HERE ) );
+        assertFalse( serving().acceptsAudience( Set.of( "xp" ), HERE ) );
+        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of( "xp" ), HERE ) );
+    }
+
+    @Test
+    void a_host_declaring_audiences_matches_its_list_and_its_own_url()
+    {
+        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( "mgmt" ), HERE ) );
+        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( "other", "api" ), HERE ) );
+        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( "mgmt" ), null ) );
+        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE ), HERE ) );
+        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp" ), HERE + "/api/mcp/tools" ) );
+        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp/" ), HERE + "/api/mcp/" ) );
+        assertTrue( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp/" ), HERE + "/api/mcp/tools" ) );
+        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of( HERE + "/api/mcp/" ), HERE + "/api/mcp" ) );
+        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of( "other" ), HERE ) );
+        assertFalse( serving( "api", "mgmt" ).acceptsAudience( Set.of(), HERE ) );
     }
 
     @Test
@@ -127,15 +132,5 @@ class VirtualHostMappingTest
         assertEquals( "http://localhost:8080", mapping( "localhost", "/" ).identifier( "http", "localhost", 8080 ) );
         assertEquals( "http://localhost", mapping( "localhost", "/" ).identifier( "http", "localhost", 80 ) );
         assertEquals( "https://a.example.com/api/mcp", mapping( "~.*\\.example\\.com", "/api/mcp" ).identifier( "https", "a.example.com", 443 ) );
-    }
-
-    @Test
-    void host_matching_takes_lists_and_patterns()
-    {
-        assertTrue( mapping( "admin.example.com", "/" ).matchesHost( "ADMIN.example.com" ) );
-        assertFalse( mapping( "admin.example.com", "/" ).matchesHost( "www.example.com" ) );
-        assertTrue( mapping( "a.example.com b.example.com", "/" ).matchesHost( "b.example.com" ) );
-        assertTrue( mapping( "~.*\\.example\\.com", "/" ).matchesHost( "x.example.com" ) );
-        assertFalse( mapping( "~.*\\.example\\.com", "/" ).matchesHost( "example.org" ) );
     }
 }

@@ -25,7 +25,6 @@ import com.enonic.xp.security.auth.EmailPasswordAuthToken;
 import com.enonic.xp.security.auth.UsernamePasswordAuthToken;
 import com.enonic.xp.security.auth.VerifiedEmailAuthToken;
 import com.enonic.xp.security.auth.VerifiedUsernameAuthToken;
-import com.enonic.xp.security.token.AccessTokenService;
 import com.enonic.xp.security.token.GrantedScope;
 import com.enonic.xp.session.Session;
 import com.enonic.xp.web.vhost.VirtualHost;
@@ -59,8 +58,6 @@ public final class LoginHandler
     private Set<String> tokenAudience = Set.of();
 
     private Supplier<SecurityService> securityServiceSupplier;
-
-    private Supplier<AccessTokenService> accessTokenServiceSupplier;
 
     private Supplier<Context> context;
 
@@ -137,11 +134,7 @@ public final class LoginHandler
         {
             final PortalRequest portalRequest = this.portalRequestSupplier.get();
             final VirtualHost virtualHost = portalRequest == null ? null : portalRequest.getVirtualHost();
-            final String self = this.accessTokenServiceSupplier.get().getIssuer();
-            final boolean audienceAccepted = virtualHost == null
-                ? tokenAudience.contains( self )
-                : virtualHost.acceptsAudience( tokenAudience, self, requestUrl( portalRequest ) );
-            if ( !audienceAccepted )
+            if ( virtualHost == null || !virtualHost.acceptsAudience( tokenAudience, requestUrl( portalRequest ) ) )
             {
                 return new LoginResultMapper( AuthenticationInfo.unAuthenticated(), "Token audience not accepted here" );
             }
@@ -283,7 +276,6 @@ public final class LoginHandler
     public void initialize( final BeanContext context )
     {
         this.securityServiceSupplier = context.getService( SecurityService.class );
-        this.accessTokenServiceSupplier = context.getService( AccessTokenService.class );
         this.context = context.getBinding( Context.class );
         this.portalRequestSupplier = context.getBinding( PortalRequest.class );
     }

@@ -4,7 +4,6 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -190,26 +189,9 @@ public final class VirtualHostMapping
     }
 
     @Override
-    public boolean matchesHost( final String serverName )
+    public boolean acceptsAudience( final Set<String> audience, final @Nullable String requestUrl )
     {
-        for ( final String host : getHost().split( " ", -1 ) )
-        {
-            final String candidate = host.trim();
-            if ( candidate.startsWith( "~" )
-                ? Pattern.compile( candidate.substring( 1 ), Pattern.CASE_INSENSITIVE ).matcher( serverName ).matches()
-                : candidate.equalsIgnoreCase( serverName ) )
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    @Override
-    public boolean acceptsAudience( final Set<String> audience, final String self, final @Nullable String requestUrl )
-    {
-        final Set<String> served = getAudience();
-        if ( served.isEmpty() ? audience.contains( self ) : audience.stream().anyMatch( served::contains ) )
+        if ( audience.stream().anyMatch( getAudience()::contains ) )
         {
             return true;
         }

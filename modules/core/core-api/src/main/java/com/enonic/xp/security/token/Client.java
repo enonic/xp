@@ -44,8 +44,6 @@ public final class Client
 
     private final ImmutableSet<String> scope;
 
-    private final ImmutableSet<String> resource;
-
     private final @Nullable Duration grantTtl;
 
     private final boolean enabled;
@@ -71,7 +69,6 @@ public final class Client
             checkUri( redirectUri, "redirectUri" );
         }
         this.scope = builder.scope.build();
-        this.resource = builder.resource.build();
         this.grantTtl = builder.grantTtl;
         checkArgument( grantTtl == null || ( !grantTtl.isNegative() && !grantTtl.isZero() ), "grantTtl must be positive: %s", grantTtl );
         this.enabled = builder.enabled;
@@ -197,15 +194,6 @@ public final class Client
     }
 
     /**
-     * The most audiences the client may ask for, and what it gets when it names none. Empty means
-     * any XP serves. The issuer name stands for XP as a whole.
-     */
-    public Set<String> getResource()
-    {
-        return resource;
-    }
-
-    /**
      * How long a grant to the client lives, or null for the configured default.
      */
     public @Nullable Duration getGrantTtl()
@@ -228,15 +216,14 @@ public final class Client
         return this == o || o instanceof Client that && idProvider.equals( that.idProvider ) && id.equals( that.id ) &&
             displayName.equals( that.displayName ) && Objects.equals( uri, that.uri ) && Objects.equals( logoUri, that.logoUri ) &&
             Objects.equals( policyUri, that.policyUri ) && Objects.equals( tosUri, that.tosUri ) && grantTypes.equals( that.grantTypes ) &&
-            redirectUris.equals( that.redirectUris ) && scope.equals( that.scope ) && resource.equals( that.resource ) &&
+            redirectUris.equals( that.redirectUris ) && scope.equals( that.scope ) &&
             Objects.equals( grantTtl, that.grantTtl ) && enabled == that.enabled;
     }
 
     @Override
     public int hashCode()
     {
-        return Objects.hash( idProvider, id, displayName, uri, logoUri, policyUri, tosUri, grantTypes, redirectUris, scope, resource, grantTtl,
-                             enabled );
+        return Objects.hash( idProvider, id, displayName, uri, logoUri, policyUri, tosUri, grantTypes, redirectUris, scope, grantTtl, enabled );
     }
 
     @Override
@@ -244,7 +231,7 @@ public final class Client
     {
         return "Client{" + "idProvider=" + idProvider + ", id=" + id + ", displayName=" + displayName + ", uri=" + uri + ", logoUri=" +
             logoUri + ", policyUri=" + policyUri + ", tosUri=" + tosUri + ", grantTypes=" + grantTypes + ", redirectUris=" + redirectUris +
-            ", scope=" + scope + ", resource=" + resource + ", grantTtl=" + grantTtl + ", enabled=" + enabled + '}';
+            ", scope=" + scope + ", grantTtl=" + grantTtl + ", enabled=" + enabled + '}';
     }
 
     /**
@@ -271,8 +258,6 @@ public final class Client
         private final ImmutableSet.Builder<String> redirectUris = ImmutableSet.builder();
 
         private final ImmutableSet.Builder<String> scope = ImmutableSet.builder();
-
-        private final ImmutableSet.Builder<String> resource = ImmutableSet.builder();
 
         private @Nullable Duration grantTtl;
 
@@ -371,15 +356,6 @@ public final class Client
         public Builder scope( final Iterable<String> scope )
         {
             scope.forEach( s -> this.scope.add( ScopeNames.checkScope( s ) ) );
-            return this;
-        }
-
-        /**
-         * Adds audiences to the most the client may ask for.
-         */
-        public Builder resource( final Iterable<String> resource )
-        {
-            this.resource.addAll( resource );
             return this;
         }
 

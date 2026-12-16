@@ -47,8 +47,8 @@ import com.enonic.xp.web.vhost.VirtualHostIdProvider;
  * <p>
  * A token is accepted on a vhost if the user's id provider is enabled there with the
  * {@link IdProviderFlow#AUTOLOGIN autologin} flow (or no flow restriction), the vhost accepts its
- * audience (its configured list, or else XP's issuer name and the mapping's own identifier, the
- * URL the request came to), and its grant is live. The request then runs as the user with the grant's current
+ * audience (one of its configured names, the mapping's own identifier, or a URL under it that the request is at or
+ * below), and its grant is live. The request then runs as the user with the grant's current
  * restriction, and the token is available to controllers as the request's access token.
  * <p>
  * An XP token that fails a check gets 401 with {@code WWW-Authenticate: Bearer error="invalid_token"}
@@ -164,7 +164,7 @@ public final class AccessTokenFilter
             reject( req, res, challengeDpop, INVALID_TOKEN, "The access token has been revoked" );
             return;
         }
-        if ( !virtualHost.acceptsAudience( grant.get().getAudience(), claims.getIssuer(), requestUrl ) )
+        if ( !virtualHost.acceptsAudience( grant.get().getAudience(), requestUrl ) )
         {
             LOG.debug( "Token [{}] not accepted on vhost [{}]: the grant's audience {} no longer names it", claims.getTokenId(),
                        virtualHost.getName(), grant.get().getAudience() );
@@ -235,16 +235,13 @@ public final class AccessTokenFilter
         {
             return "the autologin flow is disabled for id provider [" + idProvider + "]";
         }
-        // A verified token's issuer is XP's own, which is what a vhost declaring no audience expects.
-        if ( virtualHost.acceptsAudience( claims.getAudience(), claims.getIssuer(), requestUrl ) )
+        if ( virtualHost.acceptsAudience( claims.getAudience(), requestUrl ) )
         {
             return null;
         }
         final Set<String> served = virtualHost.getAudience();
-        return served.isEmpty()
-            ? "audience " + claims.getAudience() + " names neither this XP [" + claims.getIssuer() + "] nor a resource at or above [" +
-                requestUrl + "], vhost declares no audience"
-            : "audience " + claims.getAudience() + " is not served, vhost serves " + served;
+        return "audience " + claims.getAudience() + " names no resource at or above [" + requestUrl + "]" +
+            ( served.isEmpty() ? ", vhost declares no audience" : ", vhost serves " + served );
     }
 
     /**

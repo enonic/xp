@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -83,8 +84,10 @@ import com.enonic.xp.web.vhost.impl.mapping.VirtualHostMapping;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -145,7 +148,6 @@ class OAuthHandlerTest
     void setUp()
         throws Exception
     {
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
         when( virtualHostService.isEnabled() ).thenReturn( true );
         when( idProviderControllerService.hasFunction( any(), eq( OAuthHandler.CONSENT_FUNCTION ) ) ).thenReturn( true );
         when( idProviderControllerService.execute( any() ) ).thenAnswer( i -> {
@@ -252,6 +254,7 @@ class OAuthHandlerTest
         request.setHost( "admin.example.com" );
         request.setRawPath( "/_/idprovider/" + idProvider + "/" + endpoint );
         request.setUrl( "https://admin.example.com/_/idprovider/" + idProvider + "/" + endpoint + ( method == HttpMethod.GET ? "?x=1" : "" ) );
+        request.setVirtualHost( mapping( "admin.example.com", "/", Set.of() ) );
         params.forEach( ( k, v ) -> request.getParams().put( k, v ) );
 
         final Map<String, Object> attributes = new HashMap<>();
@@ -337,6 +340,7 @@ class OAuthHandlerTest
     {
         when( scopeService.getScopes() ).thenReturn( scopes );
         when( scopeService.getScopes( any(), org.mockito.ArgumentMatchers.anyBoolean() ) ).thenReturn( scopes );
+        when( scopeService.getScopesOfAllApis() ).thenReturn( scopes );
     }
 
     /**
@@ -407,7 +411,7 @@ class OAuthHandlerTest
             final PortalResponse form = handler.handle( page, IDP, "device", UNRESTRICTED );
             assertThat( form.getBody() ).isEqualTo( "page:confirm" );
             assertThat( lastContext ).containsEntry( "idProvider", "system" ).containsEntry( "userCode", userCode )
-                .containsEntry( "clientId", "my-cli" ).containsEntry( "audience", List.of( "xp" ) )
+                .containsEntry( "clientId", "my-cli" ).containsEntry( "audience", List.of( "https://admin.example.com" ) )
                 .as( "device login sends the browser nowhere" ).doesNotContainKey( "redirectOrigin" );
             assertThat( scopeIds( lastContext ) ).isEmpty();
             assertThat( lastContext ).as( "the page can say the token gets the user's full rights" ).containsEntry( "unrestricted", true );
@@ -444,7 +448,8 @@ class OAuthHandlerTest
         assertThat( grant.getValue().getClientId() ).isEqualTo( "my-cli" );
         assertThat( grant.getValue().getScope() ).isEmpty();
         assertThat( grant.getValue().getRestriction() ).as( "no scopes: unrestricted" ).isEqualTo( RoleRestriction.none() );
-        assertThat( grant.getValue().getAudience() ).as( "no resource asked for: the token is for XP itself" ).containsExactly( "xp" );
+        assertThat( grant.getValue().getAudience() ).as( "no resource asked for: the token is for the mapping the request came to" )
+            .containsExactly( "https://admin.example.com" );
 
         final ArgumentCaptor<IssueAccessTokenParams> token = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
         verify( accessTokenService ).issue( token.capture() );
@@ -1430,10 +1435,9 @@ class OAuthHandlerTest
 
         final PortalRequest under = request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) );
         under.getParams().put( "resource", "https://x.example.com/api/mcp/tools" );
-        assertThat( handler.handle( under, IDP, "token", UNRESTRICTED ).getStatus() ).as( "a URL under one the grant holds" ).isEqualTo( HttpStatus.OK );
-        final ArgumentCaptor<IssueAccessTokenParams> narrowed = ArgumentCaptor.forClass( IssueAccessTokenParams.class );
-        verify( accessTokenService, times( 2 ) ).issue( narrowed.capture() );
-        assertThat( narrowed.getValue().getAudience() ).containsExactly( "https://x.example.com/api/mcp/tools" );
+        assertThat( body( handler.handle( under, IDP, "token", UNRESTRICTED ) ).get( "error" ).asText() ).as(
+            "a URL under one the grant holds" ).isEqualTo( "invalid_target" );
+        verify( accessTokenService ).issue( any() );
 
         final PortalRequest beyond = request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) );
         beyond.getParams().put( "resource", "api" );
@@ -1442,27 +1446,29 @@ class OAuthHandlerTest
         assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_target" );
         verify( grantService, never() ).revoke( any(), any() );
         verify( grantService, never() ).update( any() );
-        verify( grantService, Mockito.times( 2 ) ).redeem( any() );
+        verify( grantService ).redeem( any() );
     }
 
     @Test
     void a_grant_changed_between_the_lookup_and_the_redeem_is_checked_again()
         throws Exception
     {
-        final java.util.function.Function<Set<String>, Grant> grant = audience -> Grant.create()
+        final java.util.function.BiFunction<Set<String>, Set<String>, Grant> scoped = ( audience, scope ) -> Grant.create()
             .id( "grant-1" )
             .subject( ALICE )
             .clientId( "cli" )
-            .grantedScopes( Set.of() )
+            .grantedScopes( scope.stream().map( GrantedScope::of ).toList() )
             .audience( audience )
             .restriction( RoleRestriction.none() )
             .createdAt( now )
             .rotatedAt( now )
             .expiresAt( now.plusSeconds( 3600 ) )
             .build();
-        registered( cli().resource( Set.of( "api" ) ) );
-        when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant.apply( Set.of( "api" ) ) ) );
-        when( grantService.redeem( any() ) ).thenReturn( Optional.of( new GrantWithRefreshToken( grant.apply( Set.of( "api", "mgmt" ) ), "refresh-2" ) ) );
+        final java.util.function.Function<Set<String>, Grant> grant = audience -> scoped.apply( audience, Set.of() );
+        registered( cli().scope( Set.of( "content:read" ) ) );
+        when( grantService.lookup( any() ) ).thenReturn( Optional.of( scoped.apply( Set.of( "api" ), Set.of( "content:read" ) ) ) );
+        when( grantService.redeem( any() ) ).thenReturn( Optional.of(
+            new GrantWithRefreshToken( scoped.apply( Set.of( "api" ), Set.of( "content:read", "content:write" ) ), "refresh-2" ) ) );
         final PortalResponse widened = handler.handle(
             request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) ), IDP,
             "token", UNRESTRICTED );
@@ -1694,24 +1700,23 @@ class OAuthHandlerTest
         declared( Scopes.from( Scope.create().id( "content:write" ).includes( Set.of( "content:read" ) ).build(),
                                Scope.create().id( "content:read" ).build(), Scope.create().id( "repo" ).build(),
                                Scope.create().id( "system" ).build(), Scope.create().id( "app" ).build() ) );
-        when( accessTokenService.getIssuer() ).thenReturn( "https://xp.example.com/api" );
         final Map<String, String> ask = Map.of( "client_id", "cli", "scope", "content:write content:read repo system app" );
         final JsonNode first = body( handler.handle( request( HttpMethod.POST, "device/code", ask ), IDP, "device/code", UNRESTRICTED ) );
         approve( first.get( "user_code" ).asText(), "repo" );
         assertThat( shownScopes() ).as( "a first login holds nothing yet" ).containsOnlyKeys( ask.get( "scope" ).split( " " ) )
             .containsValues( false );
         @SuppressWarnings("unchecked") final Set<String> audience = Set.copyOf( (List<String>) lastContextOfConfirm.get( "audience" ) );
-        assertThat( audience ).containsExactly( "https://xp.example.com/api" );
+        assertThat( audience ).containsExactly( "https://admin.example.com" );
 
         when( grantService.list( ALICE ) ).thenReturn(
             Grants.from( held( "g1", "cli", audience, "content:write" ), held( "g2", "other", audience, "repo" ),
-                         held( "g3", "cli", Set.of( "elsewhere" ), "system" ), held( "g4", "cli", Set.of( "https://xp.example.com" ), "app" ) ) );
+                         held( "g3", "cli", Set.of( "elsewhere" ), "system" ), held( "g4", "cli", Set.of( "https://admin.example.com/api" ), "app" ) ) );
         final JsonNode second = body( handler.handle( request( HttpMethod.POST, "device/code", ask ), IDP, "device/code", UNRESTRICTED ) );
         approve( second.get( "user_code" ).asText(), "repo" );
 
         assertThat( shownScopes() ).containsEntry( "content:write", true )
             .containsEntry( "content:read", true )
-            .containsEntry( "app", true )
+            .containsEntry( "app", false )
             .containsEntry( "repo", false )
             .containsEntry( "system", false );
     }
@@ -1973,39 +1978,68 @@ class OAuthHandlerTest
                                        PrincipalKeys.empty(), audience );
     }
 
-    @Test
-    void the_scopes_offered_are_those_of_the_mappings_that_would_accept_the_token()
-        throws Exception
+    private static VirtualHost issuing( final String host, final String... issuesFor )
     {
-        final VirtualHost api = mappingServing( "api", "api.example.com", Set.of( "api" ), "autologin" );
-        final VirtualHost other = mappingServing( "other", "other.example.com", Set.of( "other" ), "autologin" );
-        final VirtualHost noTokens = mappingServing( "login", "login.example.com", Set.of( "api" ), "login" );
-        final VirtualHost open = mappingServing( "open", "open.example.com", Set.of(), "autologin" );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api, other, noTokens, open ) );
-        @SuppressWarnings("unchecked") final ArgumentCaptor<Iterable<VirtualHost>> mappings = ArgumentCaptor.forClass( Iterable.class );
-
-        final PortalRequest named = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        named.getParams().put( "resource", "api" );
-        handler.handle( named, IDP, "device/code", UNRESTRICTED );
-        verify( scopeService ).getScopes( mappings.capture(), org.mockito.ArgumentMatchers.anyBoolean() );
-        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "api" );
-
-        org.mockito.Mockito.clearInvocations( scopeService );
-        final PortalRequest url = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        url.getParams().put( "resource", "https://other.example.com/api/x" );
-        handler.handle( url, IDP, "device/code", UNRESTRICTED );
-        verify( scopeService ).getScopes( mappings.capture(), org.mockito.ArgumentMatchers.anyBoolean() );
-        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "other" );
-
-        org.mockito.Mockito.clearInvocations( scopeService );
-        handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) ), IDP, "device/code", UNRESTRICTED );
-        verify( scopeService ).getScopes( mappings.capture(), org.mockito.ArgumentMatchers.anyBoolean() );
-        assertThat( mappings.getValue() ).as( "a token for XP itself is taken where no audience is declared" )
-            .extracting( VirtualHost::getName )
-            .containsExactly( "open" );
+        final VirtualHostIdProvidersMapping.Builder idProviders = VirtualHostIdProvidersMapping.create();
+        idProviders.addIdProviderWithSettings( IDP, VirtualHostIdProvider.create().allFlows().issuesFor( Set.of( issuesFor ) ).build() );
+        return new VirtualHostMapping( "issuing", host, "/", "/", idProviders.build(), 0, Map.of(), DispatchConstants.WEB_CONNECTOR,
+                                       PrincipalKeys.empty(), Set.of() );
     }
 
-    private boolean managementByDefault( final String resource )
+    private PortalResponse deviceCode( final VirtualHost issuing, final String resource )
+        throws Exception
+    {
+        clearInvocations( scopeService );
+        final PortalRequest request = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        request.setVirtualHost( issuing );
+        request.getParams().put( "resource", resource );
+        return handler.handle( request, IDP, "device/code", UNRESTRICTED );
+    }
+
+    @Test
+    void a_url_below_the_issuing_mapping_gets_its_scopes_and_a_listed_audience_gets_the_scopes_of_all_apis()
+        throws Exception
+    {
+        @SuppressWarnings("unchecked") final ArgumentCaptor<Iterable<VirtualHost>> mappings = ArgumentCaptor.forClass( Iterable.class );
+
+        deviceCode( issuing( "admin.example.com" ), "https://admin.example.com/other" );
+        verify( scopeService ).getScopes( mappings.capture(), anyBoolean() );
+        verify( scopeService, never() ).getScopesOfAllApis();
+        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "issuing" );
+
+        for ( String listed : List.of( "https://admin.example.com/api", "https://api.example.com", "api" ) )
+        {
+            deviceCode( issuing( "admin.example.com", "https://admin.example.com/api", "https://api.example.com", "api" ), listed );
+            verify( scopeService ).getScopesOfAllApis();
+            verify( scopeService, never() ).getScopes( any(), anyBoolean() );
+        }
+        verify( virtualHostService, never() ).getVirtualHosts();
+    }
+
+    @Test
+    void a_token_asked_for_without_a_resource_is_for_the_mapping_the_request_came_to()
+        throws Exception
+    {
+        final VirtualHost open = mappingServing( "open", "open.example.com", Set.of(), "autologin" );
+        @SuppressWarnings("unchecked") final ArgumentCaptor<Iterable<VirtualHost>> mappings = ArgumentCaptor.forClass( Iterable.class );
+
+        final PortalRequest unnamed = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        unnamed.setVirtualHost( open );
+        unnamed.setHost( "open.example.com" );
+        handler.handle( unnamed, IDP, "device/code", UNRESTRICTED );
+        verify( scopeService ).getScopes( mappings.capture(), anyBoolean() );
+        assertThat( mappings.getValue() ).extracting( VirtualHost::getName ).containsExactly( "open" );
+
+        clearInvocations( scopeService );
+        final PortalRequest noTokens = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        noTokens.setVirtualHost( mappingServing( "login", "login.example.com", Set.of(), "login" ) );
+        noTokens.setHost( "login.example.com" );
+        handler.handle( noTokens, IDP, "device/code", UNRESTRICTED );
+        verify( scopeService ).getScopes( mappings.capture(), anyBoolean() );
+        assertThat( mappings.getValue() ).as( "a mapping that accepts no tokens of the id provider" ).isEmpty();
+    }
+
+    private @Nullable Boolean managementByDefault( final @Nullable String resource )
         throws Exception
     {
         org.mockito.Mockito.clearInvocations( scopeService );
@@ -2018,97 +2052,73 @@ class OAuthHandlerTest
         {
             request.getParams().put( "resource", resource );
         }
-        handler.handle( request, IDP, "device/code", UNRESTRICTED );
+        if ( body( handler.handle( request, IDP, "device/code", UNRESTRICTED ) ).has( "error" ) )
+        {
+            return null;
+        }
         final ArgumentCaptor<Boolean> management = ArgumentCaptor.forClass( Boolean.class );
         verify( scopeService ).getScopes( any(), management.capture() );
         return management.getValue();
     }
 
     @Test
-    void management_scopes_are_offered_by_default_only_for_a_resource_that_reaches_the_endpoint()
+    void the_management_endpoint_is_issued_for_by_default_only_while_virtual_hosts_are_off()
         throws Exception
     {
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
+        when( virtualHostService.isEnabled() ).thenReturn( false );
 
-        assertThat( managementByDefault( null ) ).as( "a token for XP itself" ).isTrue();
-        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "another port than the web endpoint" ).isTrue();
-        assertThat( managementByDefault( "https://shop.example.com/api/com.example.orders:orders" ) ).as( "a URL the web mapping serves" )
+        assertThat( managementByDefault( null ) ).as( "no resource: the mapping the request came to" ).isFalse();
+        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "the host of the request on another port" ).isTrue();
+        assertThat( managementByDefault( "https://shop.example.com/api/com.example.orders:orders" ) ).as( "a URL of the web endpoint" )
             .isFalse();
         assertThat( managementByDefault( "https://shop.example.com" ) ).isFalse();
+        assertThat( managementByDefault( "http://other.example.com:4848" ) ).as( "another host" ).isNull();
 
-        final VirtualHost mgmt = new VirtualHostMapping( "mgmt", "mgmt.example.com", "/", "/", VirtualHostIdProvidersMapping.create()
-            .addIdProviderWithSettings( IDP, VirtualHostIdProvider.create().flows( Set.of( "autologin" ) ).build() )
-            .build(), 0, Map.of(), DispatchConstants.MANAGEMENT_CONNECTOR, PrincipalKeys.empty(), Set.of() );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mgmt ) );
-        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "the endpoint has a mapping of its own" ).isFalse();
-
-        when( virtualHostService.isEnabled() ).thenReturn( false );
-        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "mappings are not in use while virtual hosts are off" )
-            .isTrue();
+        when( virtualHostService.isEnabled() ).thenReturn( true );
+        assertThat( managementByDefault( "http://shop.example.com:4848" ) ).as( "with virtual hosts on, a mapping declares the audience" )
+            .isNull();
     }
 
     @Test
-    void a_resource_is_a_mappings_identifier_a_configured_audience_or_xp_itself()
+    void a_resource_is_a_url_of_the_issuing_mapping_or_a_listed_audience()
         throws Exception
     {
-        final VirtualHost api = mapping( "api.example.com", "/", Set.of( "api" ) );
-        final VirtualHost mcp = mapping( "~.*\\.example\\.com", "/api/mcp", Set.of() );
-        final VirtualHost mgmt = mapping( "mgmt.example.com", "/", Set.of() );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api, mcp, mgmt ) );
+        final VirtualHost issuing = issuing( "admin.example.com", "api", "http://localhost:4848" );
 
-        for ( String unknown : List.of( "other", "https://x.example.com/api/mcpx", "ftp://mgmt.example.com", "https://elsewhere.org" ) )
+        for ( String unknown : List.of( "other", "xp", "api/mcp", "https://api.example.com", "http://localhost:4849",
+                                        "http://localhost:48480/x", "ftp://admin.example.com", "https://admin.example.com.evil.org",
+                                        "https://elsewhere.org", "https://admin.example.com/api/bad path",
+                                        "https://admin.example.com/api/%zz", "http://localhost:4848/api/%zz" ) )
         {
-            final PortalRequest request = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-            request.getParams().put( "resource", unknown );
-            final PortalResponse refused = handler.handle( request, IDP, "device/code", UNRESTRICTED );
+            final PortalResponse refused = deviceCode( issuing, unknown );
             assertThat( body( refused ).get( "error" ).asText() ).as( unknown ).isEqualTo( "invalid_target" );
             assertThat( body( refused ).get( "error_description" ).asText() ).contains( unknown );
         }
+        verify( virtualHostService, never() ).getVirtualHosts();
 
         final PortalRequest several = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        several.setVirtualHost( issuing );
         several.getParams().put( "resource", "api" );
-        several.getParams().put( "resource", "https://x.example.com/api/mcp" );
-        several.getParams().put( "resource", "https://mgmt.example.com/" );
-        several.getParams().put( "resource", "https://x.example.com/api/mcp/tools/" );
-        several.getParams().put( "resource", "https://api.example.com" );
-        several.getParams().put( "resource", "xp" );
+        several.getParams().put( "resource", "http://localhost:4848" );
+        several.getParams().put( "resource", "http://localhost:4848/api/mcp" );
+        several.getParams().put( "resource", "https://admin.example.com/api/mcp" );
+        several.getParams().put( "resource", "https://admin.example.com" );
         final JsonNode issued = body( handler.handle( several, IDP, "device/code", UNRESTRICTED ) );
         asAlice( () -> {
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issued.get( "user_code" ).asText() ) ), IDP, "device",
                             UNRESTRICTED );
             @SuppressWarnings("unchecked") final List<String> audience = (List<String>) lastContext.get( "audience" );
-            assertThat( audience ).as( "a resource is kept as asked; a mapping is its own URL whatever it declares" )
-                .containsExactlyInAnyOrder( "api", "https://x.example.com/api/mcp", "https://mgmt.example.com/",
-                                            "https://x.example.com/api/mcp/tools/", "https://api.example.com", "xp" );
+            assertThat( audience ).as( "a resource is kept as asked" )
+                .containsExactlyInAnyOrder( "api", "http://localhost:4848", "http://localhost:4848/api/mcp", "https://admin.example.com/api/mcp",
+                                            "https://admin.example.com" );
             return null;
         } );
-    }
-
-    @Test
-    void a_management_mapping_is_a_resource_and_a_statistics_mapping_is_not()
-        throws Exception
-    {
-        final VirtualHost mgmt = new VirtualHostMapping( "mgmt", "mgmt.example.com", "/", "/", VirtualHostIdProvidersMapping.create().build(), 0,
-                                                         Map.of(), DispatchConstants.MANAGEMENT_CONNECTOR );
-        final VirtualHost status = new VirtualHostMapping( "status", "status.example.com", "/", "/",
-                                                           VirtualHostIdProvidersMapping.create().build(), 0, Map.of(),
-                                                           DispatchConstants.STATISTICS_CONNECTOR );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mgmt, status ) );
-
-        final PortalRequest refused = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        refused.getParams().put( "resource", "https://status.example.com" );
-        assertThat( body( handler.handle( refused, IDP, "device/code", UNRESTRICTED ) ).get( "error" ).asText() ).isEqualTo( "invalid_target" );
-
-        final PortalRequest served = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        served.getParams().put( "resource", "https://mgmt.example.com" );
-        assertThat( body( handler.handle( served, IDP, "device/code", UNRESTRICTED ) ).has( "device_code" ) ).isTrue();
     }
 
     @Test
     void the_mapping_the_request_came_through_is_a_resource_where_nothing_is_configured()
         throws Exception
     {
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of() );
         final PortalRequest request = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
         request.setVirtualHost( mapping( "admin.example.com", "/", Set.of() ) );
         request.getParams().put( "resource", "https://admin.example.com/api/mcp" );
@@ -2119,7 +2129,7 @@ class OAuthHandlerTest
     }
 
     @Test
-    void naming_no_resource_gets_xp_itself_and_the_mapping_the_request_came_through()
+    void naming_no_resource_gets_the_mapping_the_request_came_through()
         throws Exception
     {
         final PortalRequest outside = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
@@ -2137,17 +2147,22 @@ class OAuthHandlerTest
         asAlice( () -> {
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issuedOutside.get( "user_code" ).asText() ) ), IDP,
                             "device", UNRESTRICTED );
-            assertThat( lastContext ).containsEntry( "audience", List.of( "xp" ) );
+            assertThat( lastContext ).containsEntry( "audience", List.of( "https://admin.example.com" ) );
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issuedViaMapping.get( "user_code" ).asText() ) ), IDP,
                             "device", UNRESTRICTED );
             @SuppressWarnings("unchecked") final List<String> own = (List<String>) lastContext.get( "audience" );
-            assertThat( own ).containsExactlyInAnyOrder( "xp", "https://admin.example.com/admin" );
+            assertThat( own ).containsExactly( "https://admin.example.com/admin" );
             handler.handle( request( HttpMethod.GET, "device", Map.of( "user_code", issuedViaConfigured.get( "user_code" ).asText() ) ), IDP,
                             "device", UNRESTRICTED );
             @SuppressWarnings("unchecked") final List<String> configured = (List<String>) lastContext.get( "audience" );
-            assertThat( configured ).containsExactlyInAnyOrder( "xp", "management", "ops" );
+            assertThat( configured ).containsExactlyInAnyOrder( "management", "ops" );
             return null;
         } );
+
+        final PortalRequest withoutMapping = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
+        withoutMapping.setVirtualHost( null );
+        assertThat( body( handler.handle( withoutMapping, IDP, "device/code", UNRESTRICTED ) ).get( "error" ).asText() ).isEqualTo(
+            "invalid_target" );
     }
 
     private Client registered( final Client.Builder client )
@@ -2444,7 +2459,7 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_refresh_beyond_the_clients_lists_ends_the_grant()
+    void a_refresh_beyond_the_clients_scope_list_ends_the_grant()
         throws Exception
     {
         final Grant grant = Grant.create()
@@ -2460,7 +2475,7 @@ class OAuthHandlerTest
             .build();
         when( grantService.lookup( any() ) ).thenReturn( Optional.of( grant ) );
         when( grantService.redeem( any() ) ).thenReturn( Optional.of( new GrantWithRefreshToken( grant, "refresh-2" ) ) );
-        registered( cli().resource( Set.of( "mgmt" ) ) );
+        registered( cli().scope( Set.of( "content:write" ) ) );
 
         final PortalResponse refused = handler.handle(
             request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) ),
@@ -2471,7 +2486,7 @@ class OAuthHandlerTest
         verify( accessTokenService, Mockito.never() ).issue( any() );
         verify( grantService, never() ).redeem( any() );
 
-        registered( cli().resource( Set.of( "api", "mgmt" ) ).scope( Set.of( "content:read", "content:write" ) ) );
+        registered( cli().scope( Set.of( "content:read", "content:write" ) ) );
         final PortalResponse ok = handler.handle(
             request( HttpMethod.POST, "token", Map.of( "grant_type", "refresh_token", "refresh_token", "refresh-1", "client_id", "cli" ) ),
             IDP, "token", UNRESTRICTED );
@@ -2479,33 +2494,26 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_clients_lists_cap_and_default_what_it_asks_for()
+    void a_clients_scope_list_caps_and_defaults_what_it_asks_for()
         throws Exception
     {
         withScopes( Map.of( "content:read", PrincipalKeys.from( "role:cms.cm.app" ), "content:write", PrincipalKeys.from( "role:cms.cm.app" ),
                             "admin", PrincipalKeys.from( "role:system.admin" ) ) );
-        final VirtualHost api = mock( VirtualHost.class );
-        when( api.getAudience() ).thenReturn( Set.of( "api" ) );
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( api ) );
-        registered( cli().scope( List.of( "content:read", "content:write" ) ).resource( List.of( "api" ) ) );
+        registered( cli().scope( List.of( "content:read", "content:write" ) ) );
 
         final PortalRequest beyondScope = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read admin" ) );
         PortalResponse refused = handler.handle( beyondScope, IDP, "device/code", UNRESTRICTED );
         assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_scope" );
         assertThat( body( refused ).get( "error_description" ).asText() ).contains( "beyond the client's" );
 
-        final PortalRequest beyondResource = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read" ) );
-        beyondResource.getParams().put( "resource", "xp" );
-        refused = handler.handle( beyondResource, IDP, "device/code", UNRESTRICTED );
-        assertThat( body( refused ).get( "error" ).asText() ).isEqualTo( "invalid_target" );
-
         final JsonNode defaults =
             body( handler.handle( request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) ), IDP, "device/code", UNRESTRICTED ) );
         approve( defaults.get( "user_code" ).asText(), "content:read", "content:write" );
         assertThat( scopeIds( lastContextOfConfirm ) ).as( "nothing asked: the client's list" ).containsExactly( "content:read", "content:write" );
-        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "api" ) );
+        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "https://admin.example.com" ) );
 
         final PortalRequest subset = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli", "scope", "content:read" ) );
+        subset.setVirtualHost( issuing( "admin.example.com", "api" ) );
         subset.getParams().put( "resource", "api" );
         final JsonNode issued = body( handler.handle( subset, IDP, "device/code", UNRESTRICTED ) );
         approve( issued.get( "user_code" ).asText(), "content:read" );
@@ -2513,35 +2521,15 @@ class OAuthHandlerTest
     }
 
     @Test
-    void a_clients_resource_is_matched_as_registered_slash_and_all()
+    void a_clients_lifetime_reaches_its_grant()
         throws Exception
     {
-        final String withSlash = "https://x.example.com/api/mcp/";
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mapping( "~.*\\.example\\.com", "/api/mcp", Set.of() ) ) );
-        registered( cli().resource( List.of( withSlash ) ) );
-
-        final PortalRequest exact = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        exact.getParams().put( "resource", withSlash );
-        final JsonNode issued = body( handler.handle( exact, IDP, "device/code", UNRESTRICTED ) );
-        approve( issued.get( "user_code" ).asText() );
-        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( withSlash ) );
-
-        final PortalRequest without = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        without.getParams().put( "resource", "https://x.example.com/api/mcp" );
-        final PortalResponse refused = handler.handle( without, IDP, "device/code", UNRESTRICTED );
-        assertThat( body( refused ).get( "error" ).asText() ).as( "another name than the registered one" ).isEqualTo( "invalid_target" );
-    }
-
-    @Test
-    void the_issuer_may_be_named_as_a_resource_and_a_clients_lifetime_reaches_its_grant()
-        throws Exception
-    {
-        registered( cli().resource( List.of( "xp" ) ).grantTtl( Duration.ofDays( 7 ) ) );
+        registered( cli().grantTtl( Duration.ofDays( 7 ) ) );
         final PortalRequest forXp = request( HttpMethod.POST, "device/code", Map.of( "client_id", "cli" ) );
-        forXp.getParams().put( "resource", "xp" );
+        forXp.getParams().put( "resource", "https://admin.example.com" );
         final JsonNode issued = body( handler.handle( forXp, IDP, "device/code", UNRESTRICTED ) );
         approve( issued.get( "user_code" ).asText() );
-        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "xp" ) );
+        assertThat( lastContextOfConfirm ).containsEntry( "audience", List.of( "https://admin.example.com" ) );
 
         handler.handle( request( HttpMethod.POST, "token",
                                  Map.of( "grant_type", OAuthHandler.DEVICE_CODE_GRANT, "device_code", issued.get( "device_code" ).asText(),
@@ -2549,7 +2537,7 @@ class OAuthHandlerTest
         final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
         verify( grantService ).create( grant.capture() );
         assertThat( grant.getValue().getTtl() ).isEqualTo( Duration.ofDays( 7 ) );
-        assertThat( grant.getValue().getAudience() ).containsExactly( "xp" );
+        assertThat( grant.getValue().getAudience() ).containsExactly( "https://admin.example.com" );
     }
 
     private static final String VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -2631,11 +2619,11 @@ class OAuthHandlerTest
         throws Exception
     {
         final String redirectUri = "http://127.0.0.1:51234/callback";
-        when( virtualHostService.getVirtualHosts() ).thenReturn( List.of( mapping( "api.example.com", "/", Set.of( "api" ) ) ) );
         final Callable<Map<String, String>> consentToBoth = () -> asAlice( () -> {
             final PortalRequest authorize = request( HttpMethod.GET, "authorize", authorizeParams( redirectUri ) );
+            authorize.setVirtualHost( issuing( "admin.example.com", "api" ) );
             authorize.getParams().put( "resource", "api" );
-            authorize.getParams().put( "resource", "xp" );
+            authorize.getParams().put( "resource", "https://admin.example.com" );
             handler.handle( authorize, IDP, "authorize", UNRESTRICTED );
             return query( handler.handle( request( HttpMethod.POST, "authorize",
                                                    Map.of( "request", (String) lastContext.get( "requestId" ), "approve", "true", "_csrf",
@@ -2651,7 +2639,7 @@ class OAuthHandlerTest
         assertThat( token.getValue().getAudience() ).as( "the token is for what was asked" ).containsExactly( "api" );
         final ArgumentCaptor<CreateGrantParams> grant = ArgumentCaptor.forClass( CreateGrantParams.class );
         verify( grantService ).create( grant.capture() );
-        assertThat( grant.getValue().getAudience() ).as( "the grant keeps everything consented to" ).containsExactlyInAnyOrder( "api", "xp" );
+        assertThat( grant.getValue().getAudience() ).as( "the grant keeps everything consented to" ).containsExactlyInAnyOrder( "api", "https://admin.example.com" );
 
         final PortalRequest beyond = request( HttpMethod.POST, "token",
                                               Map.of( "grant_type", OAuthHandler.AUTHORIZATION_CODE_GRANT, "code", consentToBoth.call().get( "code" ),
@@ -2770,7 +2758,7 @@ class OAuthHandlerTest
 
         assertThat( lastContextOfConfirm ).containsEntry( "flow", "code" )
             .containsEntry( "clientId", "cli" )
-            .containsEntry( "audience", List.of( "xp" ) )
+            .containsEntry( "audience", List.of( "https://admin.example.com" ) )
             .containsEntry( "unrestricted", true )
             .containsEntry( "redirectOrigin", "http://127.0.0.1:51234" )
             .doesNotContainKey( "userCode" );
@@ -2805,7 +2793,7 @@ class OAuthHandlerTest
         verify( grantService ).create( grant.capture() );
         assertThat( grant.getValue().getSubject() ).isEqualTo( ALICE );
         assertThat( grant.getValue().getClientId() ).isEqualTo( "cli" );
-        assertThat( grant.getValue().getAudience() ).containsExactly( "xp" );
+        assertThat( grant.getValue().getAudience() ).containsExactly( "https://admin.example.com" );
         assertThat( grant.getValue().getRestriction() ).isEqualTo( RoleRestriction.none() );
 
         final PortalResponse replay = handler.handle( request( HttpMethod.POST, "token",
@@ -3038,8 +3026,7 @@ class OAuthHandlerTest
                 .grantTypes( declared.getGrantTypes() )
                 .redirectUris( declared.getRedirectUris() )
                 .scope( declared.getScope() )
-                .resource( declared.getResource() )
-                .build();
+                    .build();
         } );
 
         final PortalResponse created = handler.handle( registration( """
@@ -3058,7 +3045,7 @@ class OAuthHandlerTest
         assertThat( body.get( "client_uri" ).asText() ).isEqualTo( "https://claude.ai" );
         assertThat( body.get( "redirect_uris" ).get( 0 ).asText() ).isEqualTo( "https://claude.ai/api/mcp/auth_callback" );
         assertThat( body.get( "scope" ).asText() ).isEqualTo( "content:read profile" );
-        assertThat( body.get( "resource" ).get( 0 ).asText() ).isEqualTo( "https://example.com/api/mcp" );
+        assertThat( body.has( "resource" ) ).as( "a client has no list of resources" ).isFalse();
         assertThat( body.has( "client_secret" ) ).isFalse();
 
         final ArgumentCaptor<RegisterClientParams> params = ArgumentCaptor.forClass( RegisterClientParams.class );

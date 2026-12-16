@@ -375,7 +375,7 @@ class AccessTokenFilterTest
     }
 
     @Test
-    void a_token_for_xp_itself_is_accepted_only_on_a_vhost_declaring_no_audience()
+    void a_token_for_xp_itself_is_accepted_on_no_vhost()
     {
         final AccessTokenClaims forXp = AccessTokenClaims.create()
             .issuer( "xp" )
@@ -391,10 +391,12 @@ class AccessTokenFilterTest
         assertThat( AccessTokenFilter.refusal( forXp, served, here ) ).as( "a declared list is matched alone" ).isNotNull();
 
         final VirtualHost unnamed = vhostServing( Set.of() );
-        assertThat( AccessTokenFilter.refusal( forXp, unnamed, here ) ).isNull();
+        assertThat( AccessTokenFilter.refusal( forXp, unnamed, here ) ).as( "the issuer name is no audience" )
+            .isNotNull()
+            .contains( "names no resource" );
         assertThat( AccessTokenFilter.refusal( claims, unnamed, here ) ).as( "a token for an audience needs a vhost serving it" )
             .isNotNull()
-            .contains( "names neither this XP" );
+            .contains( "names no resource" );
         final AccessTokenClaims forHere = AccessTokenClaims.create()
             .issuer( "xp" )
             .subject( ALICE )
@@ -417,8 +419,8 @@ class AccessTokenFilterTest
             .expiresAt( now.plusSeconds( 10 ) )
             .tokenId( "j2" )
             .build();
-        assertThat( AccessTokenFilter.refusal( forBoth, served, here ) ).as( "a token for everything is good on both" ).isNull();
-        assertThat( AccessTokenFilter.refusal( forBoth, unnamed, here ) ).isNull();
+        assertThat( AccessTokenFilter.refusal( forBoth, served, here ) ).as( "one served audience is enough" ).isNull();
+        assertThat( AccessTokenFilter.refusal( forBoth, unnamed, here ) ).isNotNull();
     }
 
     private static VirtualHost vhostServing( final Set<String> audience )

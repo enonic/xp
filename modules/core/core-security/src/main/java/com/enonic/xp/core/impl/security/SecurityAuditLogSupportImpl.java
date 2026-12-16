@@ -280,7 +280,6 @@ public class SecurityAuditLogSupportImpl
             paramsSet.addStrings( "grantTypes", client.getGrantTypes() );
             paramsSet.addStrings( "redirectUris", client.getRedirectUris() );
             paramsSet.addStrings( "scope", client.getScope() );
-            paramsSet.addStrings( "resource", client.getResource() );
             paramsSet.setBoolean( "enabled", client.isEnabled() );
 
             log( "system.security.client.create", data, AuditLogUris.from( client.getIdProvider().toString() ) );

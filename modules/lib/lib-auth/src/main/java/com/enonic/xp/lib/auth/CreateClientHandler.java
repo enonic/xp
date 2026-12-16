@@ -80,14 +80,6 @@ public final class CreateClientHandler
         }
     }
 
-    public void setResource( final String[] resource )
-    {
-        if ( resource != null )
-        {
-            params.resource( List.of( resource ) );
-        }
-    }
-
     public void setGrantTtl( final @Nullable String grantTtl )
     {
         params.grantTtl( grantTtl == null ? null : Duration.parse( grantTtl ) );
