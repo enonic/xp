@@ -56,8 +56,8 @@ final class TokenReach
 
     /**
      * Checks whether an ID provider issues tokens for an audience on the mapping of the issuer. It issues tokens for
-     * an audience that the {@code issuesFor} setting of the ID provider on the mapping lists, for an audience that
-     * the mapping declares, and for a URL at or below the URL of the mapping. With virtual hosts disabled, the system
+     * an audience that the {@code issuesFor} setting of the ID provider on the mapping lists, for a URL below a listed
+     * URL, for an audience that the mapping declares, and for a URL at or below the URL of the mapping. With virtual hosts disabled, the system
      * ID provider on the web endpoint also issues tokens for the management endpoint.
      *
      * @param idProvider the ID provider
@@ -109,9 +109,17 @@ final class TokenReach
         return Optional.ofNullable( issuer.mapping() ).map( mapping -> mapping.getIdProviders().get( idProvider ) );
     }
 
+    /**
+     * Checks whether the {@code issuesFor} setting lists an audience: the audience is an entry, or a URL below an
+     * entry that is an HTTP URL.
+     */
     private static boolean isListed( final IdProviderKey idProvider, final Issuer issuer, final String resource )
     {
-        return settings( idProvider, issuer ).filter( settings -> settings.getIssuesFor().contains( resource ) ).isPresent();
+        return settings( idProvider, issuer ).map( VirtualHostIdProvider::getIssuesFor )
+            .filter( listed -> listed.contains( resource ) || listed.stream()
+                .filter( entry -> entry.startsWith( "https://" ) || entry.startsWith( "http://" ) )
+                .anyMatch( entry -> resource.startsWith( entry.endsWith( "/" ) ? entry : entry + "/" ) ) )
+            .isPresent();
     }
 
     /**

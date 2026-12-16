@@ -2085,8 +2085,9 @@ class OAuthHandlerTest
     {
         final VirtualHost issuing = issuing( "admin.example.com", "api", "http://localhost:4848" );
 
-        for ( String unknown : List.of( "other", "xp", "https://api.example.com", "http://localhost:4849", "ftp://admin.example.com",
-                                        "https://admin.example.com.evil.org", "https://elsewhere.org" ) )
+        for ( String unknown : List.of( "other", "xp", "api/mcp", "https://api.example.com", "http://localhost:4849",
+                                        "http://localhost:48480/x", "ftp://admin.example.com", "https://admin.example.com.evil.org",
+                                        "https://elsewhere.org" ) )
         {
             final PortalResponse refused = deviceCode( issuing, unknown );
             assertThat( body( refused ).get( "error" ).asText() ).as( unknown ).isEqualTo( "invalid_target" );
@@ -2098,6 +2099,7 @@ class OAuthHandlerTest
         several.setVirtualHost( issuing );
         several.getParams().put( "resource", "api" );
         several.getParams().put( "resource", "http://localhost:4848" );
+        several.getParams().put( "resource", "http://localhost:4848/api/mcp" );
         several.getParams().put( "resource", "https://admin.example.com/api/mcp" );
         several.getParams().put( "resource", "https://admin.example.com" );
         final JsonNode issued = body( handler.handle( several, IDP, "device/code", UNRESTRICTED ) );
@@ -2106,7 +2108,8 @@ class OAuthHandlerTest
                             UNRESTRICTED );
             @SuppressWarnings("unchecked") final List<String> audience = (List<String>) lastContext.get( "audience" );
             assertThat( audience ).as( "a resource is kept as asked" )
-                .containsExactlyInAnyOrder( "api", "http://localhost:4848", "https://admin.example.com/api/mcp", "https://admin.example.com" );
+                .containsExactlyInAnyOrder( "api", "http://localhost:4848", "http://localhost:4848/api/mcp", "https://admin.example.com/api/mcp",
+                                            "https://admin.example.com" );
             return null;
         } );
     }
