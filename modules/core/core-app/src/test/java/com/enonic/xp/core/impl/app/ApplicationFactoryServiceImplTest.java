@@ -3,7 +3,6 @@ package com.enonic.xp.core.impl.app;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,12 +24,10 @@ import com.enonic.xp.node.NodeId;
 import com.enonic.xp.schema.SchemaNodePropertyNames;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodeService;
-import com.enonic.xp.util.BinaryReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -261,6 +258,7 @@ class ApplicationFactoryServiceImplTest
 
     @Test
     void findResourceSource_applicationExcludedByFilter()
+        throws Exception
     {
         final BundleContext bundleContext = getBundleContext();
         final ApplicationKey applicationKey = ApplicationKey.from( "excluded" );
@@ -268,22 +266,12 @@ class ApplicationFactoryServiceImplTest
             new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> !applicationKey.equals( key ) );
         service.activate();
 
-        // the bundle is installed on the other cluster nodes only: the persisted descriptor is served for the listing, the schema is not
-        final PropertyTree data = new PropertyTree();
-        data.setString( SchemaNodePropertyNames.DESCRIPTOR, "kind: \"Application\"\n" );
-        data.setBinaryReference( ApplicationNodeTransformer.APPLICATION_BINARY_REF, BinaryReference.from( "excluded.jar" ) );
-        when( nodeService.getByPath( new NodePath( "/excluded" ) ) ).thenReturn(
-            Node.create().id( new NodeId() ).name( "excluded" ).parentPath( NodePath.ROOT ).data( data ).build() );
-        when( nodeService.list( any() ) ).thenReturn( Stream.empty() );
+        // the bundle is installed here and kept stopped by the filter: the persisted schema is served like a stopped application's
+        final Bundle bundle = deploy( "excluded", newBundle( "excluded", true ).addResource( "cms/cms.yaml", stream( "kind: \"CMS\"" ) ) );
 
-        final ResourceSource source = service.findResourceSource( applicationKey, null );
-        assertThat( source.bundle() ).isNull();
-        assertThat( source.resolver() ).isInstanceOf( FilteredApplicationUrlResolver.class );
-        assertThat( source.resolver().findResource( "/enonic.yaml" ) ).isNotNull();
-        assertThat( source.resolver().findResource( "/cms/cms.yaml" ) ).isNull();
-        assertThat( source.resolver().findResource( "/cms/content-types/article/article.yaml" ) ).isNull();
-        assertThat( source.resolver().findFiles() ).containsExactly( "/enonic.yaml" );
+        assertThat( service.findResourceSource( applicationKey, null ).resolver() ).isInstanceOf( NodeResourceApplicationUrlResolver.class );
         assertThat( service.findResourceSource( applicationKey, "bundle" ).resolver() ).isNull();
+        assertThat( service.getApplication( bundle ).isOnThisNode() ).isFalse();
     }
 
     @Test
@@ -295,18 +283,13 @@ class ApplicationFactoryServiceImplTest
             new ApplicationFactoryServiceImpl( bundleContext, nodeService, key -> !applicationKey.equals( key ) );
         service.activate();
 
-        // the application exists as nodes only, the filter still keeps its schema off this cluster node
+        // the application exists as nodes only, the filter has nothing to keep stopped: its persisted schema is served
         final PropertyTree data = new PropertyTree();
         data.setString( SchemaNodePropertyNames.DESCRIPTOR, "kind: \"Application\"\n" );
         when( nodeService.getByPath( new NodePath( "/codeless" ) ) ).thenReturn(
             Node.create().id( new NodeId() ).name( "codeless" ).parentPath( NodePath.ROOT ).data( data ).build() );
-        when( nodeService.list( any() ) ).thenReturn( Stream.empty() );
 
-        final ResourceSource source = service.findResourceSource( applicationKey, null );
-        assertThat( source.resolver() ).isInstanceOf( FilteredApplicationUrlResolver.class );
-        assertThat( source.resolver().findResource( "/enonic.yaml" ) ).isNotNull();
-        assertThat( source.resolver().findResource( "/cms/content-types/article/article.yaml" ) ).isNull();
-        assertThat( source.resolver().findFiles() ).containsExactly( "/enonic.yaml" );
+        assertThat( service.findResourceSource( applicationKey, null ).resolver() ).isInstanceOf( NodeResourceApplicationUrlResolver.class );
     }
 
     private static InputStream stream( final String content )

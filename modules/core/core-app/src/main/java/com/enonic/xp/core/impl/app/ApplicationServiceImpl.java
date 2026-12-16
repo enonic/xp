@@ -70,11 +70,21 @@ public final class ApplicationServiceImpl
         this.applicationAuditLogSupport = applicationAuditLogSupport;
     }
 
+    /**
+     * Uninstalls the applications this service installed, global and local, so that a reactivation installs them again: the
+     * deployers run on activation, and a changed application filter applies to the installation. A system application is
+     * provisioned by the launcher and installed by nobody else; its bundle stays, its registration is rebuilt when the
+     * configuration of its bundle is read again.
+     */
     @Deactivate
     public void deactivate()
     {
         for ( Application application : registry.getAll() )
         {
+            if ( application.isSystem() )
+            {
+                continue;
+            }
             try
             {
                 registry.uninstall( application.getKey() );
@@ -111,8 +121,7 @@ public final class ApplicationServiceImpl
     }
 
     /**
-     * The applications installed from a bundle, and the ones served from their node on this cluster node: the codeless
-     * applications, existing as nodes only, and the applications the application filter of this cluster node excludes.
+     * The applications installed from a bundle, and the codeless applications, existing as nodes only.
      */
     private Applications doList()
     {
@@ -121,7 +130,7 @@ public final class ApplicationServiceImpl
 
         final Stream<Application> persisted = ApplicationHelper.runAsAdmin( this.repoService::getApplications )
             .stream()
-            .filter( this::isServedFromNode )
+            .filter( ApplicationServiceImpl::isCodeless )
             .filter( node -> !installedKeys.contains( ApplicationKey.from( node.name().toString() ) ) )
             .map( this::persistedApplication );
 
@@ -130,9 +139,7 @@ public final class ApplicationServiceImpl
 
     private PersistedApplication persistedApplication( final Node applicationNode )
     {
-        final boolean onThisNode =
-            isCodeless( applicationNode ) && appFilterService.accept( ApplicationKey.from( applicationNode.name().toString() ) );
-        return new PersistedApplication( applicationNode, onThisNode );
+        return new PersistedApplication( applicationNode );
     }
 
     private Application doGet( final ApplicationKey key )
@@ -142,38 +149,36 @@ public final class ApplicationServiceImpl
     }
 
     /**
-     * The application served from its node on this cluster node, see {@link #isServedFromNode}.
-     * The application nodes live in the application repository, whatever the context of the caller.
+     * The codeless application, served from its node. The application nodes live in the application repository, whatever the
+     * context of the caller.
      */
     private Application findPersistedApplication( final ApplicationKey key )
     {
         final Node node = ApplicationHelper.runAsAdmin( () -> this.repoService.getApplicationNode( key ) );
-        return node != null && isServedFromNode( node ) ? persistedApplication( node ) : null;
+        return node != null && isCodeless( node ) ? persistedApplication( node ) : null;
     }
 
     /**
-     * An application is served from its node on this cluster node when it is codeless, or when it has a bundle the application
-     * filter of this cluster node excludes: the bundle is installed on the other cluster nodes, here the application is listed
-     * with its descriptor only.
-     */
-    private boolean isServedFromNode( final Node applicationNode )
-    {
-        return isCodeless( applicationNode ) || ( ApplicationHelper.hasBundle( applicationNode ) &&
-            !appFilterService.accept( ApplicationKey.from( applicationNode.name().toString() ) ) );
-    }
-
-    /**
-     * An application the application filter of this cluster node excludes is neither started nor stopped here: this cluster node
-     * does not run it. An application installed on this cluster node is started and stopped whatever the filter says: a local
-     * application is deployed here, a system application is provisioned by the launcher, and a global application installed before
-     * the filter changed runs until the next start of the node.
+     * The application filter of this cluster node keeps a global application it excludes from starting here: its bundle is
+     * installed, and stopping it is allowed. A local application is deployed here and a system application is provisioned by
+     * the launcher: both are started whatever the filter says.
      */
     private void requireOnThisNode( final ApplicationKey key )
     {
-        if ( this.registry.get( key ) == null && !appFilterService.accept( key ) )
+        if ( !startsOnThisNode( key ) )
         {
             throw new ApplicationBundleException( String.format( "Application %s is not permitted on this instance", key ) );
         }
+    }
+
+    private boolean startsOnThisNode( final ApplicationKey key )
+    {
+        if ( localApplicationSet.contains( key ) || appFilterService.accept( key ) )
+        {
+            return true;
+        }
+        final Application installed = this.registry.get( key );
+        return installed != null && installed.isSystem();
     }
 
     /**
@@ -253,7 +258,6 @@ public final class ApplicationServiceImpl
     @Override
     public void stopApplication( final ApplicationKey key )
     {
-        requireOnThisNode( key );
         final Application app = doGet( key );
         if ( app != null && app.isSystem() )
         {
@@ -435,12 +439,6 @@ public final class ApplicationServiceImpl
             return false;
         }
 
-        if ( !appFilterService.accept( applicationKey ) )
-        {
-            LOG.info( "Application {} is not permitted on this instance", applicationKey );
-            return false;
-        }
-
         final Node applicationNode = this.repoService.getApplicationNode( applicationKey );
         if ( applicationNode == null )
         {
@@ -584,7 +582,7 @@ public final class ApplicationServiceImpl
         {
             return;
         }
-        if ( Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) ) )
+        if ( Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) ) && startsOnThisNode( applicationKey ) )
         {
             tryStartApplication( applicationKey );
         }
@@ -684,7 +682,12 @@ public final class ApplicationServiceImpl
                         } );
                         break;
                     case ApplicationClusterEvents.START:
-                        handleInstalledEvent( event, this::doStartApplication );
+                        handleInstalledEvent( event, key -> {
+                            if ( startsOnThisNode( key ) )
+                            {
+                                doStartApplication( key );
+                            }
+                        } );
                         break;
                     case ApplicationClusterEvents.STOP:
                         handleInstalledEvent( event, this::doStopApplication );

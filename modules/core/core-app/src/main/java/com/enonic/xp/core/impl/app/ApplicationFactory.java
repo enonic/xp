@@ -26,18 +26,31 @@ public final class ApplicationFactory
 {
     private final NodeService nodeService;
 
+    private final AppFilterService appFilterService;
+
     ApplicationFactory( final NodeService nodeService )
     {
-        this.nodeService = nodeService;
+        this( nodeService, key -> true );
     }
 
+    ApplicationFactory( final NodeService nodeService, final AppFilterService appFilterService )
+    {
+        this.nodeService = nodeService;
+        this.appFilterService = appFilterService;
+    }
+
+    /**
+     * The application filter of this cluster node governs the global applications: a local application is deployed here and a
+     * system application is provisioned by the launcher, both run here whatever the filter says.
+     */
     public ApplicationImpl create( final Bundle bundle )
     {
         final boolean persisted = isPersisted( bundle );
         final ApplicationKey appKey = ApplicationHelper.getApplicationKey( bundle );
         // kept on the application node, read anew on every call: it changes while the bundle stays installed
         return new ApplicationImpl( bundle, createUrlResolver( bundle, null ), null, persisted,
-                                    () -> persisted ? readNode( appKey ).map( ApplicationHelper::times ) : Optional.empty() );
+                                    () -> persisted ? readNode( appKey ).map( ApplicationHelper::times ) : Optional.empty(),
+                                    !persisted || appFilterService.accept( appKey ) );
     }
 
     private Optional<Node> readNode( final ApplicationKey appKey )

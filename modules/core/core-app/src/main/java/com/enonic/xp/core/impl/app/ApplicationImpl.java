@@ -35,6 +35,8 @@ public final class ApplicationImpl
 
     private final Supplier<Optional<ApplicationTimes>> persistedTimes;
 
+    private final boolean onThisNode;
+
     private volatile DescriptorVersions descriptorVersions;
 
     private final Bundle bundle;
@@ -64,7 +66,7 @@ public final class ApplicationImpl
     public ApplicationImpl( final Bundle bundle, final ApplicationUrlResolver urlResolver, final ClassLoader classLoader,
                             final boolean persisted )
     {
-        this( bundle, urlResolver, classLoader, persisted, Optional::empty );
+        this( bundle, urlResolver, classLoader, persisted, Optional::empty, true );
     }
 
     /**
@@ -73,9 +75,11 @@ public final class ApplicationImpl
      * @param persistedTimes reads the install and modification times kept on the node of the application, see
      *                       {@link Application#getInstalledTime()} and {@link Application#getModifiedTime()}; empty when the
      *                       application has no node, the bundle's own time is reported for both then
+     * @param onThisNode     whether the application runs on this cluster node, see {@link Application#isOnThisNode()}: {@code false}
+     *                       for a global application the application filter of this node excludes
      */
     public ApplicationImpl( final Bundle bundle, final ApplicationUrlResolver urlResolver, final ClassLoader classLoader,
-                            final boolean persisted, final Supplier<Optional<ApplicationTimes>> persistedTimes )
+                            final boolean persisted, final Supplier<Optional<ApplicationTimes>> persistedTimes, final boolean onThisNode )
     {
         this.bundle = bundle;
         this.key = ApplicationHelper.getApplicationKey( bundle );
@@ -83,6 +87,7 @@ public final class ApplicationImpl
         this.urlResolver = urlResolver;
         this.persisted = persisted;
         this.persistedTimes = persistedTimes;
+        this.onThisNode = onThisNode;
         this.classLoader = classLoader != null ? classLoader : new BundleClassLoader( this.bundle );
         this.capabilities = ApplicationHelper.getCapabilities( bundle );
     }
@@ -268,7 +273,7 @@ public final class ApplicationImpl
     @Override
     public boolean isOnThisNode()
     {
-        return true;
+        return this.onThisNode;
     }
 
     @Override
