@@ -1,8 +1,10 @@
 package com.enonic.xp.server.internal.deploy;
 
 import org.osgi.framework.BundleContext;
+import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.condition.Condition;
 
@@ -31,6 +33,8 @@ public class ApplicationDeployerManager
 
     private final DeployDirectoryWatcher deployDirectoryWatcher;
 
+    private ServiceRegistration<Condition> ready;
+
     @Activate
     public ApplicationDeployerManager( @Reference final StoredApplicationsDeployer storedApplicationsDeployer,
                                        @Reference final DeployDirectoryWatcher deployDirectoryWatcher )
@@ -43,10 +47,16 @@ public class ApplicationDeployerManager
     public void activate( final BundleContext bundleContext )
         throws Exception
     {
-        bundleContext.registerService( Condition.class, Condition.INSTANCE,
-                                       Dictionaries.of( Condition.CONDITION_ID, "com.enonic.xp.server.deploy.ready" ) );
+        ready = bundleContext.registerService( Condition.class, Condition.INSTANCE,
+                                               Dictionaries.of( Condition.CONDITION_ID, "com.enonic.xp.server.deploy.ready" ) );
         deployDirectoryWatcher.deploy();
         storedApplicationsDeployer.deploy();
+    }
+
+    @Deactivate
+    public void deactivate()
+    {
+        ready.unregister();
     }
 
     @Reference

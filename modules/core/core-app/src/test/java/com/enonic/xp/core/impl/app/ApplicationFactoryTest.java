@@ -16,6 +16,7 @@ import org.osgi.framework.Bundle;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
+import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.impl.app.resolver.ApplicationUrlResolver;
 import com.enonic.xp.core.impl.app.resolver.BundleApplicationUrlResolver;
 import com.enonic.xp.core.impl.app.resolver.MultiApplicationUrlResolver;
@@ -64,6 +65,18 @@ class ApplicationFactoryTest
         final Application app = new ApplicationFactory( nodeService ).create( bundle );
         assertNotNull( app );
         assertNull( app.getConfig() );
+    }
+
+    @Test
+    void create_app_excluded_by_filter()
+    {
+        final Bundle global = deploy( "app1", true, false );
+        final Bundle local = deploy( ApplicationHelper.toBundleLocation( ApplicationKey.from( "app2" ), true ), newBundle( "app2", true ).build() );
+        final ApplicationFactory factory = new ApplicationFactory( nodeService, key -> false );
+
+        assertFalse( factory.create( global ).isOnThisNode() );
+        assertTrue( factory.create( local ).isOnThisNode() );
+        assertTrue( new ApplicationFactory( nodeService ).create( global ).isOnThisNode() );
     }
 
     @Test

@@ -19,7 +19,17 @@ public class ApplicationFactoryServiceMock
     @Mock(stubOnly = true)
     private NodeService nodeService;
 
-    private final ApplicationFactory factory = new ApplicationFactory( nodeService );
+    private final ApplicationFactory factory;
+
+    public ApplicationFactoryServiceMock()
+    {
+        this( key -> true );
+    }
+
+    public ApplicationFactoryServiceMock( final AppFilterService appFilterService )
+    {
+        this.factory = new ApplicationFactory( nodeService, appFilterService );
+    }
 
     private final Map<Bundle, ApplicationAdaptor> map = new HashMap<>();
 

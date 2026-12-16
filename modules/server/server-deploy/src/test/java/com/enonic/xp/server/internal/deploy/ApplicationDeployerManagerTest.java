@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.osgi.framework.BundleContext;
+import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.condition.Condition;
 
 import com.enonic.xp.app.ApplicationService;
@@ -18,6 +19,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 class ApplicationDeployerManagerTest
 {
@@ -54,5 +57,19 @@ class ApplicationDeployerManagerTest
         var captor = ArgumentCaptor.forClass( Dictionary.class );
         verify( bundleContext ).registerService( same( Condition.class ), eq(Condition.INSTANCE), captor.capture());
         assertEquals( "com.enonic.xp.server.deploy.ready", captor.getValue().get( Condition.CONDITION_ID ) );
+    }
+
+    @Test
+    void deactivate_unregisters_the_ready_condition()
+        throws Exception
+    {
+        final BundleContext bundleContext = mock( BundleContext.class );
+        final ServiceRegistration<Condition> registration = mock( ServiceRegistration.class );
+        when( bundleContext.registerService( same( Condition.class ), eq( Condition.INSTANCE ), any() ) ).thenReturn( registration );
+        applicationDeployerManager.activate( bundleContext );
+
+        applicationDeployerManager.deactivate();
+
+        verify( registration ).unregister();
     }
 }

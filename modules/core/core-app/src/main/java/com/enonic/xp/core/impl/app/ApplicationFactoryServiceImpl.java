@@ -18,7 +18,6 @@ import org.slf4j.LoggerFactory;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.impl.app.resolver.ApplicationUrlResolver;
-import com.enonic.xp.core.impl.app.resolver.FilteredApplicationUrlResolver;
 import com.enonic.xp.core.internal.ApplicationBundleUtils;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeService;
@@ -36,15 +35,12 @@ public class ApplicationFactoryServiceImpl
 
     private final NodeService nodeService;
 
-    private final AppFilterService appFilterService;
-
     @Activate
     public ApplicationFactoryServiceImpl( final BundleContext context, @Reference final NodeService nodeService,
                                           @Reference final AppFilterService appFilterService )
     {
         this.nodeService = nodeService;
-        this.appFilterService = appFilterService;
-        this.factory = new ApplicationFactory( nodeService );
+        this.factory = new ApplicationFactory( nodeService, appFilterService );
 
         this.bundleTracker =
             new BundleTracker<>( context, Bundle.INSTALLED + Bundle.RESOLVED + Bundle.STARTING + Bundle.STOPPING + Bundle.ACTIVE,
@@ -108,8 +104,8 @@ public class ApplicationFactoryServiceImpl
         return findBundle( applicationKey ).map( factory::createInactiveUrlResolver );
     }
 
-    // an application the application filter of this cluster node excludes is listed here and nothing more: its persisted descriptor
-    // and icon are served, its schema is not, whether the application has a bundle on the other cluster nodes or is codeless
+    // an application without a bundle on this cluster node serves its persisted descriptor and schema: the codeless application,
+    // and an application whose bundle has not arrived here yet
     private Optional<ApplicationUrlResolver> findPersistedResolver( final ApplicationKey applicationKey )
     {
         final Node applicationNode =
@@ -118,10 +114,7 @@ public class ApplicationFactoryServiceImpl
         {
             return Optional.empty();
         }
-        final ApplicationUrlResolver resolver = ApplicationFactory.createPersistedSchemaResolver( applicationKey, nodeService );
-        return Optional.of( appFilterService.accept( applicationKey )
-                                ? resolver
-                                : new FilteredApplicationUrlResolver( resolver, () -> SchemaResourcePaths::isAppDescriptorOrIconPath ) );
+        return Optional.of( ApplicationFactory.createPersistedSchemaResolver( applicationKey, nodeService ) );
     }
 
     private Optional<Map.Entry<Bundle, ApplicationAdaptor>> findActiveEntry( final ApplicationKey applicationKey )

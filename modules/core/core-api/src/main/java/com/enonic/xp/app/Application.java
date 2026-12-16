@@ -121,7 +121,7 @@ public interface Application
 
     /**
      * Returns whether the application runs on this cluster node. An application the application filter of this node excludes
-     * does not run here and can neither be started nor stopped on this node.
+     * does not run here and cannot be started on this node.
      *
      * @return {@code true} when the application runs on this cluster node
      */

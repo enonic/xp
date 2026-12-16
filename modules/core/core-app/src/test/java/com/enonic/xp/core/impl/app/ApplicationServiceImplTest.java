@@ -55,6 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -89,10 +90,10 @@ class ApplicationServiceImplTest
     {
         final BundleContext bundleContext = getBundleContext();
 
-        this.applicationRegistry =
-            new ApplicationRegistryImpl( bundleContext, new ApplicationListenerHub(), new ApplicationFactoryServiceMock() );
-        this.eventPublisher = mock( EventPublisher.class );
         this.appFilterService = mock( AppFilterService.class );
+        this.applicationRegistry = new ApplicationRegistryImpl( bundleContext, new ApplicationListenerHub(),
+                                                                new ApplicationFactoryServiceMock( appFilterService ) );
+        this.eventPublisher = mock( EventPublisher.class );
 
         AppConfig appConfig = mock( AppConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
         AuditLogService auditLogService = mock( AuditLogService.class );
@@ -227,7 +228,9 @@ class ApplicationServiceImplTest
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
         when( appFilterService.accept( applicationKey ) ).thenReturn( false );
 
-        // the bundle is installed on the other cluster nodes: here the application is listed from its node, with the cluster started state
+        // the bundle is installed here like on the other cluster nodes, the filter keeps the application stopped
+        final Bundle bundle = deployAppBundle( "app1" );
+        applicationRegistry.registerApplication( bundle );
         final PropertyTree data = bundleNodeData();
         data.setBoolean( ApplicationPropertyNames.STARTED, true );
         when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "app1", data ) ) );
@@ -236,27 +239,17 @@ class ApplicationServiceImplTest
         assertEquals( 1, result.getSize() );
 
         final Application excluded = result.get( 0 );
-        assertInstanceOf( PersistedApplication.class, excluded );
-        assertEquals( applicationKey, excluded.getKey() );
+        assertSame( applicationRegistry.get( applicationKey ), excluded );
         assertFalse( excluded.isCodeless() );
         assertFalse( excluded.isOnThisNode() );
-        assertNull( excluded.getClassLoader() );
-        assertTrue( excluded.isStarted() );
+        assertNotNull( excluded.getClassLoader() );
+        assertFalse( excluded.isStarted() );
         assertFalse( excluded.isLocal() );
         assertFalse( excluded.isSystem() );
     }
 
     @Test
-    void list_reports_the_cluster_started_state_of_an_application_excluded_by_filter()
-    {
-        when( appFilterService.accept( ApplicationKey.from( "app1" ) ) ).thenReturn( false );
-        when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "app1", bundleNodeData() ) ) );
-
-        assertFalse( this.service.list().get( 0 ).isStarted() );
-    }
-
-    @Test
-    void list_skips_a_permitted_application_node_not_installed_on_this_node()
+    void list_skips_an_application_node_not_installed_on_this_node()
     {
         when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "app1", bundleNodeData() ) ) );
 
@@ -268,35 +261,33 @@ class ApplicationServiceImplTest
     {
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
         when( appFilterService.accept( applicationKey ) ).thenReturn( false );
-        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", bundleNodeData() ) );
+        applicationRegistry.registerApplication( deployAppBundle( "app1" ) );
 
         final Application result = this.service.get( applicationKey );
-        assertInstanceOf( PersistedApplication.class, result );
-        assertEquals( applicationKey, result.getKey() );
+        assertSame( applicationRegistry.get( applicationKey ), result );
         assertFalse( result.isCodeless() );
         assertFalse( result.isOnThisNode() );
-        assertEquals( applicationKey, this.service.getInstalledApplication( applicationKey ).getKey() );
+        assertSame( result, this.service.getInstalledApplication( applicationKey ) );
     }
 
     @Test
-    void start_and_stop_application_excluded_by_filter_throw()
+    void start_application_excluded_by_filter_throws()
     {
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
         when( appFilterService.accept( applicationKey ) ).thenReturn( false );
-        when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( "app1", bundleNodeData() ) );
+        final Bundle bundle = deployAppBundle( "app1" );
+        applicationRegistry.registerApplication( bundle );
 
         assertThatThrownBy( () -> this.service.startApplication( applicationKey ) ).isInstanceOf( ApplicationBundleException.class )
             .hasMessage( "Application app1 is not permitted on this instance" );
-        assertThatThrownBy( () -> this.service.stopApplication( applicationKey ) ).isInstanceOf( ApplicationBundleException.class )
-            .hasMessage( "Application app1 is not permitted on this instance" );
+        assertNotEquals( Bundle.ACTIVE, bundle.getState() );
 
         verify( this.repoService, never() ).updateStartedState( any(), Mockito.anyBoolean() );
         verifyNoEvents( ApplicationClusterEvents.start( applicationKey ) );
-        verifyNoEvents( ApplicationClusterEvents.stop( applicationKey ) );
     }
 
     @Test
-    void start_and_stop_installed_application_excluded_by_filter_change()
+    void stop_application_excluded_by_filter_stops_it_cluster_wide()
         throws Exception
     {
         final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
@@ -304,13 +295,32 @@ class ApplicationServiceImplTest
         applicationRegistry.registerApplication( bundle );
         bundle.start();
 
-        // installed before the filter changed: it runs here until the next start of the node, and is managed like any installed one
+        // started before the filter excluded it: stopped cluster-wide from this node, and not started here again
         when( appFilterService.accept( applicationKey ) ).thenReturn( false );
 
-        assertDoesNotThrow( () -> this.service.stopApplication( applicationKey ) );
-        assertEquals( Bundle.RESOLVED, bundle.getState() );
-        assertDoesNotThrow( () -> this.service.startApplication( applicationKey ) );
-        assertEquals( Bundle.ACTIVE, bundle.getState() );
+        this.service.stopApplication( applicationKey );
+
+        assertNotEquals( Bundle.ACTIVE, bundle.getState() );
+        verify( this.repoService ).updateStartedState( applicationKey, false );
+        verify( this.eventPublisher ).publish( argThat( new ApplicationEventMatcher( ApplicationClusterEvents.stop( applicationKey ) ) ) );
+        assertThatThrownBy( () -> this.service.startApplication( applicationKey ) ).isInstanceOf( ApplicationBundleException.class );
+    }
+
+    @Test
+    void start_event_for_application_excluded_by_filter_is_ignored()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+        final Bundle bundle = deployAppBundle( "app1" );
+        applicationRegistry.registerApplication( bundle );
+
+        // started on the other cluster nodes, kept stopped here
+        this.service.onEvent( remote( ApplicationClusterEvents.start( applicationKey ) ) );
+        assertNotEquals( Bundle.ACTIVE, bundle.getState() );
+        verify( this.eventPublisher, never() ).publish( argThat( new ApplicationEventMatcher( ApplicationEvents.started( applicationKey ) ) ) );
+
+        this.service.onEvent( remote( ApplicationClusterEvents.stop( applicationKey ) ) );
+        assertNotEquals( Bundle.ACTIVE, bundle.getState() );
     }
 
     @Test
@@ -1326,22 +1336,18 @@ class ApplicationServiceImplTest
     }
 
     @Test
-    void codeless_application_is_on_this_node_when_the_filter_accepts_it()
+    void codeless_application_is_on_this_node_whatever_the_filter_says()
     {
-        final ApplicationKey accepted = ApplicationKey.from( "accepted" );
         final ApplicationKey excluded = ApplicationKey.from( "excluded" );
         when( appFilterService.accept( excluded ) ).thenReturn( false );
-        when( this.repoService.getApplications() ).thenReturn(
-            Nodes.from( applicationNode( "accepted", persistedNodeData() ), applicationNode( "excluded", persistedNodeData() ) ) );
+        when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "excluded", persistedNodeData() ) ) );
 
-        final Applications result = this.service.list();
+        final Application result = this.service.list().get( 0 );
 
-        assertTrue( result.get( 0 ).isCodeless() );
-        assertTrue( result.get( 0 ).isOnThisNode() );
-        assertEquals( accepted, result.get( 0 ).getKey() );
-        assertTrue( result.get( 1 ).isCodeless() );
-        assertFalse( result.get( 1 ).isOnThisNode() );
-        assertEquals( excluded, result.get( 1 ).getKey() );
+        assertEquals( excluded, result.getKey() );
+        assertTrue( result.isCodeless() );
+        assertTrue( result.isOnThisNode() );
+        assertTrue( result.isStarted() );
     }
 
     @Test
@@ -1490,11 +1496,11 @@ class ApplicationServiceImplTest
         assertFalse( this.service.isLocalApplication( applicationKey1 ) );
         assertNotNull( this.service.getInstalledApplication( applicationKey1 ) );
 
-        // the excluded application is not installed here, it is listed from its node
-        assertNull( this.applicationRegistry.get( applicationKey2 ) );
+        // the excluded application is installed here too, the filter keeps it stopped
         final Application excluded = this.service.getInstalledApplication( applicationKey2 );
-        assertInstanceOf( PersistedApplication.class, excluded );
+        assertSame( this.applicationRegistry.get( applicationKey2 ), excluded );
         assertFalse( excluded.isCodeless() );
+        assertFalse( excluded.isOnThisNode() );
         assertFalse( excluded.isStarted() );
 
         verifyInstalledEvents( applicationKey1, node1.id(), never() );
@@ -1525,8 +1531,9 @@ class ApplicationServiceImplTest
 
         filteredService.installAllStoredApplications();
 
-        assertNull( registry.get( applicationKey ) );
-        assertTrue( filteredService.getInstalledApplication( applicationKey ).isStarted() );
+        // installed, and kept stopped by the filter whatever the cluster state says
+        assertNotNull( registry.get( applicationKey ) );
+        assertFalse( filteredService.getInstalledApplication( applicationKey ).isStarted() );
         verify( registry, never() ).start( applicationKey );
         verify( this.eventPublisher, never() ).publish( argThat( new ApplicationEventMatcher( ApplicationEvents.started( applicationKey ) ) ) );
     }
@@ -1702,7 +1709,12 @@ class ApplicationServiceImplTest
         applicationRegistry.configure( bundle3, mock( Configuration.class ) );
 
         service.deactivate();
-        assertThat( applicationRegistry.getAll() ).isEmpty();
+
+        // the launcher owns the system application: its bundle stays installed
+        assertThat( applicationRegistry.getAll() ).extracting( Application::getKey ).containsExactly( ApplicationKey.from( "systemApp" ) );
+        assertEquals( Bundle.UNINSTALLED, bundle1.getState() );
+        assertEquals( Bundle.UNINSTALLED, bundle2.getState() );
+        assertEquals( Bundle.ACTIVE, bundle3.getState() );
     }
 
     @Test
