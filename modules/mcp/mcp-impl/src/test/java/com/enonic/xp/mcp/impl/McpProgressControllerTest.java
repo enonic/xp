@@ -10,7 +10,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.enonic.xp.descriptor.DescriptorKey;
+import com.enonic.xp.mcp.McpInvocation;
 import com.enonic.xp.resource.ResourceKey;
+import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.testing.ScriptTestSupport;
 
 import io.modelcontextprotocol.modern.McpSchema.CallToolOutcome;
@@ -32,10 +34,15 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @NullMarked
-class McpProgressControllerTest
+public class McpProgressControllerTest
     extends ScriptTestSupport
 {
     private final McpSyncNotifier notifier = mock( McpSyncNotifier.class );
+
+    public McpInvocation currentInvocation()
+    {
+        return McpInvocationScope.current();
+    }
 
     @ParameterizedTest
     @ValueSource(ints = {1, 3, 5})
@@ -72,14 +79,11 @@ class McpProgressControllerTest
     }
 
     @Test
-    void fixture_accepts_omitted_third_argument()
+    void fixture_accepts_only_the_arguments_object_outside_an_invocation()
     {
-        final var binding = McpToolAdapter.bind( tool(), ( name, arguments ) -> runScript( "/mcp/progress/progress.js" )
-            .executeBound( exports -> exports.executeMethod( "execute", name, arguments ).getMap() ) );
-        final var response = binding.handler().call( mock( McpRequestContext.class ), request( Map.of( "steps", 1 ) ) );
-
-        assertThat( response ).isInstanceOf( McpSyncResponse.Result.class );
-        assertResult( ( (McpSyncResponse.Result<CallToolOutcome>) response ).result(), 1, false );
+        final var result = runScript( "/mcp/tool/progress/progress.js" ).executeBound(
+            exports -> exports.executeMethod( "execute", new McpArguments( Map.of( "steps", 1 ) ) ).getMap() );
+        assertResult( McpToolAdapter.toResult( result ), 1, false );
         verifyNoInteractions( notifier );
     }
 
@@ -109,17 +113,18 @@ class McpProgressControllerTest
 
     private McpSyncTool binding()
     {
-        return McpToolAdapter.bind( tool(), ( name, arguments ) -> runScript( "/mcp/progress/progress.js" ).executeBound(
-            exports -> exports.executeMethod( "execute", name, arguments, McpInvocationScope.current() ).getMap() ) );
+        return McpToolAdapter.bind( tool(), ( name, arguments ) -> runScript( "/mcp/tool/progress/progress.js" ).executeBound(
+            exports -> exports.executeMethod( "execute", new McpArguments( arguments ) ).getMap() ) );
     }
 
     private Tool tool()
     {
         final var key = DescriptorKey.from( "myapplication:progress" );
-        final var source = loadResource( ResourceKey.from( key.getApplicationKey(), "/mcp/progress/progress.yaml" ) ).readString();
-        final var group = YmlMcpDescriptorParser.parse( source, key );
-        assertThat( group.tools() ).hasSize( 1 );
-        return group.tools().getFirst();
+        final var source = loadResource( ResourceKey.from( key.getApplicationKey(), "/mcp/tool/progress/progress.yaml" ) ).readString();
+        final var loaded = YmlMcpDescriptorParser.parse( source, key );
+        assertThat( loaded.tool().name() ).isEqualTo( key.getName() );
+        assertThat( loaded.descriptor().getAllowedPrincipals() ).containsExactly( PrincipalKey.from( "role:system.authenticated" ) );
+        return loaded.tool();
     }
 
     private static CallToolRequest request( final Map<String, @Nullable Object> arguments )

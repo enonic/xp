@@ -38,7 +38,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -53,9 +52,9 @@ class McpToolExecutorImplTest
 {
     private static final Pattern ERROR_ID = Pattern.compile( "MCP tool execution failed \\(error id ([0-9a-f]{8})\\)" );
 
-    private static final DescriptorKey KEY = DescriptorKey.from( "contributing.app:group" );
+    private static final DescriptorKey KEY = DescriptorKey.from( "contributing.app:local_name" );
 
-    private static final ResourceKey CONTROLLER = ResourceKey.from( "contributing.app:/mcp/group/group.js" );
+    private static final ResourceKey CONTROLLER = ResourceKey.from( "contributing.app:/mcp/tool/local_name/local_name.js" );
 
     private static final ApplicationKey CALLER = ApplicationKey.from( "caller.app" );
 
@@ -92,11 +91,10 @@ class McpToolExecutorImplTest
         } );
         when( boundExports.getScript() ).thenReturn( CONTROLLER );
         when( boundExports.hasMethod( "execute" ) ).thenReturn( true );
-        when( boundExports.executeMethod( eq( "execute" ), eq( "local_name" ), sameArguments(), any( McpInvocation.class ) ) )
+        when( boundExports.executeMethod( eq( "execute" ), sameArguments() ) )
             .thenAnswer( invocation -> {
                 assertThat( BOUND.isBound() ).isTrue();
                 assertToolRequest();
-                assertThat( invocation.<McpInvocation>getArgument( 3 ) ).isSameAs( McpInvocationScope.current() );
                 return value;
             } );
         when( value.isObject() ).thenReturn( true );
@@ -117,30 +115,29 @@ class McpToolExecutorImplTest
         verify( scripts ).execute( CONTROLLER );
         verify( exports ).executeBound( any() );
         verify( exports, never() ).hasMethod( any() );
-        verify( exports, never() ).executeMethod( any(), any(), any(), any() );
-        verify( boundExports ).executeMethod( eq( "execute" ), eq( "local_name" ), sameArguments(), same( McpInvocationScope.current() ) );
+        verify( exports, never() ).executeMethod( any(), any( Object[].class ) );
+        verify( boundExports ).executeMethod( eq( "execute" ), sameArguments() );
         verify( value ).getMap();
         assertThat( BOUND.isBound() ).isFalse();
         assertThat( arguments ).containsEntry( "message", "hello" ).containsEntry( "nullable", null );
     }
 
     @Test
-    void passes_active_invocation_as_third_controller_argument()
+    void keeps_invocation_active_during_controller_execution()
     {
         final var context = mock( McpRequestContext.class );
         when( context.progressToken() ).thenReturn( "client-token" );
         final var notifier = mock( McpSyncNotifier.class );
         final var helper = new AtomicReference<McpInvocation>();
         doAnswer( invocation -> {
-            final McpInvocation current = invocation.getArgument( 3 );
-            assertThat( current ).isSameAs( McpInvocationScope.current() );
+            final var current = McpInvocationScope.current();
             assertThat( current.isProgressSupported() ).isTrue();
             assertThat( BOUND.isBound() ).isTrue();
             assertToolRequest();
             helper.set( current );
             current.progress( 1, "controller" );
             return value;
-        } ).when( boundExports ).executeMethod( eq( "execute" ), eq( "local_name" ), sameArguments(), any( McpInvocation.class ) );
+        } ).when( boundExports ).executeMethod( eq( "execute" ), sameArguments() );
         inRequest( () -> {
             final var response = McpInvocationScope.respond( context, () -> {
                 assertThat( execute() ).isSameAs( result );
@@ -170,16 +167,16 @@ class McpToolExecutorImplTest
         when( boundExports.hasMethod( "execute" ) ).thenReturn( false );
 
         inRequest( () -> assertThatThrownBy( this::execute ).isInstanceOf( IllegalArgumentException.class )
-            .hasMessage( "MCP controller " + CONTROLLER + " must export execute(name, args)" ) );
+            .hasMessage( "MCP controller " + CONTROLLER + " must export execute(args)" ) );
 
-        verify( boundExports, never() ).executeMethod( any(), any(), any(), any() );
+        verify( boundExports, never() ).executeMethod( any(), any( Object[].class ) );
         verifyNoInteractions( value );
     }
 
     @Test
     void rejects_null_return_and_restores_request()
     {
-        doReturn( null ).when( boundExports ).executeMethod( eq( "execute" ), eq( "local_name" ), sameArguments(), any( McpInvocation.class ) );
+        doReturn( null ).when( boundExports ).executeMethod( eq( "execute" ), sameArguments() );
 
         assertInvalidReturn();
         verifyNoInteractions( value );
@@ -221,7 +218,7 @@ class McpToolExecutorImplTest
             assertThat( BOUND.isBound() ).isTrue();
             assertToolRequest();
             throw failure;
-        } ).when( boundExports ).executeMethod( eq( "execute" ), eq( "local_name" ), sameArguments(), any( McpInvocation.class ) );
+        } ).when( boundExports ).executeMethod( eq( "execute" ), sameArguments() );
 
         inRequest( () -> assertThatThrownBy( this::execute ).isSameAs( failure ) );
 
@@ -269,7 +266,7 @@ class McpToolExecutorImplTest
         assertThat( PortalRequestAccessor.get() ).isNull();
         assertThat( temporary.get() ).isNotNull();
         assertThat( temporary.get().getApplicationKey() ).isNull();
-        verify( boundExports ).executeMethod( eq( "execute" ), eq( "local_name" ), sameArguments(), same( McpInvocationScope.current() ) );
+        verify( boundExports ).executeMethod( eq( "execute" ), sameArguments() );
     }
 
     @Test
@@ -277,7 +274,7 @@ class McpToolExecutorImplTest
     {
         final var temporary = captureTemporaryRequest();
         final var failure = new IllegalStateException( "script failure" );
-        doThrow( failure ).when( boundExports ).executeMethod( eq( "execute" ), eq( "local_name" ), sameArguments(), any( McpInvocation.class ) );
+        doThrow( failure ).when( boundExports ).executeMethod( eq( "execute" ), sameArguments() );
         assertThat( PortalRequestAccessor.get() ).isNull();
 
         assertThatThrownBy( this::execute ).isSameAs( failure );
@@ -310,7 +307,7 @@ class McpToolExecutorImplTest
     {
         when( boundExports.hasMethod( "execute" ) ).thenReturn( false );
 
-        assertGenericToolError( "MCP controller " + CONTROLLER + " must export execute(name, args)" );
+        assertGenericToolError( "MCP controller " + CONTROLLER + " must export execute(args)" );
     }
 
     @Test
@@ -328,7 +325,7 @@ class McpToolExecutorImplTest
 
     private Map<String, @Nullable Object> execute()
     {
-        return executor.execute( KEY, "local_name", arguments );
+        return executor.execute( KEY, arguments );
     }
 
     private void assertInvalidReturn()
@@ -341,7 +338,7 @@ class McpToolExecutorImplTest
     {
         final var log = mock( Logger.class );
         final var binding = McpToolAdapter.bind( Tool.builder( "local_name", Map.of( "type", "object" ) ).build(),
-                                                 ( name, ignored ) -> executor.execute( KEY, name, arguments ), log );
+                                                 ( name, ignored ) -> executor.execute( KEY, arguments ), log );
 
         final var response = binding.handler().call( mock( McpRequestContext.class ), CallToolRequest.builder( "local_name" ).build() );
 

@@ -7,45 +7,45 @@ Public APIs live in `core:core-api`, in `com.enonic.xp.mcp`. Resource discovery 
 ```text
 src/main/resources/
   mcp/
-    example/
-      example.yaml
-      example.js
+    tool/
+      echo/
+        echo.yaml
+        echo.js
 ```
 
-A group is identified by its application key and directory name. Discovery requires a YAML descriptor. `.yaml` takes precedence over `.yml`. JavaScript alone contributes no tools. Groups are returned in name order; tools retain declaration order.
+A tool is identified by its application key and directory name. Discovery requires a YAML descriptor. `.yaml` takes precedence over `.yml`. JavaScript alone contributes no tools. Tools are returned in name order.
 
 ```yaml
-kind: MCP
+kind: MCPTool
 allow:
   - role:example.reader
-tools:
-  - name: echo
-    title: Echo a message
-    description: Return the supplied message.
-    scope: com.example.echo:run
-    inputSchema:
-      type: object
-      properties:
-        message:
-          type: string
-      required: [message]
-      additionalProperties: false
-    outputSchema:
-      type: object
-      properties:
-        message:
-          type: string
-      required: [message]
-      additionalProperties: false
-    annotations:
-      readOnlyHint: true
-      idempotentHint: true
-      openWorldHint: false
+title: Echo a message
+description: Return the supplied message.
+scope: com.example.echo:run
+inputSchema:
+  type: object
+  properties:
+    message:
+      type: string
+  required: [message]
+  additionalProperties: false
+outputSchema:
+  type: object
+  properties:
+    message:
+      type: string
+  required: [message]
+  additionalProperties: false
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+  openWorldHint: false
+
 ```
 
-`kind` is optional and has the value `MCP` when present. `tools` is required and may be empty. `allow` contains XP principal keys and defaults to an empty declaration when omitted. Permission enforcement belongs to iteration 2.
+`kind` is optional and has the value `MCPTool` when present. `allow` contains XP principal keys and defaults to an empty declaration when omitted. Permission enforcement belongs to iteration 2.
 
-YAML tool definitions bind directly to the official SDK's `Tool` type. Supported MCP fields, JSON Schemas, `_meta` and nested JSON nulls are retained by SDK deserialization. Unknown tool fields follow the SDK's deserialization behavior. Local tool names contain 1–128 ASCII letters, digits, dots, underscores or hyphens and are unique within the group. `inputSchema` is a required object; an optional `outputSchema` is an object. Descriptor loading validates schemas through the SDK; argument and output validation occurs during invocation.
+Each directory defines one tool. Its directory name supplies the tool name and must be a valid XP descriptor name of up to 63 characters. Omit `name` and the `tools` wrapper. `inputSchema` is a required object; an optional `outputSchema` is an object. Descriptor loading validates schemas through the SDK; argument and output validation occurs during invocation.
 
 The optional `scope` field names one ID from XP's scope registry. For example, declare `run` in `com.example.echo`'s application descriptor (`enonic.yaml` or `application.yaml`):
 
@@ -61,13 +61,7 @@ A grant satisfies the tool’s scope directly or through a scope that includes i
 The controller exports:
 
 ```javascript
-exports.execute = function (name, args) {
-    if (name !== 'echo') {
-        return {
-            content: [{type: 'text', text: 'Unsupported declared tool: ' + name}],
-            isError: true
-        };
-    }
+exports.execute = function (args) {
     const result = {message: args.message};
     return {
         content: [{type: 'text', text: JSON.stringify(result)}],
@@ -76,7 +70,7 @@ exports.execute = function (name, args) {
 };
 ```
 
-`name` is the local tool name; `args` contains validated arguments as a plain JavaScript object on both script engines: nested objects, arrays and explicit `null` values, including `null` array items, are preserved, so `JSON.stringify(args)` and `Object.keys(args)` work. Numbers arrive as JavaScript numbers; integers beyond ±2^53 lose precision as they would in `JSON.parse`, so tools that take 64-bit identifiers declare them as strings. Java collection methods such as `get` or `size` are not available on `args` or its nested values. Completed results use standard MCP content, optional `structuredContent`, `isError` and metadata. Controllers omit protocol-owned `resultType`; the SDK supplies the completion discriminator. The protocol adapter owns JSON-RPC and revision-specific fields. Script dispatch invokes the declared controller through `PortalScriptService`, with conversion to a plain result map inside a bound script execution. Result conversion has two limits on both engines: a property whose value is `undefined` arrives as `null`, and `null` or `undefined` items inside returned arrays are dropped. Controllers omit such properties and keep `null` out of returned arrays. The `/api/system:mcp` Universal API delegates HTTP/JSON handling to the SDK transport.
+`args` contains validated arguments as a plain JavaScript object on both script engines: nested objects, arrays and explicit `null` values, including `null` array items, are preserved, so `JSON.stringify(args)` and `Object.keys(args)` work. Numbers arrive as JavaScript numbers; integers beyond ±2^53 lose precision as they would in `JSON.parse`, so tools that take 64-bit identifiers declare them as strings. Java collection methods such as `get` or `size` are not available on `args` or its nested values. Completed results use standard MCP content, optional `structuredContent`, `isError` and metadata. Controllers omit protocol-owned `resultType`; the SDK supplies the completion discriminator. The protocol adapter owns JSON-RPC and revision-specific fields. Script dispatch invokes the declared controller through `PortalScriptService`, with conversion to a plain result map inside a bound script execution. Result conversion has two limits on both engines: a property whose value is `undefined` arrives as `null`, and `null` or `undefined` items inside returned arrays are dropped. Controllers omit such properties and keep `null` out of returned arrays. The `/api/system:mcp` Universal API delegates HTTP/JSON handling to the SDK transport.
 
 ## Tool errors
 
@@ -92,10 +86,10 @@ JSON-RPC protocol errors remain for invalid requests, invalid parameters, unknow
 
 ## Invocation progress
 
-Controllers may accept an optional third argument: `execute(name, args, context)`. Existing two-argument controllers continue to work. `context` implements the SDK-independent `McpInvocation` API in `core-api`; SDK integration remains in `mcp-impl`.
+Controllers may accept an optional second argument: `execute(args, context)`. `context` implements the SDK-independent `McpInvocation` API in `core-api`; SDK integration remains in `mcp-impl`.
 
 ```javascript
-exports.execute = function (name, args, context) {
+exports.execute = function (args, context) {
     context.progress(0, args.steps, 'Starting');
     for (let step = 1; step <= args.steps; step++) {
         context.progress(step, args.steps, 'Step ' + step);
@@ -124,22 +118,22 @@ The deferred streaming body captures XP caller context and a separate portal-req
 
 The SDK owns wire-stream cancellation and cleanup. Completion and exceptions deactivate the helper. A disconnected client receives no subsequent frames on the closed stream; disconnect does not guarantee immediate controller cancellation or immediate changes to `isProgressSupported()`. Enforced deadlines, cancellation and rate/budget controls remain iteration 2 in #12639.
 
-Test-only YAML/controller resources live under `src/test/resources/mcp/progress`, `src/test/resources/mcp/failing` holds a controller that returns an error result, throws a JavaScript error, or calls Java code that throws, and `src/test/resources/mcp/args` holds a controller that reports how arguments and returned values convert. They contribute no production tools or app dependency. The fixture exercises the actual JavaScript helper, schemas and final result. Latch-controlled HTTP peers cover an operation that remains running while progress is read, concurrent callers, exact SSE frames, error completion, disconnect and catalog-subscription separation. The module runs its fixtures on both configured XP script engines through `test` and `testGraalJs`. Local `testGraalJs` runs on a JDK whose GraalVM and Truffle versions do not match need `JAVA_TOOL_OPTIONS="-Dtruffle.UseFallbackRuntime=true"`.
+Test-only YAML/controller resources live under `src/test/resources/mcp/tool/progress`, `src/test/resources/mcp/tool/failing` holds a controller that returns an error result, throws a JavaScript error, or calls Java code that throws, and `src/test/resources/mcp/tool/args` holds a controller that reports how arguments and returned values convert. They contribute no production tools or app dependency. The fixture exercises the actual JavaScript helper, schemas and final result. Latch-controlled HTTP peers cover an operation that remains running while progress is read, concurrent callers, exact SSE frames, error completion, disconnect and catalog-subscription separation. The module runs its fixtures on both configured XP script engines through `test` and `testGraalJs`. Local `testGraalJs` runs on a JDK whose GraalVM and Truffle versions do not match need `JAVA_TOOL_OPTIONS="-Dtruffle.UseFallbackRuntime=true"`.
 
 ## Descriptor discovery API
 
-- `McpDescriptorService.getByKey` returns an optional group.
+- `McpDescriptorService.getByKey` returns an optional tool descriptor.
 - `getByApplication` returns an immutable collection, including an empty collection for apps without contributions.
 - `getControllerResourceKey` resolves the conventional controller path without requiring the resource to exist.
-- `McpDescriptor` contains only application/group identity and declared principals in `core-api`.
-- Internal `LoadedMcpGroup` contains that metadata and an immutable ordered list of SDK `Tool` instances in `mcp-impl`.
-- `McpDescriptorServiceImpl.getLoadedByKey` and `getLoadedByApplication` expose cached loaded groups to the implementation layer. Public descriptor access projects metadata from those same groups.
+- `McpDescriptor` contains only application/tool identity and declared principals in `core-api`.
+- Internal `LoadedMcpTool` contains that metadata and one SDK `Tool` in `mcp-impl`.
+- `McpDescriptorServiceImpl.getLoadedByKey` and `getLoadedByApplication` expose cached loaded tools to the implementation layer. Public descriptor access projects metadata from those same tools.
 
-Discovery uses XP's `DescriptorKeyLocator` and `ResourceService` resource processing. YAML loading uses the shared `YmlParserBase` from `core-schema`, with strict parsing enabled for MCP descriptors. The shared parser binds group properties and SDK tools directly. A Jackson mixin requires tool name and input schema during loading, and the SDK validates the JSON Schemas. Parsing failures identify the descriptor resource. Resource caching and invalidation are delegated to the existing resource infrastructure.
+Discovery uses XP's `DescriptorKeyLocator` and `ResourceService` resource processing. YAML loading uses the shared `YmlParserBase` from `core-schema`, with strict parsing enabled for MCP descriptors. XP supplies the tool name, requires an input schema and validates JSON Schemas through the SDK. Parsing failures identify the descriptor resource. Resource caching and invalidation are delegated to the existing resource infrastructure.
 
 ## Official Java SDK integration
 
-`mcp-impl` uses official Java SDK **2.2.0** through `mcp-core` and `mcp-json-jackson2`, matching XP's Jackson 2 stack. SDK classes remain internal to this module; `core-api` exposes XP group metadata with no SDK dependency. There is no parallel XP tool-definition model or map-to-tool conversion. YAML deserialization creates SDK tools once through XP's resource-processing path. Local name checks and SDK schema validation happen while loading the group.
+`mcp-impl` uses official Java SDK **2.2.0** through `mcp-core` and `mcp-json-jackson2`, matching XP's Jackson 2 stack. SDK classes remain internal to this module; `core-api` exposes XP tool metadata with no SDK dependency. There is no parallel XP tool-definition model or map-to-tool conversion. YAML deserialization creates SDK tools once through XP's resource-processing path. Local name checks and SDK schema validation happen while loading the tool.
 
 `McpToolAdapter` uses the SDK's modern `Tool`, `CallToolRequest`, `CallToolResult` and `McpSyncTool` contracts for the `2026-07-28` revision. Invocation binding retains the loaded SDK `Tool` instance. The adapter converts plain JavaScript controller results into SDK results using SDK polymorphic content types and binds callbacks to SDK handlers. SDK schema validation checks arguments and declared structured output. Content-only error results are supported; any structured error data must conform to the declared output schema. Explicit JSON null structured data is supported when the schema allows it. Runtime exceptions and `ResourceError`s thrown by the callback become generic `isError` results with a logged error id, as described in [Tool errors](#tool-errors); SDK protocol exceptions thrown by the callback propagate to the SDK.
 
@@ -151,15 +145,15 @@ The runtime includes the SDK's OSGi bundles and required dependencies. Reactor i
 
 The built-in API is available at `/api/system:mcp` on XP's web connector and requires no site or webapp. It supports protocol revision `2026-07-28` through the official SDK server and servlet transport. The endpoint retains the SDK's default Origin checks and requires an XP-issued bearer access token for the exact external MCP URI. Discovery, tool listing, subscriptions and tools without a declared scope require no OAuth scope. A scoped tool requires its declared scope. XP roles and content permissions remain those of the signed-in caller. An XP browser session can sign the user in during consent; each MCP request needs the bearer token. Tools execute with the signed-in caller's XP permissions.
 
-`McpCatalog` discovers contributions from started installed apps through the descriptor service and owns an immutable ordered group snapshot plus one shared SDK change feed. Apps and groups are sorted by name; tools retain descriptor order. An installation with no contributions has an empty catalog. A scan rebuilds the snapshot from current app/resource state and publishes it. `McpCatalog` scans once on activation; `McpCatalogMonitor` triggers further scans on its own activation, on its schedule and on application events. Lists, lookups and calls read the snapshot published by the last scan; they take no lock and start no scan. Lifecycle monitoring publishes tool-list changes as described below. An application whose descriptors fail to load, or whose public tool names are oversized or duplicated, is excluded from the snapshot as a whole; all other applications keep listing and serving their tools.
+`McpCatalog` discovers contributions from started installed apps through the descriptor service and owns an immutable ordered tool snapshot plus one shared SDK change feed. Apps and tools are sorted by name. An installation with no contributions has an empty catalog. A scan rebuilds the snapshot from current app/resource state and publishes it. `McpCatalog` scans once on activation; `McpCatalogMonitor` triggers further scans on its own activation, on its schedule and on application events. Lists, lookups and calls read the snapshot published by the last scan; they take no lock and start no scan. Lifecycle monitoring publishes tool-list changes as described below. An application whose descriptors fail to load, or whose public tool names are oversized or duplicated, is excluded from the snapshot as a whole; all other applications keep listing and serving their tools.
 
-`McpToolCatalog` implements the SDK tool repository. It projects the shared groups into namespaced definitions and caches SDK bindings by snapshot identity. Equal group content retains the same snapshot, including when the descriptor service returns new equivalent instances. Repeated lookups reuse bindings and avoid repeated schema validation during binding. Bindings are rebuilt when a scan publishes a new snapshot. Requests racing on a new snapshot may each rebuild them; every rebuild yields equivalent bindings, and a later request rebuilds again if an older result was kept. Bindings of an excluded application leave the cache with its tools: a lookup of their names returns the unknown-tool protocol error, and a retained binding reports the tool as no longer available.
+`McpToolCatalog` implements the SDK tool repository. It projects the shared tools into namespaced definitions and caches SDK bindings by snapshot identity. Equal tool content retains the same snapshot, including when the descriptor service returns new equivalent instances. Repeated lookups reuse bindings and avoid repeated schema validation during binding. Bindings are rebuilt when a scan publishes a new snapshot. Requests racing on a new snapshot may each rebuild them; every rebuild yields equivalent bindings, and a later request rebuilds again if an older result was kept. Bindings of an excluded application leave the cache with its tools: a lookup of their names returns the unknown-tool protocol error, and a retained binding reports the tool as no longer available.
 
-`McpServerFactory` composes the SDK features, JSON mapper, schema validator, shared change publisher and servlet transport. `McpUniversalApiHandler` owns XP HTTP bridging and transport shutdown. Future prompt and resource repositories can consume the same group discovery and change feed, with explicit SDK feature registration in the factory. Their descriptor sections and execution contracts remain future work.
+`McpServerFactory` composes the SDK features, JSON mapper, schema validator, shared change publisher and servlet transport. `McpUniversalApiHandler` owns XP HTTP bridging and transport shutdown. Future prompt and resource repositories can consume the same tool discovery and change feed, with explicit SDK feature registration in the factory. Their descriptor sections and execution contracts remain future work.
 
-Public names use `encode(application)__encode(group)__encode(localName)`. ASCII letters, digits, dots and hyphens are preserved; `_` becomes `_u`; other UTF-16 code units become `_xhhhh` with four lowercase hexadecimal digits. This keeps component boundaries unambiguous. A name longer than 128 characters excludes its application; the logged warning instructs to shorten the contributing names. For example, the Chuck Norris app contributes `com.enonic.app.chucknorris__chucknorris__fact`.
+Public names use `encode(application)__encode(localName)`. ASCII letters, digits, dots and hyphens are preserved; `_` becomes `_u`; other UTF-16 code units become `_xhhhh` with four lowercase hexadecimal digits. This keeps component boundaries unambiguous. A name longer than 128 characters excludes its application; the logged warning instructs to shorten the contributing names. For example, the Chuck Norris app contributes `com.enonic.app.chucknorris__fact`.
 
-Calls resolve the public name to the original group and local tool name, validate arguments, and invoke `execute(localName, args, context)` through the app's controller. Controllers must exist, export `execute`, and return an object. The SDK adapter validates MCP results and declared structured output. Script errors and execution exceptions return generic `isError` results with a logged error id, as described in [Tool errors](#tool-errors). The originating portal request is rebound during deferred response serialization; the contributing app is selected for controller execution and the previous app is restored in a `finally` block. XP caller identity is preserved, with no administrator elevation.
+Calls resolve the public name to the descriptor key, validate arguments, and invoke `execute(args, context)` through the app's controller. Controllers must exist, export `execute`, and return an object. The SDK adapter validates MCP results and declared structured output. Script errors and execution exceptions return generic `isError` results with a logged error id, as described in [Tool errors](#tool-errors). The originating portal request is rebound during deferred response serialization; the contributing app is selected for controller execution and the previous app is restored in a `finally` block. XP caller identity is preserved, with no administrator elevation.
 
 Tests inject an SDK echo repository into the handler; no echo registration or fixture dependency ships in the production catalog. The separately installed Chuck Norris app is the initial real contribution for manual integration checks.
 
@@ -215,7 +209,7 @@ From the client, run `tools/list` and `tools/call` with the same bearer token. W
 
 `McpCatalogMonitor` refreshes the shared catalog on XP application install, start, stop and uninstall events. A single daemon also scans every second to observe app upgrades and development resource edits without an application event. XP's native descriptor/resource caching provides resource invalidation. Requests read the snapshot from the last scan, so a change becomes visible after the next monitor scan (about one second) or the lifecycle event that triggers one. No script runs during a scan.
 
-The shared catalog compares complete ordered SDK tool definitions qualified by descriptor identity. Additions, removals, schema changes and metadata changes publish `ServerChange.ToolsListChanged` through the SDK's in-memory `McpChangeFeed`. Identical definitions produce no notification. The group snapshot and observed definition list are updated before publishing. Group permission metadata and empty-group changes update the shared snapshot without a tool-list notification; permission enforcement remains iteration 2. A controller-only edit with unchanged tool definitions needs no list-change notification; script loading follows XP's normal resource lifecycle.
+The shared catalog compares complete ordered SDK tool definitions qualified by descriptor identity. Additions, removals, schema changes and metadata changes publish `ServerChange.ToolsListChanged` through the SDK's in-memory `McpChangeFeed`. Identical definitions produce no notification. The tool snapshot and observed definition list are updated before publishing. Tool permission metadata changes update the shared snapshot without a tool-list notification; permission enforcement remains iteration 2. A controller-only edit with unchanged tool definitions needs no list-change notification; script loading follows XP's normal resource lifecycle.
 
 Clients opt in with `subscriptions/listen` using `toolsListChanged: true` in the subscription filter. The SDK acknowledges the supported filter and sends `notifications/tools/list_changed` on that stream. Clients fetch `tools/list` again to obtain the updated definitions. Prompt/resource filters are not acknowledged; those features remain unavailable. Tool calls without progress tokens keep JSON responses. The existing XP Jetty dispatch servlet enables asynchronous requests, and the SDK owns stream framing, keep-alives, disconnect handling and graceful completion on MCP shutdown.
 
@@ -230,7 +224,7 @@ A contribution that fails to load or produces invalid public names excludes its 
 Use the separately installed Chuck Norris app (`enonic/app-chucknorris#68`) as the first real contribution. XP runtime and Guillotine have no dependency on it. Test-only echo repositories remain in test sources. #12630 was superseded by the Chuck Norris app task.
 
 1. Connect a local client supporting protocol `2026-07-28` and tool-list subscriptions. Fetch the initial tools list and confirm the subscription acknowledgment.
-2. Install/start the Chuck Norris app. Expect a tool-list change and refresh the list to find `com.enonic.app.chucknorris__chucknorris__fact`.
+2. Install/start the Chuck Norris app. Expect a tool-list change and refresh the list to find `com.enonic.app.chucknorris__fact`.
 3. Invoke the tool, then update its descriptor. Expect another change only when the advertised definition changes.
 4. Stop/uninstall the app. Expect a change, an empty list on an otherwise empty server, and an unknown-tool failure for a stale invocation.
 5. Repeat install/remove, including with two clients. Disconnect/reconnect one client and fetch the current list again. Verify other app contributions remain available. No XP source change, rebuild or restart is needed.
@@ -239,7 +233,7 @@ Record client/version, protocol, subscription acknowledgment, notifications, aut
 
 ## Delivery boundaries
 
-This slice implements group metadata, discovery, shared YAML loading directly into SDK tools, namespaced catalog, app script-controller execution, catalog lifecycle detection and the SDK-backed Universal API with JSON responses and tools-only subscription streams. Progress uses invocation-scoped SDK streaming notifications; the shared change feed serves catalog/resource changes. Iteration 2 adds endpoint authorization through XP OAuth (#12637). Tool-level authorization (#12638), exposure and budgets (#12639), production security verification (#12640), and broader subscriptions have separate tasks. Existing XP permissions remain intact. Echo exists only in test fixtures. HTTP integration tests exercise catalog and dispatch with mocked script exports; the recorded local-AI smoke run used an injected fixture. A real installed-app fact invocation remains a manual integration gate.
+This slice implements tool metadata, discovery, shared YAML loading directly into SDK tools, namespaced catalog, app script-controller execution, catalog lifecycle detection and the SDK-backed Universal API with JSON responses and tools-only subscription streams. Progress uses invocation-scoped SDK streaming notifications; the shared change feed serves catalog/resource changes. Iteration 2 adds endpoint authorization through XP OAuth (#12637). Tool-level authorization (#12638), exposure and budgets (#12639), production security verification (#12640), and broader subscriptions have separate tasks. Existing XP permissions remain intact. Echo exists only in test fixtures. HTTP integration tests exercise catalog and dispatch with mocked script exports; the recorded local-AI smoke run used an injected fixture. A real installed-app fact invocation remains a manual integration gate.
 
 Guillotine contributes through this same contract. Its controller invokes its internal `SchemaProvider` in-process, with no HTTP request and no `lib-guillotine-query` dependency.
 

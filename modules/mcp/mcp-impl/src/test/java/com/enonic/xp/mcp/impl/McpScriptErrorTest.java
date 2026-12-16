@@ -45,6 +45,13 @@ public class McpScriptErrorTest
 
     private final AtomicReference<McpInvocation> invocation = new AtomicReference<>();
 
+    public McpInvocation currentInvocation()
+    {
+        final var current = McpInvocationScope.current();
+        invocation.set( current );
+        return current;
+    }
+
     public void fail( final String kind )
         throws IOException
     {
@@ -100,11 +107,9 @@ public class McpScriptErrorTest
     {
         final var schema = Map.of( "type", "object", "properties", Map.of( "kind", Map.of( "type", "string" ) ), "required",
                                    List.of( "kind" ) );
-        return McpToolAdapter.bind( Tool.builder( "failing", schema ).build(), ( name, arguments ) -> {
-            invocation.set( McpInvocationScope.current() );
-            return runScript( "/mcp/failing/failing.js" ).executeBound(
-                exports -> exports.executeMethod( "execute", name, arguments, McpInvocationScope.current() ).getMap() );
-        }, log );
+        return McpToolAdapter.bind( Tool.builder( "failing", schema ).build(), ( name, arguments ) ->
+            runScript( "/mcp/tool/failing/failing.js" ).executeBound(
+                exports -> exports.executeMethod( "execute", new McpArguments( arguments ) ).getMap() ), log );
     }
 
     private void assertGenericError( final CallToolOutcome outcome, final String loggedDetail )

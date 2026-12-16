@@ -1,4 +1,4 @@
-exports.execute = function (name, args) {
+exports.execute = function (args) {
     var facts = {
         keys: Object.keys(args),
         types: {

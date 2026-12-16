@@ -86,25 +86,22 @@ public final class McpToolCatalog
     private Map<String, Entry> bind( final McpCatalog.Snapshot snapshot )
     {
         final var tools = new LinkedHashMap<String, Entry>();
-        for ( var group : snapshot.groups() )
+        for ( var entry : snapshot.tools() )
         {
-            final var key = group.descriptor().getKey();
-            for ( var tool : group.tools() )
-            {
-                final var publicTool = namespace( key, tool );
-                final var required = Optional.ofNullable( group.toolScopes().get( tool.name() ) );
-                final var binding = McpToolAdapter.bind( publicTool, ( name, arguments ) -> {
-                    final var current = loadTools().get( name );
-                    if ( current == null || !current.binding().definition().equals( publicTool ) || !current.scope().equals( required ) )
-                    {
-                        throw McpException.invalidParams( "MCP tool is no longer available: " + name );
-                    }
-                    return executor.execute( key, tool.name(), arguments );
-                } );
-                if ( tools.putIfAbsent( publicTool.name(), new Entry( binding, required ) ) != null )
+            final var key = entry.descriptor().getKey();
+            final var publicTool = namespace( key, entry.tool() );
+            final var required = entry.scope();
+            final var binding = McpToolAdapter.bind( publicTool, ( name, arguments ) -> {
+                final var current = loadTools().get( name );
+                if ( current == null || !current.binding().definition().equals( publicTool ) || !current.scope().equals( required ) )
                 {
-                    throw new IllegalArgumentException( "Duplicate public MCP tool " + publicTool.name() + " in " + key );
+                    throw McpException.invalidParams( "MCP tool is no longer available: " + name );
                 }
+                return executor.execute( key, arguments );
+            } );
+            if ( tools.putIfAbsent( publicTool.name(), new Entry( binding, required ) ) != null )
+            {
+                throw new IllegalArgumentException( "Duplicate public MCP tool " + publicTool.name() + " in " + key );
             }
         }
         return Collections.unmodifiableMap( tools );
@@ -112,7 +109,7 @@ public final class McpToolCatalog
 
     private static Tool namespace( final DescriptorKey key, final Tool tool )
     {
-        final var name = McpNames.qualify( key, tool.name() );
+        final var name = McpNames.qualify( key );
         return new Tool( name, tool.title(), tool.description(), tool.inputSchema(), tool.outputSchema(), tool.annotations(),
                          tool.meta(), tool.icons() );
     }

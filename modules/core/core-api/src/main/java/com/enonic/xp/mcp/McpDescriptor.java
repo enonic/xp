@@ -6,7 +6,7 @@ import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.security.PrincipalKeys;
 
 /**
- * Application-owned metadata for an MCP tool group.
+ * Application-owned metadata for an MCP tool.
  */
 public final class McpDescriptor
 {
@@ -15,9 +15,9 @@ public final class McpDescriptor
     private final PrincipalKeys allowedPrincipals;
 
     /**
-     * Creates the metadata for an MCP tool group.
+     * Creates the metadata for an MCP tool.
      *
-     * @param key application and local group key
+     * @param key application and local tool key
      * @param allowedPrincipals declared allowed principals, possibly empty
      * @throws NullPointerException if an argument is null
      */
@@ -30,7 +30,7 @@ public final class McpDescriptor
     /**
      * Gets the descriptor key.
      *
-     * @return application and local group key
+     * @return application and local tool key
      */
     public DescriptorKey getKey()
     {

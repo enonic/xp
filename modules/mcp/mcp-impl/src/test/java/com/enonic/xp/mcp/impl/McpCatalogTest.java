@@ -3,6 +3,7 @@ package com.enonic.xp.mcp.impl;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import io.modelcontextprotocol.modern.McpSchema.Tool;
 import io.modelcontextprotocol.modern.McpSchema.ToolAnnotations;
 import io.modelcontextprotocol.modern.server.feature.ServerChange;
 
+import static com.enonic.xp.mcp.impl.McpTestTools.loaded;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -55,19 +57,19 @@ class McpCatalogTest
     private final McpCatalog catalog = new McpCatalog( descriptors, applications, log );
 
     @Test
-    void discovers_started_applications_and_groups_in_order_and_preserves_tool_order()
+    void discovers_started_applications_and_tools_in_order()
     {
         final var installed = Applications.from( app( "z", true ), app( "stopped", false ), app( "a", true ) );
         when( applications.getInstalledApplications() ).thenReturn( installed );
-        groups( "a", group( "a:z", "last", "first" ), group( "a:a", "t" ) );
-        groups( "z", group( "z:g", "t" ) );
+        tools( "a", loaded( "a:last" ), loaded( "a:first" ), loaded( "a:a" ) );
+        tools( "z", loaded( "z:t" ) );
 
         catalog.refresh();
         final var snapshot = catalog.snapshot();
 
-        assertThat( snapshot.groups() ).extracting( group -> group.descriptor().getKey().toString() )
-            .containsExactly( "a:a", "a:z", "z:g" );
-        assertThat( snapshot.groups().get( 1 ).tools() ).extracting( Tool::name ).containsExactly( "last", "first" );
+        assertThat( snapshot.tools() ).extracting( entry -> entry.descriptor().getKey().toString() )
+            .containsExactly( "a:a", "a:first", "a:last", "z:t" );
+        assertThat( snapshot.tools() ).extracting( entry -> entry.tool().name() ).containsExactly( "a", "first", "last", "t" );
         final var order = inOrder( descriptors );
         order.verify( descriptors ).getLoadedByApplication( ApplicationKey.from( "a" ) );
         order.verify( descriptors ).getLoadedByApplication( ApplicationKey.from( "z" ) );
@@ -78,58 +80,57 @@ class McpCatalogTest
     void snapshot_reads_the_last_refresh_without_scanning()
     {
         started();
-        groups( "app", group( "app:g", "t" ) );
-        assertThat( catalog.snapshot().groups() ).isEmpty();
+        tools( "app", loaded( "app:t" ) );
+        assertThat( catalog.snapshot().tools() ).isEmpty();
         verifyNoInteractions( applications, descriptors );
 
         catalog.refresh();
         final var first = catalog.snapshot();
-        groups( "app", group( "app:g", "changed" ) );
+        tools( "app", loaded( "app:changed" ) );
         assertThat( catalog.snapshot() ).isSameAs( first );
-        assertThat( first.groups().getFirst().tools() ).extracting( Tool::name ).containsExactly( "t" );
+        assertThat( first.tools().getFirst().tool().name() ).isEqualTo( "t" );
         verify( applications ).getInstalledApplications();
         verify( descriptors ).getLoadedByApplication( ApplicationKey.from( "app" ) );
         verifyNoMoreInteractions( applications, descriptors );
 
         catalog.refresh();
-        assertThat( catalog.snapshot().groups().getFirst().tools() ).extracting( Tool::name ).containsExactly( "changed" );
+        assertThat( catalog.snapshot().tools().getFirst().tool().name() ).isEqualTo( "changed" );
     }
 
     @Test
     void activation_publishes_a_baseline_and_survives_a_failing_scan()
     {
         started();
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         catalog.activate();
-        assertThat( keys( catalog.snapshot() ) ).containsExactly( "app:g" );
+        assertThat( keys( catalog.snapshot() ) ).containsExactly( "app:t" );
 
         final var failure = new IllegalStateException( "applications unavailable" );
         when( applications.getInstalledApplications() ).thenThrow( failure );
         final var failing = new McpCatalog( descriptors, applications, log );
         assertDoesNotThrow( failing::activate );
-        assertThat( failing.snapshot().groups() ).isEmpty();
+        assertThat( failing.snapshot().tools() ).isEmpty();
         verify( log ).warn( anyString(), eq( failure ) );
     }
 
     @Test
-    void snapshots_copy_groups_and_are_immutable()
+    void snapshots_copy_tools_and_are_immutable()
     {
-        final var source = new ArrayList<>( List.of( group( "app:g", "t" ) ) );
+        final var source = new ArrayList<>( List.of( loaded( "app:t" ) ) );
         final var snapshot = new McpCatalog.Snapshot( source );
         source.clear();
-        assertThat( snapshot.groups() ).hasSize( 1 );
-        assertThatThrownBy( () -> snapshot.groups().clear() ).isInstanceOf( UnsupportedOperationException.class );
-        assertThatThrownBy( () -> snapshot.groups().getFirst().tools().clear() ).isInstanceOf( UnsupportedOperationException.class );
+        assertThat( snapshot.tools() ).hasSize( 1 );
+        assertThatThrownBy( () -> snapshot.tools().clear() ).isInstanceOf( UnsupportedOperationException.class );
     }
 
     @Test
     void reuses_snapshot_for_equal_content_from_new_descriptor_instances()
     {
         started();
-        groups( "app", group( "app:z", "t" ), group( "app:a", "t" ) );
+        tools( "app", loaded( "app:z" ), loaded( "app:a" ) );
         catalog.refresh();
         final var first = catalog.snapshot();
-        groups( "app", group( "app:a", "t" ), group( "app:z", "t" ) );
+        tools( "app", loaded( "app:a" ), loaded( "app:z" ) );
         catalog.refresh();
         assertThat( catalog.snapshot() ).isSameAs( first );
         catalog.refresh();
@@ -138,33 +139,24 @@ class McpCatalogTest
     }
 
     @Test
-    void metadata_and_empty_groups_update_snapshot_without_tools_notification()
+    void allow_changes_update_snapshot_without_tools_notification()
     {
         started();
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         catalog.refresh();
         final var first = catalog.snapshot();
         final var changes = new ArrayList<ServerChange>();
         final var subscription = catalog.changes().changes().subscribe( changes::add );
         try
         {
-            final var restricted = new LoadedMcpGroup(
-                new McpDescriptor( DescriptorKey.from( "app:g" ), PrincipalKeys.from( "role:system.admin" ) ), first.groups().getFirst().tools() );
-            groups( "app", restricted );
+            final var restricted = new LoadedMcpTool(
+                new McpDescriptor( DescriptorKey.from( "app:t" ), PrincipalKeys.from( "role:system.admin" ) ),
+                first.tools().getFirst().tool() );
+            tools( "app", restricted );
             catalog.refresh();
             final var metadata = catalog.snapshot();
             assertThat( metadata ).isNotSameAs( first );
-            assertThat( metadata.groups() ).containsExactly( restricted );
-            groups( "app", restricted, group( "app:empty" ) );
-            catalog.refresh();
-            final var added = catalog.snapshot();
-            assertThat( added ).isNotSameAs( metadata );
-            groups( "app", restricted, group( "app:renamed" ) );
-            catalog.refresh();
-            assertThat( catalog.snapshot() ).isNotSameAs( added );
-            groups( "app", restricted );
-            catalog.refresh();
-            assertThat( catalog.snapshot().groups() ).containsExactly( restricted );
+            assertThat( metadata.tools() ).containsExactly( restricted );
             assertThat( changes ).isEmpty();
         }
         finally
@@ -177,7 +169,7 @@ class McpCatalogTest
     void first_discovery_notifies_shared_feed_and_publishes_snapshot_before_notification()
     {
         started();
-        groups( "app", group( "app:g", "before" ) );
+        tools( "app", loaded( "app:before" ) );
         final var changes = new ArrayList<ServerChange>();
         final var observed = new ArrayList<McpCatalog.Snapshot>();
         assertThat( catalog.changes() ).isSameAs( catalog.changes() );
@@ -192,13 +184,13 @@ class McpCatalogTest
             assertThat( observed ).containsExactly( first );
             assertThat( observed.getFirst() ).isSameAs( first );
             catalog.refresh();
-            groups( "app", group( "app:g", "after" ) );
+            tools( "app", loaded( "app:after" ) );
             catalog.refresh();
             final var second = catalog.snapshot();
             assertThat( observed.getLast() ).isSameAs( second );
             when( applications.getInstalledApplications() ).thenReturn( Applications.empty() );
             catalog.refresh();
-            assertThat( catalog.snapshot().groups() ).isEmpty();
+            assertThat( catalog.snapshot().tools() ).isEmpty();
             catalog.refresh();
             assertThat( changes ).hasSize( 3 ).containsOnly( new ServerChange.ToolsListChanged() );
         }
@@ -221,7 +213,7 @@ class McpCatalogTest
             Tool.builder( "t", Map.of() ).annotations( ToolAnnotations.builder().readOnlyHint( true ).build() ).build(),
             Tool.builder( "t", Map.of() ).meta( Map.of( "value", 42 ) ).build(),
             Tool.builder( "t", Map.of() ).icons( List.of( Icon.builder( "https://example.com/icon.svg" ).build() ) ).build() );
-        groups( "app", loaded( "app:g", List.of( base ) ) );
+        tools( "app", loaded( "app", base ) );
         catalog.refresh();
         final var changes = new ArrayList<ServerChange>();
         final var subscription = catalog.changes().changes().subscribe( changes::add );
@@ -229,18 +221,18 @@ class McpCatalogTest
         {
             for ( var variant : variants )
             {
-                groups( "app", loaded( "app:g", List.of( variant ) ) );
+                tools( "app", loaded( "app", variant ) );
                 catalog.refresh();
-                groups( "app", loaded( "app:g", List.of( base ) ) );
+                tools( "app", loaded( "app", base ) );
                 catalog.refresh();
             }
-            groups( "app", loaded( "app:renamed", List.of( base ) ) );
+            tools( "app", loaded( "app:renamed" ) );
             catalog.refresh();
-            groups( "app", group( "app:renamed", "t", "u" ) );
+            tools( "app", loaded( "app:renamed" ), loaded( "app:u" ) );
             catalog.refresh();
-            groups( "app", group( "app:renamed", "u", "t" ) );
+            tools( "app", loaded( "app:u" ), loaded( "app:renamed" ) );
             catalog.refresh();
-            assertThat( changes ).hasSize( variants.size() * 2 + 3 ).containsOnly( new ServerChange.ToolsListChanged() );
+            assertThat( changes ).hasSize( variants.size() * 2 + 2 ).containsOnly( new ServerChange.ToolsListChanged() );
         }
         finally
         {
@@ -255,9 +247,9 @@ class McpCatalogTest
         final var removed = app( "removed", true );
         final var healthy = app( "healthy", true );
         when( applications.getInstalledApplications() ).thenReturn( Applications.from( broken, removed, healthy ) );
-        groups( "broken", group( "broken:g", "t" ) );
-        groups( "removed", group( "removed:g", "t" ) );
-        groups( "healthy", group( "healthy:g", "t" ) );
+        tools( "broken", loaded( "broken:t" ) );
+        tools( "removed", loaded( "removed:t" ) );
+        tools( "healthy", loaded( "healthy:t" ) );
         catalog.refresh();
         final var original = catalog.snapshot();
         final var changes = new ArrayList<ServerChange>();
@@ -267,22 +259,22 @@ class McpCatalogTest
             final var cause = new IllegalArgumentException( "broken descriptor" );
             when( descriptors.getLoadedByApplication( ApplicationKey.from( "broken" ) ) ).thenThrow( cause );
             assertDoesNotThrow( catalog::refresh );
-            assertThat( keys( catalog.snapshot() ) ).containsExactly( "healthy:g", "removed:g" );
+            assertThat( keys( catalog.snapshot() ) ).containsExactly( "healthy:t", "removed:t" );
             assertThat( changes ).hasSize( 1 );
             assertThat( warned( "broken" ) ).isSameAs( cause );
             when( removed.isStarted() ).thenReturn( false );
             catalog.refresh();
-            assertThat( keys( catalog.snapshot() ) ).containsExactly( "healthy:g" );
+            assertThat( keys( catalog.snapshot() ) ).containsExactly( "healthy:t" );
             assertThat( changes ).hasSize( 2 );
             catalog.refresh();
             assertThat( changes ).hasSize( 2 );
             verify( log, never() ).info( anyString(), any( Object.class ) );
-            groups( "broken", group( "broken:g", "fixed" ) );
+            tools( "broken", loaded( "broken:fixed" ) );
             catalog.refresh();
             final var recovered = catalog.snapshot();
             assertThat( recovered ).isNotSameAs( original );
-            assertThat( keys( recovered ) ).containsExactly( "broken:g", "healthy:g" );
-            assertThat( recovered.groups().getFirst().tools() ).extracting( Tool::name ).containsExactly( "fixed" );
+            assertThat( keys( recovered ) ).containsExactly( "broken:fixed", "healthy:t" );
+            assertThat( recovered.tools().getFirst().tool().name() ).isEqualTo( "fixed" );
             assertThat( changes ).hasSize( 3 );
             catalog.refresh();
             verify( log ).info( contains( "loaded again" ), eq( ApplicationKey.from( "broken" ) ) );
@@ -303,7 +295,7 @@ class McpCatalogTest
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "stopped" ) ) ).thenThrow( new IllegalArgumentException( "a" ) );
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "uninstalled" ) ) ).thenThrow( new IllegalArgumentException( "b" ) );
         catalog.refresh();
-        assertThat( catalog.snapshot().groups() ).isEmpty();
+        assertThat( catalog.snapshot().tools() ).isEmpty();
         warned( "stopped" );
         warned( "uninstalled" );
         when( stopped.isStarted() ).thenReturn( false );
@@ -323,13 +315,13 @@ class McpCatalogTest
         final var first = new IllegalArgumentException( "first" );
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "a" ) ) ).thenThrow( first );
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "b" ) ) ).thenThrow( new IllegalArgumentException( "second" ) );
-        groups( "c", group( "c:g", "t" ) );
+        tools( "c", loaded( "c:t" ) );
         final var changes = new ArrayList<ServerChange>();
         final var subscription = catalog.changes().changes().subscribe( changes::add );
         try
         {
             catalog.refresh();
-            assertThat( keys( catalog.snapshot() ) ).containsExactly( "c:g" );
+            assertThat( keys( catalog.snapshot() ) ).containsExactly( "c:t" );
             catalog.refresh();
             catalog.refresh();
             verify( descriptors, times( 3 ) ).getLoadedByApplication( ApplicationKey.from( "c" ) );
@@ -358,26 +350,26 @@ class McpCatalogTest
         final var invalid = app( "a", true );
         final var healthy = app( "healthy", true );
         when( applications.getInstalledApplications() ).thenReturn( Applications.from( invalid, healthy ) );
-        groups( "a", group( "a:g", "t".repeat( 123 ) ) );
-        groups( "healthy", group( "healthy:g", "t" ) );
+        tools( "a", loaded( "a:" + "_".repeat( 63 ) ) );
+        tools( "healthy", loaded( "healthy:t" ) );
         catalog.refresh();
-        assertThat( keys( catalog.snapshot() ) ).containsExactly( "healthy:g" );
-        assertThat( warned( "a" ) ).hasMessageContainingAll( "a:g", "maximum is 128" );
+        assertThat( keys( catalog.snapshot() ) ).containsExactly( "healthy:t" );
+        assertThat( warned( "a" ) ).hasMessageContainingAll( "a:_", "maximum is 128" );
         final var changes = new ArrayList<ServerChange>();
         final var subscription = catalog.changes().changes().subscribe( changes::add );
         try
         {
-            groups( "a", group( "a:g", "t".repeat( 123 ), "sibling" ) );
+            tools( "a", loaded( "a:" + "_".repeat( 63 ) ), loaded( "a:sibling" ) );
             catalog.refresh();
             assertThat( changes ).isEmpty();
             when( healthy.isStarted() ).thenReturn( false );
             catalog.refresh();
-            assertThat( catalog.snapshot().groups() ).isEmpty();
+            assertThat( catalog.snapshot().tools() ).isEmpty();
             assertThat( changes ).containsExactly( new ServerChange.ToolsListChanged() );
-            groups( "a", group( "a:g", "fixed" ) );
+            tools( "a", loaded( "a:fixed" ) );
             catalog.refresh();
-            assertThat( catalog.snapshot().groups() ).singleElement().satisfies(
-                group -> assertThat( group.tools() ).extracting( Tool::name ).containsExactly( "fixed" ) );
+            assertThat( catalog.snapshot().tools() ).singleElement().satisfies(
+                entry -> assertThat( entry.tool().name() ).isEqualTo( "fixed" ) );
             assertThat( changes ).hasSize( 2 );
             verify( log ).info( contains( "loaded again" ), eq( ApplicationKey.from( "a" ) ) );
             verifyNoMoreInteractions( log );
@@ -393,11 +385,11 @@ class McpCatalogTest
     {
         final var installed = Applications.from( app( "app", true ), app( "other", true ) );
         when( applications.getInstalledApplications() ).thenReturn( installed );
-        groups( "app", group( "app:g", "t" ), group( "app:g", "t" ) );
-        groups( "other", group( "other:g", "t" ) );
+        tools( "app", loaded( "app:t" ), loaded( "app:t" ) );
+        tools( "other", loaded( "other:t" ) );
         catalog.refresh();
-        assertThat( keys( catalog.snapshot() ) ).containsExactly( "other:g" );
-        assertThat( warned( "app" ) ).hasMessage( "Duplicate public MCP tool app__g__t" );
+        assertThat( keys( catalog.snapshot() ) ).containsExactly( "other:t" );
+        assertThat( warned( "app" ) ).hasMessage( "Duplicate public MCP tool app__t" );
     }
 
     @Test
@@ -409,22 +401,22 @@ class McpCatalogTest
         final ScopeService scopeService = mock( ScopeService.class );
         when( scopeService.getScopes() ).thenReturn( Scopes.from( healthyScope, siblingScope ) );
         final var scopedCatalog = new McpCatalog( descriptors, applications, scopeService, log );
-        final var broken = scopedGroup( "broken:z", "write", missingScope.getId() );
-        final var sibling = scopedGroup( "broken:a", "read", siblingScope.getId() );
-        final var healthy = scopedGroup( "healthy:g", "read", healthyScope.getId() );
+        final var broken = scopedTool( "broken:write", missingScope.getId() );
+        final var sibling = scopedTool( "broken:read", siblingScope.getId() );
+        final var healthy = scopedTool( "healthy:read", healthyScope.getId() );
         final var installed = Applications.from( app( "broken", true ), app( "healthy", true ) );
         when( applications.getInstalledApplications() ).thenReturn( installed );
-        groups( "broken", broken, sibling );
-        groups( "healthy", healthy );
+        tools( "broken", broken, sibling );
+        tools( "healthy", healthy );
 
         scopedCatalog.refresh();
-        assertThat( scopedCatalog.snapshot().groups() ).containsExactly( healthy );
+        assertThat( scopedCatalog.snapshot().tools() ).containsExactly( healthy );
         assertThat( scopedCatalog.scopes() ).containsExactly( healthyScope.getId() );
         assertThat( warned( "broken" ) ).hasMessageContainingAll( "Unknown OAuth scope for MCP tool write", missingScope.getId() );
 
         when( scopeService.getScopes() ).thenReturn( Scopes.from( healthyScope, siblingScope, missingScope ) );
         scopedCatalog.refresh();
-        assertThat( scopedCatalog.snapshot().groups() ).containsExactly( sibling, broken, healthy );
+        assertThat( scopedCatalog.snapshot().tools() ).containsExactly( sibling, broken, healthy );
         assertThat( scopedCatalog.scopes() ).containsExactlyInAnyOrder( healthyScope.getId(), siblingScope.getId(), missingScope.getId() );
         verify( log ).info( contains( "loaded again" ), eq( ApplicationKey.from( "broken" ) ) );
     }
@@ -438,7 +430,7 @@ class McpCatalogTest
 
     private static List<String> keys( final McpCatalog.Snapshot snapshot )
     {
-        return snapshot.groups().stream().map( group -> group.descriptor().getKey().toString() ).toList();
+        return snapshot.tools().stream().map( entry -> entry.descriptor().getKey().toString() ).toList();
     }
 
     private void started()
@@ -447,9 +439,9 @@ class McpCatalogTest
         when( applications.getInstalledApplications() ).thenReturn( installed );
     }
 
-    private void groups( final String application, final LoadedMcpGroup... groups )
+    private void tools( final String application, final LoadedMcpTool... tools )
     {
-        doReturn( List.of( groups ) ).when( descriptors ).getLoadedByApplication( ApplicationKey.from( application ) );
+        doReturn( List.of( tools ) ).when( descriptors ).getLoadedByApplication( ApplicationKey.from( application ) );
     }
 
     private static Application app( final String name, final boolean started )
@@ -460,19 +452,9 @@ class McpCatalogTest
         return app;
     }
 
-    private static LoadedMcpGroup group( final String key, final String... names )
+    private static LoadedMcpTool scopedTool( final String key, final String scope )
     {
-        return loaded( key, List.of( names ).stream().map( name -> Tool.builder( name, Map.of() ).build() ).toList() );
-    }
-
-    private static LoadedMcpGroup scopedGroup( final String key, final String name, final String scope )
-    {
-        final var group = group( key, name );
-        return new LoadedMcpGroup( group.descriptor(), group.tools(), Map.of( name, scope ) );
-    }
-
-    private static LoadedMcpGroup loaded( final String key, final List<Tool> tools )
-    {
-        return new LoadedMcpGroup( new McpDescriptor( DescriptorKey.from( key ), PrincipalKeys.empty() ), tools );
+        final var tool = loaded( key );
+        return new LoadedMcpTool( tool.descriptor(), tool.tool(), Optional.of( scope ) );
     }
 }

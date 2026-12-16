@@ -57,7 +57,7 @@ class McpArgumentsTest
         assertThat( arguments.get( "big" ) ).isInstanceOf( BigInteger.class );
         assertThat( arguments.get( "double" ) ).isInstanceOf( Double.class );
 
-        final var result = executor().execute( KEY, "args", arguments );
+        final var result = executor().execute( KEY, arguments );
 
         assertThat( result.get( "content" ) ).isEqualTo(
             List.of( Map.of( "type", "text", "text", RECEIVED ), Map.of( "type", "text", "text", FACTS ) ) );
@@ -66,7 +66,7 @@ class McpArgumentsTest
     @Test
     void returned_undefined_becomes_null_and_array_nulls_are_dropped()
     {
-        final var result = runScript( "/mcp/args/args.js" ).executeMethod( "limits" ).getMap();
+        final var result = runScript( "/mcp/tool/args/args.js" ).executeMethod( "limits" ).getMap();
 
         assertThat( result ).containsOnly( entry( "defined", "value" ), entry( "missing", null ), entry( "explicitNull", null ),
                                            entry( "list", List.of( "a", "b" ) ) );
@@ -74,7 +74,7 @@ class McpArgumentsTest
 
     private McpToolExecutorImpl executor()
     {
-        final var controller = ResourceKey.from( KEY.getApplicationKey(), "/mcp/args/args.js" );
+        final var controller = ResourceKey.from( KEY.getApplicationKey(), "/mcp/tool/args/args.js" );
         final var descriptors = mock( McpDescriptorServiceImpl.class );
         when( descriptors.getControllerResourceKey( KEY ) ).thenReturn( controller );
         final var scripts = mock( PortalScriptService.class );
