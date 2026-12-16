@@ -96,7 +96,7 @@ public final class McpCatalog
 
     public synchronized void refresh()
     {
-        final var groups = new ArrayList<LoadedMcpGroup>();
+        final var tools = new ArrayList<LoadedMcpTool>();
         final var knownScopes = scopeService.getScopes().getIds();
         final var failed = new HashMap<ApplicationKey, String>();
         final var started = applications.getInstalledApplications().stream()
@@ -109,11 +109,11 @@ public final class McpCatalog
             try
             {
                 final var loaded = descriptors.getLoadedByApplication( application ).stream()
-                    .sorted( Comparator.comparing( group -> group.descriptor().getKey().getName() ) )
+                    .sorted( Comparator.comparing( entry -> entry.descriptor().getKey().getName() ) )
                     .toList();
                 validateNames( loaded );
-                loaded.forEach( group -> validateScopes( group, knownScopes ) );
-                groups.addAll( loaded );
+                loaded.forEach( entry -> validateScope( entry, knownScopes ) );
+                tools.addAll( loaded );
             }
             catch ( RuntimeException e )
             {
@@ -121,7 +121,7 @@ public final class McpCatalog
                 failed.put( application, message );
                 if ( !message.equals( failures.get( application ) ) )
                 {
-                    log.warn( "Cannot load MCP groups for application {}; its tools are excluded from the catalog", application, e );
+                    log.warn( "Cannot load MCP tools for application {}; its tools are excluded from the catalog", application, e );
                 }
             }
         }
@@ -133,7 +133,7 @@ public final class McpCatalog
             }
             if ( started.contains( application ) )
             {
-                log.info( "MCP groups for application {} loaded again; its tools are back in the catalog", application );
+                log.info( "MCP tools for application {} loaded again; its tools are back in the catalog", application );
             }
             else
             {
@@ -141,12 +141,12 @@ public final class McpCatalog
             }
         }
         failures = Map.copyOf( failed );
-        if ( !sameGroups( snapshot.groups(), groups ) )
+        if ( !sameTools( snapshot.tools(), tools ) )
         {
-            snapshot = new Snapshot( groups );
+            snapshot = new Snapshot( tools );
         }
-        final var current = groups.stream()
-            .flatMap( group -> group.tools().stream().map( tool -> new ToolDefinition( group.descriptor().getKey(), tool ) ) )
+        final var current = tools.stream()
+            .map( entry -> new ToolDefinition( entry.descriptor().getKey(), entry.tool() ) )
             .toList();
         final var previous = definitions;
         definitions = current;
@@ -158,7 +158,7 @@ public final class McpCatalog
 
     public Set<String> scopes()
     {
-        return snapshot.groups().stream().flatMap( group -> group.toolScopes().values().stream() )
+        return snapshot.tools().stream().flatMap( entry -> entry.scope().stream() )
             .collect( Collectors.toUnmodifiableSet() );
     }
 
@@ -167,12 +167,12 @@ public final class McpCatalog
         return scopeService.hasScope( required );
     }
 
-    private static void validateScopes( final LoadedMcpGroup group, final Set<String> knownScopes )
+    private static void validateScope( final LoadedMcpTool entry, final Set<String> knownScopes )
     {
-        group.toolScopes().forEach( ( name, scope ) -> {
+        entry.scope().ifPresent( scope -> {
             if ( !knownScopes.contains( scope ) )
             {
-                throw new IllegalArgumentException( "Unknown OAuth scope for MCP tool " + name + ": " + scope );
+                throw new IllegalArgumentException( "Unknown OAuth scope for MCP tool " + entry.tool().name() + ": " + scope );
             }
         } );
     }
@@ -182,23 +182,20 @@ public final class McpCatalog
         return changeFeed;
     }
 
-    private static void validateNames( final List<LoadedMcpGroup> groups )
+    private static void validateNames( final List<LoadedMcpTool> tools )
     {
         final var names = new HashSet<String>();
-        for ( var group : groups )
+        for ( var entry : tools )
         {
-            for ( var tool : group.tools() )
+            final var name = McpNames.qualify( entry.descriptor().getKey() );
+            if ( !names.add( name ) )
             {
-                final var name = McpNames.qualify( group.descriptor().getKey(), tool.name() );
-                if ( !names.add( name ) )
-                {
-                    throw new IllegalArgumentException( "Duplicate public MCP tool " + name );
-                }
+                throw new IllegalArgumentException( "Duplicate public MCP tool " + name );
             }
         }
     }
 
-    private static boolean sameGroups( final List<LoadedMcpGroup> previous, final List<LoadedMcpGroup> current )
+    private static boolean sameTools( final List<LoadedMcpTool> previous, final List<LoadedMcpTool> current )
     {
         if ( previous.size() != current.size() )
         {
@@ -210,8 +207,8 @@ public final class McpCatalog
             final var after = current.get( i );
             if ( !before.descriptor().getKey().equals( after.descriptor().getKey() ) ||
                 !before.descriptor().getAllowedPrincipals().equals( after.descriptor().getAllowedPrincipals() ) ||
-                !before.toolScopes().equals( after.toolScopes() ) ||
-                !before.tools().equals( after.tools() ) )
+                !before.scope().equals( after.scope() ) ||
+                !before.tool().equals( after.tool() ) )
             {
                 return false;
             }
@@ -219,11 +216,11 @@ public final class McpCatalog
         return true;
     }
 
-    public record Snapshot(List<LoadedMcpGroup> groups)
+    public record Snapshot(List<LoadedMcpTool> tools)
     {
         public Snapshot
         {
-            groups = List.copyOf( groups );
+            tools = List.copyOf( tools );
         }
     }
 

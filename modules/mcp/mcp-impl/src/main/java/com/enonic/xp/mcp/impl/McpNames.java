@@ -11,13 +11,13 @@ public final class McpNames
     {
     }
 
-    public static String qualify( final DescriptorKey key, final String localName )
+    public static String qualify( final DescriptorKey key )
     {
-        final var name = encode( key.getApplicationKey().toString() ) + "__" + encode( key.getName() ) + "__" + encode( localName );
+        final var name = encode( key.getApplicationKey().toString() ) + "__" + encode( key.getName() );
         if ( name.length() > 128 )
         {
-            throw new IllegalArgumentException( "Public MCP name for " + key + " member '" + localName + "' has " + name.length() +
-                                                    " characters; maximum is 128. Shorten the application, group or member name." );
+            throw new IllegalArgumentException( "Public MCP name for " + key + " has " + name.length() +
+                                                    " characters; maximum is 128. Shorten the application or tool name." );
         }
         return name;
     }

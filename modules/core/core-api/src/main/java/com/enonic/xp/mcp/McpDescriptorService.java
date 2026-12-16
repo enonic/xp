@@ -7,12 +7,12 @@ import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.resource.ResourceKey;
 
 /**
- * Provides application-owned MCP group metadata and controller resource keys.
+ * Provides application-owned MCP tool metadata and controller resource keys.
  */
 public interface McpDescriptorService
 {
     /**
-     * Finds MCP group metadata by application and group key.
+     * Finds MCP tool metadata by application and tool key.
      *
      * @param key descriptor key
      * @return the descriptor, or an empty optional when it is absent
@@ -20,7 +20,7 @@ public interface McpDescriptorService
     Optional<McpDescriptor> getByKey( DescriptorKey key );
 
     /**
-     * Gets the MCP group metadata belonging to an application.
+     * Gets the MCP tool metadata belonging to an application.
      *
      * @param applicationKey application key
      * @return the application's descriptors, possibly empty

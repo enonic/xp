@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -18,9 +19,7 @@ import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.Applications;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.descriptor.DescriptorKey;
-import com.enonic.xp.mcp.McpDescriptor;
 import com.enonic.xp.mcp.impl.McpToolCatalog.InsufficientScope;
-import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.token.XpScopes;
 
 import io.modelcontextprotocol.modern.McpException;
@@ -35,6 +34,7 @@ import io.modelcontextprotocol.modern.server.McpSyncResponse;
 import io.modelcontextprotocol.modern.server.feature.McpSyncTool;
 import io.modelcontextprotocol.modern.server.feature.ServerChange;
 
+import static com.enonic.xp.mcp.impl.McpTestTools.loaded;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -66,17 +66,17 @@ class McpToolCatalogTest
     private final McpToolCatalog catalog = new McpToolCatalog( sharedCatalog, executor );
 
     @Test
-    void orders_applications_and_groups_and_preserves_declaration_order()
+    void orders_applications_and_tools()
     {
         final var installed = Applications.from( app( "z", true ), app( "stopped", false ), app( "a", true ) );
         when( applications.getInstalledApplications() ).thenReturn( installed );
-        groups( "z", group( "z:b", "last" ) );
-        groups( "a", group( "a:z", "second" ), group( "a:a", "z", "a" ), group( "a:empty" ) );
+        tools( "z", loaded( "z:last" ) );
+        tools( "a", loaded( "a:second" ), loaded( "a:z" ), loaded( "a:a" ) );
         sharedCatalog.refresh();
 
         final var page = catalog.list( context, null );
 
-        assertThat( page.tools() ).extracting( Tool::name ).containsExactly( "a__a__z", "a__a__a", "a__z__second", "z__b__last" );
+        assertThat( page.tools() ).extracting( Tool::name ).containsExactly( "a__a", "a__second", "a__z", "z__last" );
         assertThat( page.nextCursor() ).isNull();
         verify( descriptors ).getLoadedByApplication( ApplicationKey.from( "a" ) );
         verify( descriptors ).getLoadedByApplication( ApplicationKey.from( "z" ) );
@@ -97,12 +97,12 @@ class McpToolCatalogTest
             .icons( List.of( Icon.builder( "https://example.com/icon.svg" ).mimeType( "image/svg+xml" ).build() ) )
             .meta( metadata ).build();
         started( "com.enonic.app.guillotine" );
-        groups( "com.enonic.app.guillotine", loaded( "com.enonic.app.guillotine:content", List.of( local ) ) );
+        tools( "com.enonic.app.guillotine", loaded( "com.enonic.app.guillotine", local ) );
         sharedCatalog.refresh();
 
         final var publicTool = catalog.list( context, null ).tools().getFirst();
 
-        assertThat( publicTool ).isEqualTo( new Tool( "com.enonic.app.guillotine__content__query", local.title(), local.description(),
+        assertThat( publicTool ).isEqualTo( new Tool( "com.enonic.app.guillotine__query", local.title(), local.description(),
             local.inputSchema(), local.outputSchema(), local.annotations(), local.meta(), local.icons() ) );
         assertThat( publicTool.inputSchema() ).isSameAs( local.inputSchema() );
         assertThat( publicTool.outputSchema() ).isSameAs( local.outputSchema() );
@@ -114,16 +114,13 @@ class McpToolCatalogTest
     @Test
     void escapes_delimiters_escape_sequences_and_invalid_characters_without_collisions()
     {
+        assertThat( McpNames.qualify( DescriptorKey.from( "app:é" ) ) ).isEqualTo( "app___x00e9" );
         started( "app" );
-        groups( "app", group( "app:a", "b__c", "b_u_uc", "Echo", "echo" ), group( "app:a__b", "c" ),
-                group( "app:a_u_ub", "c" ), group( "app:é", "c" ), group( "app:_x00e9", "c" ),
-                group( "app:a_", "_b" ) );
+        tools( "app", loaded( "app:b__c" ), loaded( "app:b_u_uc" ), loaded( "app:Echo" ), loaded( "app:echo" ),
+               loaded( "app:_x00e9" ), loaded( "app:_b" ) );
         sharedCatalog.refresh();
-
         assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name )
-            .containsExactlyInAnyOrder( "app__a__b_u_uc", "app__a__b_uu_uuc", "app__a__Echo", "app__a__echo",
-                                        "app__a_u_ub__c", "app__a_uu_uub__c", "app___x00e9__c", "app___ux00e9__c",
-                                        "app__a_u___ub" )
+            .containsExactlyInAnyOrder( "app__b_u_uc", "app__b_uu_uuc", "app__Echo", "app__echo", "app___ux00e9", "app___ub" )
             .doesNotHaveDuplicates().allMatch( name -> name.matches( "[A-Za-z0-9_.-]{1,128}" ) );
     }
 
@@ -131,9 +128,9 @@ class McpToolCatalogTest
     void escapes_application_component()
     {
         started( "my_app" );
-        groups( "my_app", group( "my_app:g", "t" ) );
+        tools( "my_app", loaded( "my_app:t" ) );
         sharedCatalog.refresh();
-        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "my_uapp__g__t" );
+        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "my_uapp__t" );
     }
 
     @Test
@@ -141,71 +138,71 @@ class McpToolCatalogTest
     {
         final var installed = Applications.from( app( "a", true ), app( "b", true ) );
         when( applications.getInstalledApplications() ).thenReturn( installed );
-        groups( "b", group( "b:g", "t" ) );
-        final var accepted = "t".repeat( 122 );
-        groups( "a", group( "a:g", accepted ) );
+        tools( "b", loaded( "b:t" ) );
+        final var accepted = "t" + "_".repeat( 62 );
+        tools( "a", loaded( "a:" + accepted ) );
         sharedCatalog.refresh();
         assertThat( catalog.list( context, null ).tools().getFirst().name() ).hasSize( 128 );
 
-        final var oversized = "t".repeat( 123 );
-        groups( "a", group( "a:g", oversized ) );
+        final var oversized = "_".repeat( 63 );
+        tools( "a", loaded( "a:" + oversized ) );
         sharedCatalog.refresh();
-        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "b__g__t" );
-        assertThat( catalog.find( context, "a__g__" + oversized ) ).isNull();
-        assertThat( catalog.find( context, "b__g__t" ) ).isNotNull();
+        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "b__t" );
+        assertThat( catalog.find( context, "a__" + oversized ) ).isNull();
+        assertThat( catalog.find( context, "b__t" ) ).isNotNull();
         assertThat( warned( "a" ) ).isInstanceOf( IllegalArgumentException.class )
-            .hasMessageContainingAll( "a:g", oversized, "129", "maximum is 128", "Shorten" );
+            .hasMessageContainingAll( "a:" + oversized, "129", "maximum is 128", "Shorten" );
     }
 
     @Test
     void counts_escaped_length_for_limit()
     {
         started( "a" );
-        groups( "a", group( "a:g", "_".repeat( 62 ) ) );
+        tools( "a", loaded( "a:" + "_".repeat( 63 ) ) );
         sharedCatalog.refresh();
         assertThat( catalog.list( context, null ).tools() ).isEmpty();
-        assertThat( warned( "a" ) ).hasMessageContainingAll( "a:g", "130", "maximum is 128" );
+        assertThat( warned( "a" ) ).hasMessageContainingAll( "a:_", "129", "maximum is 128" );
     }
 
     @Test
-    void binds_original_key_and_local_name_and_preserves_nullable_arguments()
+    void binds_original_key_and_preserves_nullable_arguments()
     {
         started( "app" );
-        groups( "app", group( "app:group", "local_name" ) );
+        tools( "app", loaded( "app:local_name" ) );
         sharedCatalog.refresh();
         final var arguments = new LinkedHashMap<String, @Nullable Object>();
         arguments.put( "value", null );
-        final var key = DescriptorKey.from( "app:group" );
-        when( executor.execute( key, "local_name", arguments ) ).thenReturn( Map.of( "content", List.of() ) );
+        final var key = DescriptorKey.from( "app:local_name" );
+        when( executor.execute( key, arguments ) ).thenReturn( Map.of( "content", List.of() ) );
 
-        final var binding = catalog.find( context, "app__group__local_uname" );
+        final var binding = catalog.find( context, "app__local_uname" );
         assertThat( binding ).isNotNull();
         assertThat( call( binding, CallToolRequest.builder( binding.definition().name() ).arguments( arguments ).build() ).isError() )
             .isNotEqualTo( true );
-        verify( executor ).execute( key, "local_name", arguments );
+        verify( executor ).execute( key, arguments );
     }
 
     @Test
     void normalizes_absent_arguments_through_adapter()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         sharedCatalog.refresh();
-        when( executor.execute( DescriptorKey.from( "app:g" ), "t", Map.of() ) ).thenReturn( Map.of( "content", List.of() ) );
-        final var binding = catalog.find( context, "app__g__t" );
-        assertThat( call( binding, CallToolRequest.builder( "app__g__t" ).build() ).isError() ).isNotEqualTo( true );
-        verify( executor ).execute( DescriptorKey.from( "app:g" ), "t", Map.of() );
+        when( executor.execute( DescriptorKey.from( "app:t" ), Map.of() ) ).thenReturn( Map.of( "content", List.of() ) );
+        final var binding = catalog.find( context, "app__t" );
+        assertThat( call( binding, CallToolRequest.builder( "app__t" ).build() ).isError() ).isNotEqualTo( true );
+        verify( executor ).execute( DescriptorKey.from( "app:t" ), Map.of() );
     }
 
     @Test
     void validates_arguments_through_adapter_before_execution()
     {
         started( "app" );
-        groups( "app", loaded( "app:g", List.of( Tool.builder( "t", Map.of( "type", "object", "required", List.of( "value" ) ) )
-                                                   .build() ) ) );
+        tools( "app", loaded( "app", Tool.builder( "t", Map.of( "type", "object", "required", List.of( "value" ) ) )
+                                                   .build() ) );
         sharedCatalog.refresh();
-        final var binding = catalog.find( context, "app__g__t" );
-        assertThat( call( binding, CallToolRequest.builder( "app__g__t" ).build() ).isError() ).isTrue();
+        final var binding = catalog.find( context, "app__t" );
+        assertThat( call( binding, CallToolRequest.builder( "app__t" ).build() ).isError() ).isTrue();
         verifyNoInteractions( executor );
     }
 
@@ -214,16 +211,16 @@ class McpToolCatalogTest
     {
         final var app = app( "app", true );
         when( applications.getInstalledApplications() ).thenReturn( Applications.from( app ) );
-        groups( "app", group( "app:g", "before" ) );
+        tools( "app", loaded( "app:before" ) );
         sharedCatalog.refresh();
-        assertThat( catalog.find( context, "app__g__before" ) ).isNotNull();
-        groups( "app", group( "app:g", "after" ) );
+        assertThat( catalog.find( context, "app__before" ) ).isNotNull();
+        tools( "app", loaded( "app:after" ) );
         sharedCatalog.refresh();
-        assertThat( catalog.find( context, "app__g__before" ) ).isNull();
-        assertThat( catalog.find( context, "app__g__after" ) ).isNotNull();
+        assertThat( catalog.find( context, "app__before" ) ).isNull();
+        assertThat( catalog.find( context, "app__after" ) ).isNotNull();
         when( app.isStarted() ).thenReturn( false );
         sharedCatalog.refresh();
-        assertThat( catalog.find( context, "app__g__after" ) ).isNull();
+        assertThat( catalog.find( context, "app__after" ) ).isNull();
         assertThat( catalog.list( context, null ).tools() ).isEmpty();
         when( applications.getInstalledApplications() ).thenReturn( Applications.empty() );
         sharedCatalog.refresh();
@@ -237,51 +234,51 @@ class McpToolCatalogTest
             .hasMessageContaining( "Unknown tools cursor" );
         verifyNoInteractions( applications, descriptors, executor );
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         sharedCatalog.refresh();
         assertThat( catalog.find( context, "t" ) ).isNull();
-        assertThat( catalog.find( context, "app__g__T" ) ).isNull();
-        assertThat( catalog.find( context, "app__g__missing" ) ).isNull();
-        assertThat( catalog.find( context, "app__g__t" ) ).isNotNull();
+        assertThat( catalog.find( context, "app__T" ) ).isNull();
+        assertThat( catalog.find( context, "app__missing" ) ).isNull();
+        assertThat( catalog.find( context, "app__t" ) ).isNotNull();
     }
 
     @Test
-    void broken_groups_are_excluded_and_logged_with_actionable_cause_while_others_list_and_call()
+    void broken_tools_are_excluded_and_logged_with_actionable_cause_while_others_list_and_call()
     {
         final var installed = Applications.from( app( "app", true ), app( "other", true ) );
         when( applications.getInstalledApplications() ).thenReturn( installed );
-        final var failure = new IllegalArgumentException( "Invalid MCP descriptor app:/mcp/broken/broken.yaml: invalid inputSchema" );
+        final var failure = new IllegalArgumentException( "Invalid MCP descriptor app:/mcp/tool/broken/broken.yaml: invalid inputSchema" );
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "app" ) ) ).thenThrow( failure );
-        groups( "other", group( "other:g", "t" ) );
-        when( executor.execute( DescriptorKey.from( "other:g" ), "t", Map.of() ) ).thenReturn( Map.of( "content", List.of() ) );
+        tools( "other", loaded( "other:t" ) );
+        when( executor.execute( DescriptorKey.from( "other:t" ), Map.of() ) ).thenReturn( Map.of( "content", List.of() ) );
         sharedCatalog.refresh();
 
-        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "other__g__t" );
-        assertThat( catalog.find( context, "app__g__t" ) ).isNull();
-        final var other = catalog.find( context, "other__g__t" );
-        assertThat( call( other, CallToolRequest.builder( "other__g__t" ).build() ).isError() ).isNotEqualTo( true );
-        assertThat( warned( "app" ) ).isSameAs( failure ).hasMessageContainingAll( "/mcp/broken/broken.yaml", "invalid inputSchema" );
-        verify( executor ).execute( DescriptorKey.from( "other:g" ), "t", Map.of() );
+        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "other__t" );
+        assertThat( catalog.find( context, "app__t" ) ).isNull();
+        final var other = catalog.find( context, "other__t" );
+        assertThat( call( other, CallToolRequest.builder( "other__t" ).build() ).isError() ).isNotEqualTo( true );
+        assertThat( warned( "app" ) ).isSameAs( failure ).hasMessageContainingAll( "/mcp/tool/broken/broken.yaml", "invalid inputSchema" );
+        verify( executor ).execute( DescriptorKey.from( "other:t" ), Map.of() );
     }
 
     @Test
     void unchanged_snapshot_reuses_binding_instances()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         sharedCatalog.refresh();
         final var snapshot = sharedCatalog.snapshot();
-        final var binding = catalog.find( context, "app__g__t" );
+        final var binding = catalog.find( context, "app__t" );
         final var changes = new ArrayList<ServerChange>();
         final var subscription = sharedCatalog.changes().changes().subscribe( changes::add );
         try
         {
             sharedCatalog.refresh();
-            groups( "app", group( "app:g", "t" ) );
+            tools( "app", loaded( "app:t" ) );
             sharedCatalog.refresh();
             assertThat( sharedCatalog.snapshot() ).isSameAs( snapshot );
             assertThat( catalog.list( context, null ).tools() ).containsExactly( binding.definition() );
-            assertThat( catalog.find( context, "app__g__t" ) ).isSameAs( binding );
+            assertThat( catalog.find( context, "app__t" ) ).isSameAs( binding );
             assertThat( changes ).isEmpty();
         }
         finally
@@ -294,29 +291,29 @@ class McpToolCatalogTest
     void list_find_and_call_read_the_last_refresh_without_scanning()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
-        when( executor.execute( DescriptorKey.from( "app:g" ), "t", Map.of() ) ).thenReturn( Map.of( "content", List.of() ) );
+        tools( "app", loaded( "app:t" ) );
+        when( executor.execute( DescriptorKey.from( "app:t" ), Map.of() ) ).thenReturn( Map.of( "content", List.of() ) );
         sharedCatalog.refresh();
         clearInvocations( applications, descriptors );
 
-        final var binding = catalog.find( context, "app__g__t" );
+        final var binding = catalog.find( context, "app__t" );
         assertThat( catalog.list( context, null ).tools() ).containsExactly( binding.definition() );
-        assertThat( catalog.find( context, "app__g__t" ) ).isSameAs( binding );
-        assertThat( call( binding, CallToolRequest.builder( "app__g__t" ).build() ).isError() ).isNotEqualTo( true );
-        verify( executor ).execute( DescriptorKey.from( "app:g" ), "t", Map.of() );
+        assertThat( catalog.find( context, "app__t" ) ).isSameAs( binding );
+        assertThat( call( binding, CallToolRequest.builder( "app__t" ).build() ).isError() ).isNotEqualTo( true );
+        verify( executor ).execute( DescriptorKey.from( "app:t" ), Map.of() );
         verifyNoInteractions( applications, descriptors );
 
-        groups( "app", group( "app:g", "t", "added" ) );
-        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "app__g__t" );
-        assertThat( catalog.find( context, "app__g__added" ) ).isNull();
-        assertThat( catalog.find( context, "app__g__t" ) ).isSameAs( binding );
-        assertThat( call( binding, CallToolRequest.builder( "app__g__t" ).build() ).isError() ).isNotEqualTo( true );
+        tools( "app", loaded( "app:t" ), loaded( "app:added" ) );
+        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "app__t" );
+        assertThat( catalog.find( context, "app__added" ) ).isNull();
+        assertThat( catalog.find( context, "app__t" ) ).isSameAs( binding );
+        assertThat( call( binding, CallToolRequest.builder( "app__t" ).build() ).isError() ).isNotEqualTo( true );
         verifyNoInteractions( applications, descriptors );
 
         sharedCatalog.refresh();
-        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "app__g__t", "app__g__added" );
-        assertThat( catalog.find( context, "app__g__added" ) ).isNotNull();
-        assertThat( catalog.find( context, "app__g__t" ) ).isNotSameAs( binding );
+        assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "app__added", "app__t" );
+        assertThat( catalog.find( context, "app__added" ) ).isNotNull();
+        assertThat( catalog.find( context, "app__t" ) ).isNotSameAs( binding );
         verify( applications ).getInstalledApplications();
         verify( descriptors ).getLoadedByApplication( ApplicationKey.from( "app" ) );
         verifyNoMoreInteractions( applications, descriptors );
@@ -326,36 +323,36 @@ class McpToolCatalogTest
     void descriptor_update_rebuilds_binding_instances()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         sharedCatalog.refresh();
         final var snapshot = sharedCatalog.snapshot();
-        final var binding = catalog.find( context, "app__g__t" );
+        final var binding = catalog.find( context, "app__t" );
 
-        groups( "app", loaded( "app:g", List.of( Tool.builder( "t", Map.of() ).description( "updated" ).build() ) ) );
+        tools( "app", loaded( "app", Tool.builder( "t", Map.of() ).description( "updated" ).build() ) );
         sharedCatalog.refresh();
 
-        final var updated = catalog.find( context, "app__g__t" );
+        final var updated = catalog.find( context, "app__t" );
         assertThat( sharedCatalog.snapshot() ).isNotSameAs( snapshot );
         assertThat( updated ).isNotSameAs( binding );
         assertThat( updated.definition().description() ).isEqualTo( "updated" );
         assertThat( catalog.list( context, null ).tools() ).containsExactly( updated.definition() );
-        assertThat( catalog.find( context, "app__g__t" ) ).isSameAs( updated );
+        assertThat( catalog.find( context, "app__t" ) ).isSameAs( updated );
     }
 
     @Test
     void broken_contribution_does_not_serve_cached_binding()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         sharedCatalog.refresh();
-        final var binding = catalog.find( context, "app__g__t" );
+        final var binding = catalog.find( context, "app__t" );
         final var failure = new IllegalArgumentException( "broken descriptor" );
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "app" ) ) ).thenThrow( failure );
         sharedCatalog.refresh();
 
         assertThat( catalog.list( context, null ).tools() ).isEmpty();
-        assertThat( catalog.find( context, "app__g__t" ) ).isNull();
-        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__g__t" ).build() ) )
+        assertThat( catalog.find( context, "app__t" ) ).isNull();
+        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__t" ).build() ) )
             .isInstanceOf( McpException.class ).hasMessageContaining( "no longer available" );
         verifyNoInteractions( executor );
     }
@@ -364,7 +361,7 @@ class McpToolCatalogTest
     void first_discovery_notifies_an_already_connected_listener()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         final var changes = new ArrayList<ServerChange>();
         final var subscription = sharedCatalog.changes().changes().subscribe( changes::add );
         try
@@ -383,7 +380,7 @@ class McpToolCatalogTest
     void observes_refresh_changes_and_publishes_state_before_notification()
     {
         started( "app" );
-        groups( "app", group( "app:g", "before" ) );
+        tools( "app", loaded( "app:before" ) );
         sharedCatalog.refresh();
         final var observed = new ArrayList<List<String>>();
         final var subscription = sharedCatalog.changes().changes().subscribe( change -> {
@@ -392,17 +389,16 @@ class McpToolCatalogTest
         } );
         try
         {
-            groups( "app", group( "app:g", "after" ) );
+            tools( "app", loaded( "app:after" ) );
             sharedCatalog.refresh();
-            groups( "app", group( "app:g", "last", "first" ) );
+            tools( "app", loaded( "app:last" ), loaded( "app:first" ) );
             sharedCatalog.refresh();
-            groups( "app", group( "app:g", "first", "last" ) );
+            tools( "app", loaded( "app:first" ), loaded( "app:last" ) );
             sharedCatalog.refresh();
             when( applications.getInstalledApplications() ).thenReturn( Applications.empty() );
             sharedCatalog.refresh();
             sharedCatalog.refresh();
-            assertThat( observed ).containsExactly( List.of( "app__g__after" ), List.of( "app__g__last", "app__g__first" ),
-                                                   List.of( "app__g__first", "app__g__last" ), List.of() );
+            assertThat( observed ).containsExactly( List.of( "app__after" ), List.of( "app__first", "app__last" ), List.of() );
         }
         finally
         {
@@ -423,7 +419,7 @@ class McpToolCatalogTest
             Tool.builder( "t", Map.of() ).annotations( ToolAnnotations.builder().readOnlyHint( true ).build() ).build(),
             Tool.builder( "t", Map.of() ).meta( Map.of( "value", 42 ) ).build(),
             Tool.builder( "t", Map.of() ).icons( List.of( Icon.builder( "https://example.com/icon.svg" ).build() ) ).build() );
-        groups( "app", loaded( "app:g", List.of( base ) ) );
+        tools( "app", loaded( "app", base ) );
         sharedCatalog.refresh();
         final var changes = new ArrayList<ServerChange>();
         final var subscription = sharedCatalog.changes().changes().subscribe( changes::add );
@@ -431,9 +427,9 @@ class McpToolCatalogTest
         {
             for ( var variant : variants )
             {
-                groups( "app", loaded( "app:g", List.of( variant ) ) );
+                tools( "app", loaded( "app", variant ) );
                 sharedCatalog.refresh();
-                groups( "app", loaded( "app:g", List.of( base ) ) );
+                tools( "app", loaded( "app", base ) );
                 sharedCatalog.refresh();
             }
             assertThat( changes ).hasSize( variants.size() * 2 ).containsOnly( new ServerChange.ToolsListChanged() );
@@ -450,10 +446,10 @@ class McpToolCatalogTest
         final var broken = app( "broken", true );
         final var removed = app( "removed", true );
         when( applications.getInstalledApplications() ).thenReturn( Applications.from( broken, removed ) );
-        groups( "broken", group( "broken:g", "t" ) );
-        groups( "removed", group( "removed:g", "t" ) );
+        tools( "broken", loaded( "broken:t" ) );
+        tools( "removed", loaded( "removed:t" ) );
         sharedCatalog.refresh();
-        final var binding = catalog.find( context, "removed__g__t" );
+        final var binding = catalog.find( context, "removed__t" );
         final var changes = new ArrayList<ServerChange>();
         final var subscription = sharedCatalog.changes().changes().subscribe( changes::add );
         try
@@ -462,21 +458,21 @@ class McpToolCatalogTest
                 .thenThrow( new IllegalArgumentException( "broken descriptor" ) );
             assertDoesNotThrow( sharedCatalog::refresh );
             assertThat( changes ).hasSize( 1 );
-            assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "removed__g__t" );
+            assertThat( catalog.list( context, null ).tools() ).extracting( Tool::name ).containsExactly( "removed__t" );
             when( removed.isStarted() ).thenReturn( false );
             assertDoesNotThrow( sharedCatalog::refresh );
-            assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "removed__g__t" ).build() ) )
+            assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "removed__t" ).build() ) )
                 .isInstanceOf( McpException.class ).hasMessageContaining( "no longer available" );
             assertThat( changes ).hasSize( 2 );
             assertThat( warned( "broken" ) ).hasMessage( "broken descriptor" );
             when( applications.getInstalledApplications() ).thenReturn( Applications.empty() );
             sharedCatalog.refresh();
             assertThat( catalog.list( context, null ).tools() ).isEmpty();
-            groups( "broken", group( "broken:g", "fixed" ) );
+            tools( "broken", loaded( "broken:fixed" ) );
             when( applications.getInstalledApplications() ).thenReturn( Applications.from( broken ) );
             sharedCatalog.refresh();
             assertThat( changes ).hasSize( 3 );
-            assertThat( catalog.find( context, "broken__g__fixed" ) ).isNotNull();
+            assertThat( catalog.find( context, "broken__fixed" ) ).isNotNull();
             verifyNoInteractions( executor );
         }
         finally
@@ -489,16 +485,16 @@ class McpToolCatalogTest
     void retained_bindings_reject_removed_and_changed_definitions()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         sharedCatalog.refresh();
-        final var binding = catalog.find( context, "app__g__t" );
-        groups( "app", loaded( "app:g", List.of( Tool.builder( "t", Map.of() ).description( "changed" ).build() ) ) );
+        final var binding = catalog.find( context, "app__t" );
+        tools( "app", loaded( "app", Tool.builder( "t", Map.of() ).description( "changed" ).build() ) );
         sharedCatalog.refresh();
-        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__g__t" ).build() ) )
+        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__t" ).build() ) )
             .isInstanceOf( McpException.class ).hasMessageContaining( "no longer available" );
         when( applications.getInstalledApplications() ).thenReturn( Applications.empty() );
         sharedCatalog.refresh();
-        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__g__t" ).build() ) )
+        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__t" ).build() ) )
             .isInstanceOf( McpException.class ).hasMessageContaining( "no longer available" );
         verifyNoInteractions( executor );
     }
@@ -509,22 +505,23 @@ class McpToolCatalogTest
         final var shared = new McpCatalog( descriptors, applications, XpScopes::all );
         final var repository = new McpToolCatalog( shared, executor );
         started( "app" );
-        final var group = group( "app:g", "t" );
-        groups( "app", group );
+        final var tool = loaded( "app:t" );
+        assertThat( tool.scope() ).isEmpty();
+        tools( "app", tool );
         shared.refresh();
-        final var binding = repository.find( context, "app__g__t" );
+        final var binding = repository.find( context, "app__t" );
         assertThat( binding ).isNotNull();
         final var baseline = shared.snapshot();
         final var scope = XpScopes.read( XpScopes.APP );
 
-        groups( "app", new LoadedMcpGroup( group.descriptor(), group.tools(), Map.of( "t", scope ) ) );
+        tools( "app", new LoadedMcpTool( tool.descriptor(), tool.tool(), Optional.of( scope ) ) );
         shared.refresh();
         assertThat( shared.snapshot() ).isNotSameAs( baseline );
         assertThat( shared.scopes() ).containsExactly( scope );
         assertThat( repository.list( context, null ).tools() ).containsExactly( binding.definition() );
-        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__g__t" ).build() ) )
+        assertThatThrownBy( () -> call( binding, CallToolRequest.builder( "app__t" ).build() ) )
             .isInstanceOf( McpException.class ).hasMessageContaining( "no longer available" );
-        assertThatThrownBy( () -> repository.find( context, "app__g__t" ) )
+        assertThatThrownBy( () -> repository.find( context, "app__t" ) )
             .isInstanceOfSatisfying( InsufficientScope.class, error -> {
                 assertThat( error.error().code() ).isEqualTo( InsufficientScope.CODE );
                 assertThat( error.scope() ).isEqualTo( scope );
@@ -537,20 +534,20 @@ class McpToolCatalogTest
     void script_execution_does_not_hold_repository_lock()
     {
         started( "app" );
-        groups( "app", group( "app:g", "t" ) );
+        tools( "app", loaded( "app:t" ) );
         sharedCatalog.refresh();
-        final var binding = catalog.find( context, "app__g__t" );
+        final var binding = catalog.find( context, "app__t" );
         try ( var worker = Executors.newSingleThreadExecutor() )
         {
-            when( executor.execute( DescriptorKey.from( "app:g" ), "t", Map.of() ) ).thenAnswer( invocation -> {
+            when( executor.execute( DescriptorKey.from( "app:t" ), Map.of() ) ).thenAnswer( invocation -> {
                 assertDoesNotThrow( () -> worker.submit( () -> {
                     sharedCatalog.refresh();
                     assertThat( catalog.list( context, null ).tools() ).hasSize( 1 );
-                    assertThat( catalog.find( context, "app__g__t" ) ).isSameAs( binding );
+                    assertThat( catalog.find( context, "app__t" ) ).isSameAs( binding );
                 } ).get( 5, TimeUnit.SECONDS ) );
                 return Map.of( "content", List.of() );
             } );
-            assertThat( call( binding, CallToolRequest.builder( "app__g__t" ).build() ).isError() ).isNotEqualTo( true );
+            assertThat( call( binding, CallToolRequest.builder( "app__t" ).build() ).isError() ).isNotEqualTo( true );
         }
     }
 
@@ -567,9 +564,9 @@ class McpToolCatalogTest
         when( applications.getInstalledApplications() ).thenReturn( installed );
     }
 
-    private void groups( final String app, final LoadedMcpGroup... groups )
+    private void tools( final String app, final LoadedMcpTool... tools )
     {
-        doReturn( List.of( groups ) ).when( descriptors ).getLoadedByApplication( ApplicationKey.from( app ) );
+        doReturn( List.of( tools ) ).when( descriptors ).getLoadedByApplication( ApplicationKey.from( app ) );
     }
 
     private static Application app( final String key, final boolean started )
@@ -578,16 +575,6 @@ class McpToolCatalogTest
         when( app.getKey() ).thenReturn( ApplicationKey.from( key ) );
         when( app.isStarted() ).thenReturn( started );
         return app;
-    }
-
-    private static LoadedMcpGroup group( final String key, final String... names )
-    {
-        return loaded( key, List.of( names ).stream().map( name -> Tool.builder( name, Map.of() ).build() ).toList() );
-    }
-
-    private static LoadedMcpGroup loaded( final String key, final List<Tool> tools )
-    {
-        return new LoadedMcpGroup( new McpDescriptor( DescriptorKey.from( key ), PrincipalKeys.empty() ), tools );
     }
 
     private CallToolResult call( final McpSyncTool binding, final CallToolRequest request )

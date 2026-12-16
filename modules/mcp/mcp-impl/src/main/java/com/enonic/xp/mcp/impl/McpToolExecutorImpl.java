@@ -32,7 +32,7 @@ public final class McpToolExecutorImpl
     }
 
     @Override
-    public Map<String, @Nullable Object> execute( final DescriptorKey key, final String localName,
+    public Map<String, @Nullable Object> execute( final DescriptorKey key,
                                                  final Map<String, @Nullable Object> arguments )
     {
         final var request = PortalRequestAccessor.get();
@@ -47,7 +47,7 @@ public final class McpToolExecutorImpl
                 {
                     throw new IllegalArgumentException( "Missing MCP controller " + resource );
                 }
-                return scriptService.execute( resource ).executeBound( exports -> invoke( exports, localName, arguments ) );
+                return scriptService.execute( resource ).executeBound( exports -> invoke( exports, arguments ) );
             } );
         }
         finally
@@ -56,14 +56,14 @@ public final class McpToolExecutorImpl
         }
     }
 
-    private static Map<String, @Nullable Object> invoke( final ScriptExports exports, final String localName,
+    private static Map<String, @Nullable Object> invoke( final ScriptExports exports,
                                                          final Map<String, @Nullable Object> arguments )
     {
         if ( !exports.hasMethod( "execute" ) )
         {
-            throw new IllegalArgumentException( "MCP controller " + exports.getScript() + " must export execute(name, args)" );
+            throw new IllegalArgumentException( "MCP controller " + exports.getScript() + " must export execute(args)" );
         }
-        final var result = exports.executeMethod( "execute", localName, new McpArguments( arguments ), McpInvocationScope.current() );
+        final var result = exports.executeMethod( "execute", new McpArguments( arguments ) );
         if ( result == null || !result.isObject() || result.isArray() || result.isFunction() )
         {
             throw new IllegalArgumentException( "MCP controller " + exports.getScript() + " must return an object" );

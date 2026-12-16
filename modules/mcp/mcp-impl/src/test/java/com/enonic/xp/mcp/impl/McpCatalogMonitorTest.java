@@ -2,7 +2,6 @@ package com.enonic.xp.mcp.impl;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -14,15 +13,11 @@ import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.Applications;
-import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.event.Event;
-import com.enonic.xp.mcp.McpDescriptor;
-import com.enonic.xp.security.PrincipalKeys;
-
-import io.modelcontextprotocol.modern.McpSchema.Tool;
 
 import io.modelcontextprotocol.modern.server.feature.ServerChange;
 
+import static com.enonic.xp.mcp.impl.McpTestTools.loaded;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.eq;
@@ -120,22 +115,18 @@ class McpCatalogMonitorTest
         when( app.getKey() ).thenReturn( key );
         when( app.isStarted() ).thenReturn( true );
         when( applications.getInstalledApplications() ).thenReturn( Applications.from( app ) );
-        final var descriptor = new McpDescriptor( DescriptorKey.from( "app:g" ), PrincipalKeys.empty() );
-        when( descriptors.getLoadedByApplication( key ) ).thenReturn(
-            List.of( new LoadedMcpGroup( descriptor, List.of( Tool.builder( "before", Map.of() ).build() ) ) ) );
+        when( descriptors.getLoadedByApplication( key ) ).thenReturn( List.of( loaded( "app:before" ) ) );
         final var actualCatalog = new McpCatalog( descriptors, applications );
         final var monitor = new McpCatalogMonitor( actualCatalog, scheduler );
         final var changes = new ArrayList<ServerChange>();
         final var subscription = actualCatalog.changes().changes().subscribe( changes::add );
         try
         {
-            when( descriptors.getLoadedByApplication( key ) ).thenReturn(
-                List.of( new LoadedMcpGroup( descriptor, List.of( Tool.builder( "after", Map.of() ).build() ) ) ) );
+            when( descriptors.getLoadedByApplication( key ) ).thenReturn( List.of( loaded( "app:after" ) ) );
             monitor.scan();
             monitor.scan();
             assertThat( changes ).containsExactly( new ServerChange.ToolsListChanged() );
-            assertThat( actualCatalog.snapshot().groups() ).singleElement().satisfies(
-                group -> assertThat( group.tools() ).extracting( Tool::name ).containsExactly( "after" ) );
+            assertThat( actualCatalog.snapshot().tools() ).extracting( entry -> entry.tool().name() ).containsExactly( "after" );
         }
         finally
         {

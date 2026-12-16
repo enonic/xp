@@ -4,7 +4,7 @@ import org.jspecify.annotations.NullMarked;
 
 /**
  * Provides progress reporting for a synchronous MCP tool invocation.
- * The controller receives this helper as the optional third argument to {@code execute(name, args, context)}.
+ * The controller receives this helper as the optional second argument to {@code execute(args, context)}.
  * Progress is supported when the client supplies a progress token and the invocation is active on the calling thread.
  * Reports made outside that scope, including retained helpers and calls from other threads, are ignored.
  * Supported reports must have finite, nonnegative values, with progress at most the supplied total.

@@ -25,7 +25,7 @@ import com.enonic.xp.resource.ResourceService;
 public final class McpDescriptorServiceImpl
     implements McpDescriptorService
 {
-    private static final String ROOT_PATH = "/mcp";
+    private static final String ROOT_PATH = "/mcp/tool";
 
     private final ResourceService resourceService;
 
@@ -41,12 +41,12 @@ public final class McpDescriptorServiceImpl
     @Override
     public Optional<McpDescriptor> getByKey( final DescriptorKey key )
     {
-        return getLoadedByKey( key ).map( LoadedMcpGroup::descriptor );
+        return getLoadedByKey( key ).map( LoadedMcpTool::descriptor );
     }
 
-    public Optional<LoadedMcpGroup> getLoadedByKey( final DescriptorKey key )
+    public Optional<LoadedMcpTool> getLoadedByKey( final DescriptorKey key )
     {
-        final var processor = new ResourceProcessor.Builder<DescriptorKey, LoadedMcpGroup>().key( key )
+        final var processor = new ResourceProcessor.Builder<DescriptorKey, LoadedMcpTool>().key( key )
             .segment( "mcpDescriptor" )
             .keyTranslator( this::getDescriptorResourceKey )
             .processor( resource -> loadDescriptor( key, resource ) )
@@ -58,11 +58,11 @@ public final class McpDescriptorServiceImpl
     public McpDescriptors getByApplication( final ApplicationKey applicationKey )
     {
         return getLoadedByApplication( applicationKey ).stream()
-            .map( LoadedMcpGroup::descriptor )
+            .map( LoadedMcpTool::descriptor )
             .collect( McpDescriptors.collector() );
     }
 
-    public List<LoadedMcpGroup> getLoadedByApplication( final ApplicationKey applicationKey )
+    public List<LoadedMcpTool> getLoadedByApplication( final ApplicationKey applicationKey )
     {
         return descriptorKeyLocator.findKeys( applicationKey )
             .stream()
@@ -84,7 +84,7 @@ public final class McpDescriptorServiceImpl
         return resourceService.getResource( yamlKey ).exists() ? yamlKey : toResourceKey( key, "yml" );
     }
 
-    private LoadedMcpGroup loadDescriptor( final DescriptorKey key, final Resource resource )
+    private LoadedMcpTool loadDescriptor( final DescriptorKey key, final Resource resource )
     {
         try
         {

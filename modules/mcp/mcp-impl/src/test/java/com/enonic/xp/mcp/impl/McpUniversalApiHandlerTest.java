@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -46,7 +47,6 @@ import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.descriptor.DescriptorKey;
-import com.enonic.xp.mcp.McpDescriptor;
 import com.enonic.xp.mcp.McpInvocation;
 import com.enonic.xp.mcp.impl.McpToolCatalog.InsufficientScope;
 import com.enonic.xp.portal.PortalRequest;
@@ -62,7 +62,6 @@ import com.enonic.xp.resource.ResourceKey;
 import com.enonic.xp.script.ScriptExports;
 import com.enonic.xp.script.ScriptValue;
 import com.enonic.xp.security.PrincipalKey;
-import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AccessTokenInfo;
@@ -100,11 +99,11 @@ import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static io.modelcontextprotocol.modern.McpSchema.LATEST_PROTOCOL_VERSION;
+import static com.enonic.xp.mcp.impl.McpTestTools.loaded;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.RETURNS_SELF;
@@ -171,8 +170,7 @@ class McpUniversalApiHandlerTest
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "broken" ) ) )
             .thenThrow( new IllegalArgumentException( "broken descriptor" ) );
         when( descriptors.getLoadedByApplication( ApplicationKey.from( "healthy" ) ) ).thenReturn( List.of(
-            new LoadedMcpGroup( new McpDescriptor( DescriptorKey.from( "healthy:g" ), PrincipalKeys.empty() ),
-                                List.of( Tool.builder( "echo", ECHO_SCHEMA ).build() ) ) ) );
+            loaded( "healthy", Tool.builder( "echo", ECHO_SCHEMA ).build() ) ) );
         final var sharedCatalog = new McpCatalog( descriptors, applications );
         sharedCatalog.refresh();
         final var catalog = new McpToolCatalog( sharedCatalog, mock( McpToolExecutor.class ) );
@@ -181,10 +179,10 @@ class McpUniversalApiHandlerTest
         {
             final var listed = json( endpoint.rpc( "tools/list", Map.of() ), 200 ).path( "result" ).path( "tools" );
             assertThat( listed ).hasSize( 1 );
-            assertThat( listed.get( 0 ).path( "name" ).asText() ).isEqualTo( "healthy__g__echo" );
-            final var unknown = json( endpoint.rpc( "tools/call", Map.of( "name", "broken__g__echo", "arguments", Map.of() ) ), 400 );
+            assertThat( listed.get( 0 ).path( "name" ).asText() ).isEqualTo( "healthy__echo" );
+            final var unknown = json( endpoint.rpc( "tools/call", Map.of( "name", "broken__echo", "arguments", Map.of() ) ), 400 );
             assertThat( unknown.path( "error" ).path( "code" ).asInt() ).isEqualTo( -32602 );
-            assertThat( unknown.path( "error" ).path( "message" ).asText() ).contains( "broken__g__echo" );
+            assertThat( unknown.path( "error" ).path( "message" ).asText() ).contains( "broken__echo" );
         }
     }
 
@@ -213,9 +211,9 @@ class McpUniversalApiHandlerTest
         throws Exception
     {
         final var appKey = ApplicationKey.from( "com.example.tools" );
-        final var key = DescriptorKey.from( appKey, "example" );
-        final var controller = ResourceKey.from( appKey, "/mcp/example/example.js" );
-        final var publicName = "com.example.tools__example__echo";
+        final var key = DescriptorKey.from( appKey, "echo" );
+        final var controller = ResourceKey.from( appKey, "/mcp/tool/echo/echo.js" );
+        final var publicName = "com.example.tools__echo";
         final Map<String, Object> arguments = Map.of( "message", "Héllo 世界 🌍" );
         final var authInfo = AuthenticationInfo.create()
             .user( User.create().key( PrincipalKey.from( "user:system:mcp-caller" ) ).login( "mcp-caller" ).build() )
@@ -228,7 +226,7 @@ class McpUniversalApiHandlerTest
         final var descriptors = mock( McpDescriptorServiceImpl.class );
         final var tool = Tool.builder( "echo", ECHO_SCHEMA ).outputSchema( ECHO_SCHEMA ).build();
         when( descriptors.getLoadedByApplication( appKey ) ).thenReturn(
-            List.of( new LoadedMcpGroup( new McpDescriptor( key, PrincipalKeys.empty() ), List.of( tool ) ) ) );
+            List.of( loaded( key, tool ) ) );
         when( descriptors.getControllerResourceKey( key ) ).thenReturn( controller );
         final var scripts = mock( PortalScriptService.class );
         final var exports = mock( ScriptExports.class );
@@ -237,8 +235,8 @@ class McpUniversalApiHandlerTest
         when( scripts.execute( controller ) ).thenReturn( exports );
         when( exports.executeBound( any() ) ).thenCallRealMethod();
         when( exports.hasMethod( "execute" ) ).thenReturn( true );
-        when( exports.executeMethod( eq( "execute" ), anyString(), any( McpArguments.class ), any( McpInvocation.class ) ) ).thenAnswer( invocation -> {
-            final McpArguments actualArguments = invocation.getArgument( 2 );
+        when( exports.executeMethod( eq( "execute" ), any( McpArguments.class ) ) ).thenAnswer( invocation -> {
+            final McpArguments actualArguments = invocation.getArgument( 1 );
             assertThat( actualArguments.map() ).isEqualTo( arguments );
             final var request = PortalRequestAccessor.get();
             assertThat( request ).isNotNull();
@@ -267,14 +265,14 @@ class McpUniversalApiHandlerTest
             assertThat( result.path( "structuredContent" ) ).isEqualTo( MAPPER.valueToTree( arguments ) );
             assertThat( result.path( "content" ).get( 0 ).path( "text" ).asText() ).isEqualTo( arguments.get( "message" ) );
             assertThat( result.path( "_meta" ).path( "source" ).asText() ).isEqualTo( "script" );
-            verify( exports ).executeMethod( eq( "execute" ), eq( "echo" ), eq( new McpArguments( arguments ) ), any( McpInvocation.class ) );
+            verify( exports ).executeMethod( eq( "execute" ), eq( new McpArguments( arguments ) ) );
 
             final var invalidArguments = json( endpoint.rpc( "tools/call",
                 Map.of( "name", publicName, "arguments", Map.of( "message", 42 ) ) ), 200 ).path( "result" );
             assertThat( invalidArguments.path( "isError" ).asBoolean() ).isTrue();
             assertThat( invalidArguments.path( "content" ).get( 0 ).path( "text" ).asText() ).containsIgnoringCase( "argument" );
             verify( scripts ).execute( controller );
-            verify( exports ).executeMethod( eq( "execute" ), eq( "echo" ), eq( new McpArguments( arguments ) ), any( McpInvocation.class ) );
+            verify( exports ).executeMethod( eq( "execute" ), eq( new McpArguments( arguments ) ) );
 
             when( value.getMap() ).thenReturn( Map.of( "content", "invalid" ) );
             final var invalidResult = json( endpoint.rpc( "tools/call", params ), 200 ).path( "result" );
@@ -290,7 +288,7 @@ class McpUniversalApiHandlerTest
             assertThat( unknown.path( "error" ).path( "code" ).asInt() ).isEqualTo( -32602 );
             assertThat( unknown.path( "error" ).path( "message" ).asText() ).contains( "echo" );
             verify( scripts, times( 3 ) ).execute( controller );
-            verify( exports, times( 3 ) ).executeMethod( eq( "execute" ), eq( "echo" ), eq( new McpArguments( arguments ) ), any( McpInvocation.class ) );
+            verify( exports, times( 3 ) ).executeMethod( eq( "execute" ), eq( new McpArguments( arguments ) ) );
         }
     }
 
@@ -386,8 +384,8 @@ class McpUniversalApiHandlerTest
                     assertResultFrame( stream.frame(), "chunks" );
                     assertInactive( helpers.remove() );
                     assertThat( stream.frame() ).isEmpty();
-                    verify( fixture.exports ).executeMethod( eq( "execute" ), eq( "echo" ),
-                        eq( new McpArguments( Map.of( "message", "chunks" ) ) ), any( McpInvocation.class ) );
+                    verify( fixture.exports ).executeMethod( eq( "execute" ),
+                        eq( new McpArguments( Map.of( "message", "chunks" ) ) ) );
                 }
                 finally
                 {
@@ -457,8 +455,8 @@ class McpUniversalApiHandlerTest
                 "arguments", Map.of( "message", 42 ), "_meta", Map.of( "progressToken", "invalid" ) ) ), 200 );
             assertThat( invalid.path( "result" ).path( "isError" ).asBoolean() ).isTrue();
             verify( fixture.scripts ).execute( fixture.controller );
-            verify( fixture.exports ).executeMethod( eq( "execute" ), eq( "echo" ),
-                eq( new McpArguments( Map.of( "message", "synchronous" ) ) ), any( McpInvocation.class ) );
+            verify( fixture.exports ).executeMethod( eq( "execute" ),
+                eq( new McpArguments( Map.of( "message", "synchronous" ) ) ) );
         }
     }
 
@@ -754,7 +752,7 @@ class McpUniversalApiHandlerTest
                 } );
                 assertThat( client.tool( CatalogFixture.PUBLIC_NAME ).arguments( Map.of( "message", "Héllo 世界 🌍" ) )
                                 .call().isError() ).isNotEqualTo( true );
-                verify( fixture.executor ).execute( fixture.key, "echo", Map.of( "message", "Héllo 世界 🌍" ) );
+                verify( fixture.executor ).execute( fixture.key, Map.of( "message", "Héllo 世界 🌍" ) );
 
                 fixture.install( "Updated echo" );
                 listener.changed();
@@ -769,7 +767,7 @@ class McpUniversalApiHandlerTest
                 final var stale = json( endpoint.rpc( "tools/call", Map.of( "name", CatalogFixture.PUBLIC_NAME,
                     "arguments", Map.of( "message", "stale" ) ) ), 400 );
                 assertThat( stale.path( "error" ).path( "code" ).asInt() ).isEqualTo( -32602 );
-                verify( fixture.executor, times( 1 ) ).execute( any(), any(), anyMap() );
+                verify( fixture.executor, times( 1 ) ).execute( any(), anyMap() );
 
                 for ( int i = 0; i < 3; i++ )
                 {
@@ -1123,9 +1121,9 @@ class McpUniversalApiHandlerTest
 
         private final ScriptExports exports = mock( ScriptExports.class );
 
-        private final DescriptorKey key = DescriptorKey.from( "com.example.tools:example" );
+        private final DescriptorKey key = DescriptorKey.from( "com.example.tools:echo" );
 
-        private final ResourceKey controller = ResourceKey.from( key.getApplicationKey(), "/mcp/example/example.js" );
+        private final ResourceKey controller = ResourceKey.from( key.getApplicationKey(), "/mcp/tool/echo/echo.js" );
 
         private final McpCatalog sharedCatalog;
 
@@ -1152,24 +1150,21 @@ class McpUniversalApiHandlerTest
             when( application.isStarted() ).thenReturn( true );
             when( applications.getInstalledApplications() ).thenReturn( Applications.from( application ) );
             final var descriptors = mock( McpDescriptorServiceImpl.class );
-            final var tools = new ArrayList<Tool>();
-            tools.add( Tool.builder( "echo", ECHO_SCHEMA ).outputSchema( ECHO_SCHEMA ).build() );
+            final var tools = new ArrayList<LoadedMcpTool>();
+            tools.add( scriptTool( key, controller, descriptors, toolScopes ) );
             if ( toolScopes.containsKey( "audit" ) )
             {
-                tools.add( Tool.builder( "audit", ECHO_SCHEMA ).outputSchema( ECHO_SCHEMA ).build() );
+                final var audit = DescriptorKey.from( key.getApplicationKey(), "audit" );
+                tools.add( scriptTool( audit, ResourceKey.from( key.getApplicationKey(), "/mcp/tool/audit/audit.js" ), descriptors,
+                                       toolScopes ) );
             }
-            when( descriptors.getLoadedByApplication( key.getApplicationKey() ) ).thenReturn( List.of(
-                new LoadedMcpGroup( new McpDescriptor( key, PrincipalKeys.empty() ), tools, toolScopes ) ) );
-            when( descriptors.getControllerResourceKey( key ) ).thenReturn( controller );
-            when( scripts.hasScript( controller ) ).thenReturn( true );
-            when( scripts.execute( controller ) ).thenReturn( exports );
+            when( descriptors.getLoadedByApplication( key.getApplicationKey() ) ).thenReturn( tools );
             when( exports.executeBound( any() ) ).thenCallRealMethod();
             when( exports.hasMethod( "execute" ) ).thenReturn( true );
-            when( exports.executeMethod( eq( "execute" ), anyString(), any( McpArguments.class ), any( McpInvocation.class ) ) )
+            when( exports.executeMethod( eq( "execute" ), any( McpArguments.class ) ) )
                 .thenAnswer( invocation -> {
-                    final var arguments = invocation.<McpArguments>getArgument( 2 ).map();
-                    final McpInvocation helper = invocation.getArgument( 3 );
-                    assertThat( helper ).isSameAs( McpInvocationScope.current() );
+                    final var arguments = invocation.<McpArguments>getArgument( 1 ).map();
+                    final var helper = McpInvocationScope.current();
                     final var request = PortalRequestAccessor.get();
                     assertThat( request ).isNotNull();
                     assertThat( request.getApplicationKey() ).isEqualTo( key.getApplicationKey() );
@@ -1184,6 +1179,16 @@ class McpUniversalApiHandlerTest
             sharedCatalog = new McpCatalog( descriptors, applications, McpUniversalApiHandlerTest::testScopes, mock( Logger.class ) );
             sharedCatalog.refresh();
             catalog = new McpToolCatalog( sharedCatalog, new McpToolExecutorImpl( descriptors, scripts ) );
+        }
+
+        private LoadedMcpTool scriptTool( final DescriptorKey toolKey, final ResourceKey resource,
+                                          final McpDescriptorServiceImpl descriptors, final Map<String, String> scopes )
+        {
+            when( descriptors.getControllerResourceKey( toolKey ) ).thenReturn( resource );
+            when( scripts.hasScript( resource ) ).thenReturn( true );
+            when( scripts.execute( resource ) ).thenReturn( exports );
+            final var tool = Tool.builder( toolKey.getName(), ECHO_SCHEMA ).outputSchema( ECHO_SCHEMA ).build();
+            return new LoadedMcpTool( loaded( toolKey, tool ).descriptor(), tool, Optional.ofNullable( scopes.get( tool.name() ) ) );
         }
 
         private McpUniversalApiHandler handler()
@@ -1244,7 +1249,7 @@ class McpUniversalApiHandlerTest
 
     private static final class CatalogFixture
     {
-        private static final String PUBLIC_NAME = "com.example.tools__example__echo";
+        private static final String PUBLIC_NAME = "com.example.tools__echo";
 
         private final ApplicationService applications = mock( ApplicationService.class );
 
@@ -1254,7 +1259,7 @@ class McpUniversalApiHandlerTest
 
         private final Application application = mock( Application.class );
 
-        private final DescriptorKey key = DescriptorKey.from( "com.example.tools:example" );
+        private final DescriptorKey key = DescriptorKey.from( "com.example.tools:echo" );
 
         private final McpCatalog sharedCatalog = new McpCatalog( descriptors, applications );
 
@@ -1265,8 +1270,8 @@ class McpUniversalApiHandlerTest
             when( applications.getInstalledApplications() ).thenReturn( Applications.empty() );
             when( application.getKey() ).thenReturn( key.getApplicationKey() );
             when( application.isStarted() ).thenReturn( true );
-            when( executor.execute( eq( key ), eq( "echo" ), anyMap() ) ).thenAnswer( invocation -> {
-                final Map<String, @Nullable Object> arguments = invocation.getArgument( 2 );
+            when( executor.execute( eq( key ), anyMap() ) ).thenAnswer( invocation -> {
+                final Map<String, @Nullable Object> arguments = invocation.getArgument( 1 );
                 return Map.of( "content", List.of(), "structuredContent", arguments );
             } );
         }
@@ -1275,8 +1280,7 @@ class McpUniversalApiHandlerTest
         {
             when( applications.getInstalledApplications() ).thenReturn( Applications.from( application ) );
             when( descriptors.getLoadedByApplication( key.getApplicationKey() ) ).thenReturn( List.of(
-                new LoadedMcpGroup( new McpDescriptor( key, PrincipalKeys.empty() ),
-                    List.of( Tool.builder( "echo", ECHO_SCHEMA ).description( description ).outputSchema( ECHO_SCHEMA ).build() ) ) ) );
+                loaded( key, Tool.builder( "echo", ECHO_SCHEMA ).description( description ).outputSchema( ECHO_SCHEMA ).build() ) ) );
             sharedCatalog.refresh();
         }
 
@@ -1397,9 +1401,9 @@ class McpUniversalApiHandlerTest
             final var call = Map.of( "name", CatalogFixture.PUBLIC_NAME, "arguments", Map.of( "message", "secured" ) );
             final var progress = new LinkedHashMap<String, Object>( call );
             progress.put( "_meta", Map.of( "progressToken", "scoped" ) );
-            final var audit = Map.of( "name", "com.example.tools__example__audit", "arguments", Map.of( "message", "audit" ) );
+            final var audit = Map.of( "name", "com.example.tools__audit", "arguments", Map.of( "message", "audit" ) );
             final var mismatched = headers( "tools/call" );
-            mismatched.put( "Mcp-Name", List.of( "com.example.tools__example__audit" ) );
+            mismatched.put( "Mcp-Name", List.of( "com.example.tools__audit" ) );
             mismatched.put( "X-Test-Auth", List.of( "audit-only" ) );
             final var rejected = endpoint.post( request( "tools/call", progress ), "application/json", mismatched );
             assertThat( json( rejected, 400 ).path( "error" ).path( "message" ).asText() ).contains( "does not match" );

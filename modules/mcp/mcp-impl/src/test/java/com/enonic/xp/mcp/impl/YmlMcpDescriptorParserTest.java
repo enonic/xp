@@ -2,7 +2,6 @@ package com.enonic.xp.mcp.impl;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,8 +14,6 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.security.PrincipalKey;
 
-import io.modelcontextprotocol.modern.McpSchema.Tool;
-
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +25,7 @@ class YmlMcpDescriptorParserTest
     private static final DescriptorKey KEY = DescriptorKey.from( "myapp:search" );
 
     @Test
-    void preserves_tools_schemas_metadata_and_nested_nulls()
+    void preserves_tool_schemas_metadata_and_nested_nulls()
         throws IOException
     {
         final String source;
@@ -41,8 +38,9 @@ class YmlMcpDescriptorParserTest
         assertThat( descriptor.descriptor().getKey() ).isEqualTo( KEY );
         assertThat( descriptor.descriptor().getAllowedPrincipals() ).containsExactly( PrincipalKey.from( "role:cms.admin" ),
                                                                         PrincipalKey.from( "role:system.everyone" ) );
-        assertThat( descriptor.tools() ).extracting( Tool::name ).containsExactly( "search", "details" );
-        final var tool = descriptor.tools().getFirst();
+        assertThat( descriptor.scope() ).contains( "myapp:search" );
+        final var tool = descriptor.tool();
+        assertThat( tool.name() ).isEqualTo( "search" );
         assertThat( tool.title() ).isEqualTo( "Search content" );
         assertThat( tool.description() ).isEqualTo( "Find matching content" );
         assertThat( tool.inputSchema() ).isEqualTo(
@@ -58,43 +56,31 @@ class YmlMcpDescriptorParserTest
         metadata.put( "nullable", null );
         metadata.put( "values", Arrays.asList( "text", null, true, 42 ) );
         assertThat( tool.meta() ).isEqualTo( metadata );
-        final var details = descriptor.tools().getLast();
-        assertThat( details.inputSchema() ).isEmpty();
-        assertThat( details.meta() ).isNull();
-        assertThat( details.icons() ).isNull();
     }
 
     @Test
-    void reads_tool_scope_separately_from_the_wire_definition()
+    void rejects_invalid_scope_and_plural_scopes()
     {
-        final var source = """
-            tools:
-              - name: search
-                inputSchema: {type: object}
-                scope: myapp:search
-              - name: health
-                inputSchema: {type: object}
-            """;
-        final var group = YmlMcpDescriptorParser.parse( source, KEY );
-        assertThat( group.toolScopes() ).containsExactlyEntriesOf( Map.of( "search", "myapp:search" ) );
-        assertThat( group.tools() ).extracting( Tool::name ).containsExactly( "search", "health" );
-
-        for ( final String invalid : List.of( "null", "42", "[myapp:search]", "''", "'read all'" ) )
+        final var source = "inputSchema: {}\n";
+        for ( final String invalid : List.of( "null", "42", "true", "{}", "[myapp:search]", "''", "'read all'" ) )
         {
-            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source.replace( "scope: myapp:search", "scope: " + invalid ), KEY ) )
-                .hasMessageContaining( "scope must be a valid scope ID" );
+            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source + "scope: " + invalid, KEY ) )
+                .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "scope must be a valid scope ID" );
         }
-        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source.replace( "scope: myapp:search", "scopes: [myapp:search]" ), KEY ) )
-            .hasMessageContaining( "single scope field" );
+        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source + "scopes: [myapp:search]", KEY ) )
+            .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "single scope field" );
     }
 
     @Test
     void accepts_optional_kind_and_defaults_allow_to_empty()
     {
-        final var descriptor = YmlMcpDescriptorParser.parse( "tools: []", KEY );
+        final var descriptor = YmlMcpDescriptorParser.parse( "inputSchema: {}", KEY );
         assertThat( descriptor.descriptor().getAllowedPrincipals() ).isEmpty();
-        assertThat( descriptor.tools() ).isEmpty();
-        assertDoesNotThrow( () -> YmlMcpDescriptorParser.parse( "kind: MCP\nallow: []\ntools: []", KEY ) );
+        assertThat( descriptor.scope() ).isEmpty();
+        assertThat( descriptor.tool().inputSchema() ).isEmpty();
+        assertThat( descriptor.tool().meta() ).isNull();
+        assertThat( descriptor.tool().icons() ).isNull();
+        assertDoesNotThrow( () -> YmlMcpDescriptorParser.parse( "kind: MCPTool\nallow: []\ninputSchema: {}", KEY ) );
     }
 
     @Test
@@ -107,11 +93,11 @@ class YmlMcpDescriptorParserTest
             assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source, KEY ) )
                 .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "MCP" );
         }
-        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "tools: []\ntoolz: []", KEY ) )
+        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "inputSchema: {}\ntoolz: []", KEY ) )
             .hasMessageContaining( "toolz" );
-        for ( var kind : Arrays.asList( "API", "null", "42", "[]" ) )
+        for ( var kind : Arrays.asList( "MCP", "API", "null", "42", "[]" ) )
         {
-            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "kind: " + kind + "\ntools: []", KEY ) )
+            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "kind: " + kind + "\ninputSchema: {}", KEY ) )
                 .hasMessageContaining( "kind" );
         }
     }
@@ -121,7 +107,7 @@ class YmlMcpDescriptorParserTest
     {
         final var descriptor = YmlMcpDescriptorParser.parse( """
             allow: ['role:cms.admin', 'user:system:su', 'group:system:editors']
-            tools: []
+            inputSchema: {}
             """, KEY );
         assertThat( descriptor.descriptor().getAllowedPrincipals() ).containsExactly( PrincipalKey.from( "role:cms.admin" ),
                                                                         PrincipalKey.from( "user:system:su" ),
@@ -133,89 +119,50 @@ class YmlMcpDescriptorParserTest
     {
         for ( var allow : Arrays.asList( "null", "role:cms.admin", "{}", "[null]", "[42]", "[invalid]" ) )
         {
-            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "allow: " + allow + "\ntools: []", KEY ) )
+            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "allow: " + allow + "\ninputSchema: {}", KEY ) )
                 .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "allow" );
         }
     }
 
     @Test
-    void requires_tool_objects_and_validates_tool_shapes()
+    void infers_name_only_from_key()
     {
-        for ( var source : Arrays.asList( "allow: []", "tools: null", "tools: {}", "tools: text", "tools: [null]",
-                                         "tools: [text]" ) )
-        {
-            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source, KEY ) )
-                .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "tools" );
-        }
-        for ( var tool : Arrays.asList( "{}", "{name: search}", "{inputSchema: {}}",
-                                       "{name: null, inputSchema: {}}", "{name: search, inputSchema: null}",
-                                       "{name: 42, inputSchema: {}}", "{name: '', inputSchema: {}}", "{name: 'bad name', inputSchema: {}}",
-                                       "{name: search, inputSchema: []}", "{name: search, inputSchema: {}, outputSchema: []}",
-                                       "{name: search, inputSchema: {}, title: 42}",
-                                       "{name: search, inputSchema: {}, annotations: []}" ) )
-        {
-            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "tools: [" + tool + "]", KEY ) )
-                .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "tools" );
-        }
+        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "name: search\ninputSchema: {}", KEY ) ).hasMessageContaining( "name" );
+        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "tools: []\ninputSchema: {}", KEY ) ).hasMessageContaining( "tools" );
     }
 
     @Test
-    void validates_tool_schemas_and_nested_annotations_through_sdk()
+    void requires_input_schema_and_validates_tool_fields()
     {
-        for ( var tool : Arrays.asList( "{name: search, inputSchema: {type: unknown}}",
-                                       "{name: search, inputSchema: {}, outputSchema: {required: value}}",
-                                       "{name: search, inputSchema: {}, annotations: {readOnlyHint: 'true'}}" ) )
-        {
-            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( "tools: [" + tool + "]", KEY ) )
-                .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "tools" );
-        }
-    }
-
-    @Test
-    void rejects_duplicate_keys_names_and_trailing_documents()
-    {
-        for ( var source : Arrays.asList( "tools: []\ntools: []", "tools: [{name: search, name: other, inputSchema: {}}]",
-                                         "tools: [{name: search, inputSchema: {type: object, type: string}}]",
-                                         "tools: []\n---\ntools: []", "tools: []\n---\nnull", "tools: [" ) )
+        for ( var source : Arrays.asList( "{}", "inputSchema: null", "inputSchema: []", "inputSchema: {type: unknown}",
+                                         "inputSchema: {}\noutputSchema: []", "inputSchema: {}\noutputSchema: {required: value}",
+                                         "inputSchema: {}\ntitle: 42", "inputSchema: {}\nannotations: []",
+                                         "inputSchema: {}\nannotations: {readOnlyHint: \"true\"}" ) )
         {
             assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source, KEY ) ).isInstanceOf( IllegalArgumentException.class );
         }
-        assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( """
-            tools:
-              - {name: search, inputSchema: {}}
-              - {name: search, inputSchema: {}}
-            """, KEY ) ).hasMessageContaining( "Duplicate MCP tool name: search" );
+    }
+
+    @Test
+    void rejects_duplicate_keys_and_trailing_documents()
+    {
+        for ( var source : Arrays.asList( "inputSchema: {}\ninputSchema: {}", "inputSchema: {type: object, type: string}",
+                                         "inputSchema: {}\n---\ninputSchema: {}", "inputSchema: {}\n---\nnull", "inputSchema: [" ) )
+        {
+            assertThatThrownBy( () -> YmlMcpDescriptorParser.parse( source, KEY ) ).isInstanceOf( IllegalArgumentException.class );
+        }
     }
 
     @Test
     void preserves_schema_without_executing_it()
     {
         final var descriptor = YmlMcpDescriptorParser.parse( """
-            tools:
-              - name: search
-                inputSchema:
-                  $ref: https://example.invalid/schema
-                  customKeyword: [null, 7]
+            inputSchema:
+              $ref: https://example.invalid/schema
+              customKeyword: [null, 7]
             """, KEY );
-        assertThat( descriptor.tools().getFirst().inputSchema() ).isEqualTo(
+        assertThat( descriptor.tool().inputSchema() ).isEqualTo(
             Map.of( "$ref", "https://example.invalid/schema", "customKeyword", Arrays.asList( null, 7 ) ) );
-    }
-
-    @Test
-    void loaded_group_copies_list_and_preserves_sdk_tool_identity()
-    {
-        final var parsed = YmlMcpDescriptorParser.parse( "tools: [{name: search, inputSchema: {}}]", KEY );
-        final var tools = new ArrayList<>( parsed.tools() );
-        final var loaded = new LoadedMcpGroup( parsed.descriptor(), tools );
-        tools.clear();
-
-        assertThat( loaded.descriptor() ).isSameAs( parsed.descriptor() );
-        assertThat( loaded.tools() ).hasSize( 1 );
-        assertThat( loaded.tools().getFirst() ).isSameAs( parsed.tools().getFirst() );
-        assertThatThrownBy( () -> loaded.tools().clear() ).isInstanceOf( UnsupportedOperationException.class );
-        assertThatThrownBy( () -> new LoadedMcpGroup( parsed.descriptor(),
-                                                    Arrays.asList( parsed.tools().getFirst(), parsed.tools().getFirst() ) ) )
-            .hasMessageContaining( "Duplicate MCP tool name: search" );
     }
 
     private static Map<String, @Nullable Object> nullableSchema()

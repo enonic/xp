@@ -130,9 +130,9 @@ class McpToolAdapterTest
     }
 
     @Test
-    void parser_rejects_invalid_names_and_missing_schemas()
+    void parser_rejects_explicit_names_and_missing_schemas()
     {
-        for ( var name : List.of( "", "a".repeat( 129 ), "echo tool", "echo/tool", "echo:tool", "écho", "echo\n" ) )
+        for ( var name : List.of( "echo", "", "a".repeat( 129 ), "echo tool", "echo/tool", "echo:tool", "écho", "echo\n" ) )
         {
             final var source = definition( Map.of() );
             source.put( "name", name );
@@ -140,7 +140,7 @@ class McpToolAdapterTest
                 .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "name" );
         }
         final var missingSchema = new LinkedHashMap<String, @Nullable Object>();
-        missingSchema.put( "name", "echo" );
+        missingSchema.put( "kind", "MCPTool" );
         assertThatThrownBy( () -> parseTool( missingSchema ) )
             .isInstanceOf( IllegalArgumentException.class ).hasMessageContaining( "inputSchema" );
         missingSchema.put( "inputSchema", null );
@@ -493,7 +493,7 @@ class McpToolAdapterTest
         for ( var failure : List.<Throwable>of( new IllegalStateException( "private detail" ),
                                                 new IllegalArgumentException( "private detail" ),
                                                 ResourceProblemException.create().message( "Error: private detail" ).build(),
-                                                new ResourceError( ResourceKey.from( "myapp:/mcp/echo/echo.js" ), "private detail" ) ) )
+                                                new ResourceError( ResourceKey.from( "myapp:/mcp/tool/echo/echo.js" ), "private detail" ) ) )
         {
             final var log = mock( Logger.class );
             final var binding = McpToolAdapter.bind( echoTool(), ( name, arguments ) -> {
@@ -529,7 +529,7 @@ class McpToolAdapterTest
     private static Map<String, @Nullable Object> definition( final Map<String, ?> inputSchema )
     {
         final var source = new LinkedHashMap<String, @Nullable Object>();
-        source.put( "name", "echo" );
+        source.put( "kind", "MCPTool" );
         source.put( "inputSchema", inputSchema );
         return source;
     }
@@ -537,8 +537,8 @@ class McpToolAdapterTest
     private static Tool parseTool( final Map<String, ?> source )
         throws IOException
     {
-        final var yaml = new ObjectMapper().writeValueAsString( Map.of( "tools", List.of( source ) ) );
-        return YmlMcpDescriptorParser.parse( yaml, DescriptorKey.from( "myapp:echo" ) ).tools().getFirst();
+        final var yaml = new ObjectMapper().writeValueAsString( source );
+        return YmlMcpDescriptorParser.parse( yaml, DescriptorKey.from( "myapp:echo" ) ).tool();
     }
 
     private static Tool echoTool()

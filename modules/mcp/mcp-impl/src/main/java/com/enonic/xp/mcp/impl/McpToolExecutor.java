@@ -10,5 +10,5 @@ import com.enonic.xp.descriptor.DescriptorKey;
 @NullMarked
 public interface McpToolExecutor
 {
-    Map<String, @Nullable Object> execute( DescriptorKey key, String localName, Map<String, @Nullable Object> arguments );
+    Map<String, @Nullable Object> execute( DescriptorKey key, Map<String, @Nullable Object> arguments );
 }
