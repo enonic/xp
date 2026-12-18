@@ -1124,6 +1124,36 @@ class DynamicSchemaServiceImplTest
     }
 
     @Test
+    void bundleApplicationIsWrittenInProdModeWhenTheConfigurationAllowsIt()
+        throws Exception
+    {
+        final ApplicationKey key = ApplicationKey.from( "com.enonic.app.bundled" );
+        createApplicationNodes( key );
+        when( applicationRegistry.get( key ) ).thenReturn( mock( Application.class ) );
+        final String contentType = readResource( "_contentType.yaml" );
+        final Runnable write = () -> dynamicSchemaService.createOrUpdateContentType(
+            CreateOrUpdateContentSchemaParams.create().name( ContentTypeName.from( key, "mytype" ) ).resource( contentType ).build() );
+        RunModeSupport.set( RunMode.PROD );
+
+        dynamicSchemaService.activate( schemaConfig( false ) );
+        assertThatThrownBy( () -> createAdminContext().runWith( write ) )
+            .isInstanceOf( IllegalArgumentException.class )
+            .hasMessage( "Cannot modify schema of application " + key + ": it is installed from a bundle and the server runs in PROD mode" );
+        assertFalse( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms/contenttype:mytype" ) ) ) );
+
+        dynamicSchemaService.activate( schemaConfig( true ) );
+        assertDoesNotThrow( () -> createAdminContext().runWith( write ) );
+        assertTrue( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms/contenttype:mytype" ) ) ) );
+    }
+
+    private static SchemaConfig schemaConfig( final boolean allowModificationInProd )
+    {
+        final SchemaConfig config = mock( SchemaConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
+        when( config.globalApplications_allowModificationInProd() ).thenReturn( allowModificationInProd );
+        return config;
+    }
+
+    @Test
     void bundleApplicationKeptOutOfThisClusterNodeIsWrittenInDevModeOnly()
         throws Exception
     {

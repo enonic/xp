@@ -498,15 +498,17 @@ public final class ApplicationHelper
     }
 
     /**
-     * The schema of an application installed from a bundle is written in DEV mode only: in PROD it is replaced by a new
-     * installation of the application. The schema of a codeless application, which has no bundle, is written in every mode.
+     * The schema of an application installed from a bundle is written in DEV mode, and in PROD mode when the configuration
+     * allows it: by default a new installation of the application replaces the schema there. The schema of a codeless
+     * application, which has no bundle, is written in every mode.
      *
-     * @param bundle {@code true} when the schema of an application installed from a bundle is about to be written, see
-     *               {@link #hasBundle}
+     * @param bundle        {@code true} when the schema of an application installed from a bundle is about to be written, see
+     *                      {@link #hasBundle}
+     * @param allowedInProd {@code true} when the configuration allows writing the schema of such an application in PROD mode
      */
-    static void requireDevModeForBundle( final ApplicationKey key, final boolean bundle )
+    static void requireSchemaWritable( final ApplicationKey key, final boolean bundle, final boolean allowedInProd )
     {
-        if ( bundle && !RunMode.isDev() )
+        if ( bundle && !RunMode.isDev() && !allowedInProd )
         {
             throw new IllegalArgumentException(
                 "Cannot modify schema of application " + key + ": it is installed from a bundle and the server runs in PROD mode" );

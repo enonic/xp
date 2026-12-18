@@ -8,6 +8,7 @@ import java.util.function.Function;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 
 import com.google.common.io.ByteSource;
@@ -66,7 +67,7 @@ import com.enonic.xp.schema.mixin.MixinName;
 import com.enonic.xp.site.CmsDescriptor;
 import com.enonic.xp.style.StyleDescriptor;
 
-@Component(immediate = true)
+@Component(immediate = true, configurationPid = "com.enonic.xp.schema")
 public class DynamicSchemaServiceImpl
     implements DynamicSchemaService
 {
@@ -86,6 +87,8 @@ public class DynamicSchemaServiceImpl
 
     private final NodeService nodeService;
 
+    private volatile boolean globalApplicationsModifiableInProd;
+
     @Activate
     public DynamicSchemaServiceImpl( @Reference final NodeService nodeService,
                                      @Reference final DynamicSchemaAuditLogSupport auditLogSupport,
@@ -98,6 +101,13 @@ public class DynamicSchemaServiceImpl
         this.eventPublisher = eventPublisher;
         this.applicationRegistry = applicationRegistry;
         this.nodeService = nodeService;
+    }
+
+    @Activate
+    @Modified
+    public void activate( final SchemaConfig config )
+    {
+        this.globalApplicationsModifiableInProd = config.globalApplications_allowModificationInProd();
     }
 
     // the generic methods of the 8.1 API dispatch by the type of the params to the method of the kind
@@ -900,8 +910,9 @@ public class DynamicSchemaServiceImpl
 
     /**
      * The schema of a system application is never written, see {@link ApplicationHelper#requireNonSystemApplication}, nor is the
-     * schema of a local application. The schema of an application installed from a bundle is written in DEV mode only, see
-     * {@link ApplicationHelper#requireDevModeForBundle}. The bundle is read from the application node, see
+     * schema of a local application. The schema of an application installed from a bundle is written in DEV mode, and in PROD
+     * mode when {@code globalApplications.allowModificationInProd} of {@code com.enonic.xp.schema.cfg} is {@code true}, see
+     * {@link ApplicationHelper#requireSchemaWritable}. The bundle is read from the application node, see
      * {@link ApplicationHelper#hasBundle}: a cluster node whose application filter keeps the bundle out of its registry still
      * writes the schema the other cluster nodes run. The schema of a codeless application is written in every mode.
      */
@@ -912,7 +923,8 @@ public class DynamicSchemaServiceImpl
         ApplicationHelper.requireNonLocalApplication( key, application != null && application.isLocal() );
         final Node applicationNode =
             ApplicationHelper.runAsAdmin( () -> nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( key ) ) );
-        ApplicationHelper.requireDevModeForBundle( key, application != null || applicationNode != null && ApplicationHelper.hasBundle( applicationNode ) );
+        ApplicationHelper.requireSchemaWritable( key, application != null || applicationNode != null && ApplicationHelper.hasBundle( applicationNode ),
+                                                 globalApplicationsModifiableInProd );
     }
 
     /**
