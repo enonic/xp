@@ -117,19 +117,21 @@ public final class DynamicUniversalApiHandler
         {
             return Optional.empty();
         }
-        final UniversalApiHandler kept;
+        final boolean kept;
+        final UniversalApiHandler current;
         synchronized ( this )
         {
-            if ( apiHandler == null && !released )
+            kept = apiHandler == null && !released;
+            if ( kept )
             {
                 apiHandler = taken;
             }
-            kept = apiHandler;
+            current = apiHandler;
         }
-        if ( kept != taken )
+        if ( !kept )
         {
             serviceObjects.ungetService( taken );
         }
-        return Optional.ofNullable( kept );
+        return Optional.ofNullable( current );
     }
 }
