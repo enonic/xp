@@ -138,7 +138,7 @@ class ScopeRegistryTest
         when( tool.getApiMounts() ).thenReturn( DescriptorKeys.from( DescriptorKey.from( SHOP, "tool" ) ) );
         when( adminToolDescriptorService.getAll() ).thenReturn( AdminToolDescriptors.from( List.of( tool ) ) );
 
-        registry.addApiHandler( new SnapshotLikeHandler(),
+        registry.addApiHandler( ServiceObjects.of( new SnapshotLikeHandler() ),
                                 Map.of( "key", "server:snapshot", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
     }
 
@@ -166,7 +166,7 @@ class ScopeRegistryTest
     {
         final UniversalApiHandler other = mock( UniversalApiHandler.class );
         when( other.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
-        registry.addApiHandler( other, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
+        registry.addApiHandler( ServiceObjects.of( other ), Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( servedBy( DispatchConstants.WEB_CONNECTOR, "/api" ) ).containsExactly( "com.example.orders:all", "com.example.orders:read",
                                                                                          "com.example.orders:write" );
@@ -197,7 +197,7 @@ class ScopeRegistryTest
     {
         final UniversalApiHandler rejected = mock( UniversalApiHandler.class );
         when( rejected.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
-        registry.addApiHandler( rejected, Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
+        registry.addApiHandler( ServiceObjects.of( rejected ), Map.of( "key", "server:other", "allowedPrincipals", "role:system.admin", "mount", "management" ) );
 
         assertThat( service.getScopes( List.of( mapping( DispatchConstants.MANAGEMENT_CONNECTOR, "/", "!server:other, *" ) ),
                                        false ).getIds() ).containsExactly( "full", "read:full", "repo", "read:repo", "com.example.orders:run" );

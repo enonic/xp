@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.osgi.service.component.ComponentServiceObjects;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -15,6 +16,11 @@ import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 
+/**
+ * The API handlers registered as services, looked up by the key of their registration. A handler is bound by the properties of
+ * its registration and taken from the service registry on first use: its component is created outside the bind, which lets it
+ * reference the scope service and through it this registry.
+ */
 @Component(service = DynamicUniversalApiHandlerRegistry.class)
 public class DynamicUniversalApiHandlerRegistry
 {
@@ -44,15 +50,18 @@ public class DynamicUniversalApiHandlerRegistry
     }
 
     @Reference(cardinality = ReferenceCardinality.MULTIPLE, policy = ReferencePolicy.DYNAMIC)
-    public void addApiHandler( final UniversalApiHandler apiHandler, final Map<String, ?> properties )
+    public void addApiHandler( final ComponentServiceObjects<UniversalApiHandler> apiHandler, final Map<String, ?> properties )
     {
         final ApiDescriptor apiDescriptor = createDynamicApiDescriptor( properties );
         this.dynamicApiHandlers.add( new DynamicUniversalApiHandler( apiHandler, apiDescriptor ) );
     }
 
-    public void removeApiHandler( final UniversalApiHandler apiHandler )
+    public void removeApiHandler( final ComponentServiceObjects<UniversalApiHandler> apiHandler )
     {
-        dynamicApiHandlers.removeIf( handler -> handler.apiHandler == apiHandler );
+        final List<DynamicUniversalApiHandler> removed =
+            dynamicApiHandlers.stream().filter( handler -> handler.isRegisteredAs( apiHandler ) ).toList();
+        dynamicApiHandlers.removeAll( removed );
+        removed.forEach( DynamicUniversalApiHandler::release );
     }
 
     private ApiDescriptor createDynamicApiDescriptor( final Map<String, ?> properties )

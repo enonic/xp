@@ -37,7 +37,7 @@ class DynamicUniversalApiHandlerTest
         final WebResponse response = WebResponse.create().build();
         when( inner.handle( request ) ).thenReturn( response );
 
-        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( inner, descriptor );
+        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( ServiceObjects.of( inner ), descriptor );
 
         assertThat( handler.handle( request ) ).isSameAs( response );
         verify( inner ).handle( request );
@@ -47,7 +47,7 @@ class DynamicUniversalApiHandlerTest
     void onSseEvent_delegates()
     {
         final UniversalApiHandler inner = mock( UniversalApiHandler.class );
-        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( inner, descriptor );
+        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( ServiceObjects.of( inner ), descriptor );
 
         final SseEvent event = SseEvent.create()
             .type( SseEventType.OPEN )
@@ -64,7 +64,7 @@ class DynamicUniversalApiHandlerTest
     void onSocketEvent_delegates()
     {
         final UniversalApiHandler inner = mock( UniversalApiHandler.class );
-        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( inner, descriptor );
+        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( ServiceObjects.of( inner ), descriptor );
 
         final WebSocketEvent event = WebSocketEvent.create().build();
         handler.onSocketEvent( event );
@@ -75,7 +75,7 @@ class DynamicUniversalApiHandlerTest
     @Test
     void getApiDescriptor()
     {
-        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( mock( UniversalApiHandler.class ), descriptor );
+        final DynamicUniversalApiHandler handler = new DynamicUniversalApiHandler( ServiceObjects.of( mock( UniversalApiHandler.class ) ), descriptor );
         assertThat( handler.getApiDescriptor() ).isSameAs( descriptor );
     }
 }

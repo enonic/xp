@@ -9,6 +9,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.osgi.service.component.ComponentServiceObjects;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -34,6 +35,7 @@ import com.enonic.xp.portal.controller.ControllerScript;
 import com.enonic.xp.portal.controller.ControllerScriptFactory;
 import com.enonic.xp.portal.script.PortalScriptService;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
+import com.enonic.xp.portal.impl.api.ServiceObjects;
 import com.enonic.xp.portal.sse.SseManager;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.project.Project;
@@ -311,7 +313,8 @@ class SlashApiHandlerTest
     void testHttpOptionsNeverReachesTheDynamicApiHandler()
     {
         final UniversalApiHandler apiHandler = mock( UniversalApiHandler.class );
-        universalApiHandlerRegistry.addApiHandler( apiHandler, Map.of( "key", "com.enonic.app.external.app:myapi", "allowedPrincipals",
+        final ComponentServiceObjects<UniversalApiHandler> apiHandlerRegistration = ServiceObjects.of( apiHandler );
+        universalApiHandlerRegistry.addApiHandler( apiHandlerRegistration, Map.of( "key", "com.enonic.app.external.app:myapi", "allowedPrincipals",
                                                                        RoleKeys.ADMIN.toString(), "mount", "web" ) );
 
         request.setMethod( HttpMethod.OPTIONS );
@@ -323,7 +326,7 @@ class SlashApiHandlerTest
         assertEquals( "GET,POST,HEAD,OPTIONS,PUT,DELETE,TRACE,PATCH", res.getHeaders().get( "Allow" ) );
         verify( apiHandler, never() ).handle( any() );
 
-        universalApiHandlerRegistry.removeApiHandler( apiHandler );
+        universalApiHandlerRegistry.removeApiHandler( apiHandlerRegistration );
     }
 
     @Test
@@ -331,7 +334,8 @@ class SlashApiHandlerTest
     {
         final UniversalApiHandler apiHandler = mock( UniversalApiHandler.class );
         when( apiHandler.handle( any() ) ).thenReturn( WebResponse.create().status( HttpStatus.NO_CONTENT ).build() );
-        universalApiHandlerRegistry.addApiHandler( apiHandler, Map.of( "key", "admin:extension", "allowedPrincipals",
+        final ComponentServiceObjects<UniversalApiHandler> apiHandlerRegistration = ServiceObjects.of( apiHandler );
+        universalApiHandlerRegistry.addApiHandler( apiHandlerRegistration, Map.of( "key", "admin:extension", "allowedPrincipals",
                                                                        RoleKeys.ADMIN_LOGIN.toString(), "mount", "web" ) );
 
         request.setMethod( HttpMethod.OPTIONS );
@@ -342,7 +346,7 @@ class SlashApiHandlerTest
         assertEquals( HttpStatus.NO_CONTENT, res.getStatus() );
         verify( apiHandler ).handle( request );
 
-        universalApiHandlerRegistry.removeApiHandler( apiHandler );
+        universalApiHandlerRegistry.removeApiHandler( apiHandlerRegistration );
     }
 
     @Test
@@ -554,7 +558,7 @@ class SlashApiHandlerTest
         {
             properties.put( "scope", "com.enonic.app.myapp:read" );
         }
-        universalApiHandlerRegistry.addApiHandler( javaHandler, properties );
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( javaHandler ), properties );
         request.setRawPath( "/api/com.enonic.app.external.app:myapi" );
 
         final AuthenticationInfo authInfo = AuthenticationInfo.create()
@@ -634,7 +638,7 @@ class SlashApiHandlerTest
     @Test
     void testJavaHandlerRegisteredWithAListOfScopesIsRejected()
     {
-        assertThatThrownBy( () -> universalApiHandlerRegistry.addApiHandler( new MyUniversalApiHandler(),
+        assertThatThrownBy( () -> universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( new MyUniversalApiHandler() ),
                                                                              Map.of( "key", "com.enonic.app.external.app:listed",
                                                                                      "allowedPrincipals", RoleKeys.EVERYONE.toString(),
                                                                                      "scopes", new String[]{"com.enonic.app.myapp:read"} ) ) )
@@ -646,7 +650,7 @@ class SlashApiHandlerTest
     void testJavaHandlerWithoutScopeIsNotChecked()
         throws Exception
     {
-        universalApiHandlerRegistry.addApiHandler( new MyUniversalApiHandler(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( new MyUniversalApiHandler() ),
                                                    Map.of( "key", "com.enonic.app.external.app:plain", "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString(), "mount", "web" ) );
         request.setRawPath( "/api/com.enonic.app.external.app:plain" );
@@ -1250,7 +1254,8 @@ class SlashApiHandlerTest
         throws Exception
     {
         final MyUniversalApiHandler myUniversalApiHandler = new MyUniversalApiHandler();
-        universalApiHandlerRegistry.addApiHandler( myUniversalApiHandler,
+        final ComponentServiceObjects<UniversalApiHandler> myUniversalApiHandlerRegistration = ServiceObjects.of( myUniversalApiHandler );
+        universalApiHandlerRegistry.addApiHandler( myUniversalApiHandlerRegistration,
                                                    Map.of( "key", "com.enonic.app.external.app:myapi", "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString() ) );
 
@@ -1273,14 +1278,15 @@ class SlashApiHandlerTest
         assertEquals( HttpStatus.OK, response.getStatus() );
         assertEquals( "Body", response.getBody().toString() );
 
-        universalApiHandlerRegistry.removeApiHandler( myUniversalApiHandler );
+        universalApiHandlerRegistry.removeApiHandler( myUniversalApiHandlerRegistration );
     }
 
     @Test
     void testHandleDynamicApiHandlerWhichDoesNotMountToAPI()
     {
         final MyUniversalApiHandler myUniversalApiHandler = new MyUniversalApiHandler();
-        universalApiHandlerRegistry.addApiHandler( myUniversalApiHandler,
+        final ComponentServiceObjects<UniversalApiHandler> myUniversalApiHandlerRegistration = ServiceObjects.of( myUniversalApiHandler );
+        universalApiHandlerRegistry.addApiHandler( myUniversalApiHandlerRegistration,
                                                    Map.of( "key", "com.enonic.app.external.app:myapi", "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString() ) );
 
@@ -1301,7 +1307,7 @@ class SlashApiHandlerTest
         final WebException exception = assertThrows( WebException.class, () -> this.handler.handle( request ) );
         assertEquals( HttpStatus.NOT_FOUND, exception.getStatus() );
 
-        universalApiHandlerRegistry.removeApiHandler( myUniversalApiHandler );
+        universalApiHandlerRegistry.removeApiHandler( myUniversalApiHandlerRegistration );
     }
 
     @Test
@@ -1309,7 +1315,7 @@ class SlashApiHandlerTest
         throws Exception
     {
         SseUniversalApiHandler sseApiHandler = new SseUniversalApiHandler();
-        universalApiHandlerRegistry.addApiHandler( sseApiHandler,
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( sseApiHandler ),
                                                    Map.of( "key", "myapp:myapi", "allowedPrincipals", RoleKeys.EVERYONE.toString(), "mount",
                                                            "web" ) );
 
@@ -1352,7 +1358,7 @@ class SlashApiHandlerTest
         throws Exception
     {
         WSUniversalApiHandler wsUniversalApiHandler = new WSUniversalApiHandler();
-        universalApiHandlerRegistry.addApiHandler( wsUniversalApiHandler,
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( wsUniversalApiHandler ),
                                                    Map.of( "key", "myapp:myapi", "allowedPrincipals", RoleKeys.EVERYONE.toString(), "mount",
                                                            "web" ) );
 

@@ -20,6 +20,7 @@ import com.enonic.xp.app.Applications;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.portal.impl.api.ApiConfig;
 import com.enonic.xp.portal.impl.api.DynamicUniversalApiHandlerRegistry;
+import com.enonic.xp.portal.impl.api.ServiceObjects;
 import com.enonic.xp.portal.universalapi.UniversalApiHandler;
 import com.enonic.xp.security.PrincipalKeys;
 import com.enonic.xp.security.RoleKeys;
@@ -86,13 +87,13 @@ class ApiIndexHandlerTest
         throws Exception
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
-        universalApiHandlerRegistry.addApiHandler( new SelfCheckingHandler(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( new SelfCheckingHandler() ),
                                                    Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.ADMIN.toString() ) );
-        universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( request -> WebResponse.create().build() ),
                                                    Map.of( "key", "myapp:orders", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString(), "scope", "myapp:write" ) );
-        universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( request -> WebResponse.create().build() ),
                                                    Map.of( "key", "myapp:plain", "mount", "web", "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString() ) );
 
@@ -111,11 +112,11 @@ class ApiIndexHandlerTest
     {
         when( this.applicationService.getInstalledApplications() ).thenReturn( Applications.empty() );
         final SelfCheckingHandler listed = new SelfCheckingHandler();
-        universalApiHandlerRegistry.addApiHandler( listed, Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( listed ), Map.of( "key", "server:repo", "mount", "web", "allowedPrincipals",
                                                                    RoleKeys.ADMIN.toString() ) );
         final UniversalApiHandler managementOnly = mock( UniversalApiHandler.class );
         when( managementOnly.getSupportedScopes() ).thenThrow( new IllegalStateException( "not to be asked" ) );
-        universalApiHandlerRegistry.addApiHandler( managementOnly, Map.of( "key", "server:dump", "mount", "management", "allowedPrincipals",
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( managementOnly ), Map.of( "key", "server:dump", "mount", "management", "allowedPrincipals",
                                                                            RoleKeys.ADMIN.toString() ) );
 
         final WebResponse webResponse = this.handler.doHandle( new WebRequest(), WebResponse.create().build(), mock( WebHandlerChain.class ) );
@@ -218,13 +219,13 @@ class ApiIndexHandlerTest
 
         when( this.apiDescriptorService.getByApplication( eq( applicationKey ) ) ).thenReturn( apiDescriptors );
 
-        universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( request -> WebResponse.create().build() ),
                                                    Map.of( "key", "admin:extension", "title", "Display Name", "description",
                                                            "Brief description", "documentationUrl", "https://docs.enonic.com", "mount",
                                                            new String[]{"web", "management"}, "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString() ) );
 
-        universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( request -> WebResponse.create().build() ),
                                                    Map.of( "key", "admin:event", "title", "Event API", "description", "Event API",
                                                            "documentationUrl", "https://docs.enonic.com", "allowedPrincipals",
                                                            RoleKeys.ADMIN_LOGIN.toString() ) );
@@ -281,7 +282,7 @@ class ApiIndexHandlerTest
 
         when( this.apiDescriptorService.getByApplication( eq( applicationKey ) ) ).thenReturn( apiDescriptors );
 
-        universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( request -> WebResponse.create().build() ),
                                                    Map.of( "key", "admin:extension", "title", "Display Name", "description",
                                                            "Brief description", "documentationUrl", "https://docs.enonic.com", "mount",
                                                            new String[]{"web", "management"}, "allowedPrincipals",
@@ -329,7 +330,7 @@ class ApiIndexHandlerTest
 
         when( this.apiDescriptorService.getByApplication( eq( applicationKey ) ) ).thenReturn( apiDescriptors );
 
-        universalApiHandlerRegistry.addApiHandler( request -> WebResponse.create().build(),
+        universalApiHandlerRegistry.addApiHandler( ServiceObjects.of( request -> WebResponse.create().build() ),
                                                    Map.of( "key", "admin:extension", "mount", new String[]{"web"}, "allowedPrincipals",
                                                            RoleKeys.EVERYONE.toString() ) );
 
