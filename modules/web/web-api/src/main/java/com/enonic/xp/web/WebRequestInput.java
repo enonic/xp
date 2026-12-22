@@ -47,7 +47,8 @@ public interface WebRequestInput
     boolean hasBody();
 
     /**
-     * The multipart form of the request. The text fields of the form join {@link #params()}.
+     * The multipart form of the request. Asking for it leaves {@link #params()} unread. The text fields of a parsed
+     * form are among the parameters from their next use.
      *
      * @return the form, empty when the request has no multipart form to offer
      */

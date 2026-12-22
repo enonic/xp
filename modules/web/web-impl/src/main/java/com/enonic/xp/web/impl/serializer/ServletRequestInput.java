@@ -31,9 +31,10 @@ import com.enonic.xp.web.multipart.MultipartForm;
  * An input that offers the body reads each of them when it is first asked for. The first use of the parameters parses
  * the query string and reads the fields of an {@code application/x-www-form-urlencoded} body. The first request for
  * the body reads a text or JSON body within the size limit of that request, and later requests return the body that
- * was read. The first request for the multipart form parses a {@code multipart/form-data}
- * body, and the text fields of the form join the parameters at that moment. The input stops reading the servlet request
- * when its unread body is discarded.
+ * was read. The first request for the multipart form parses a {@code multipart/form-data} body and leaves the
+ * parameters unread. The text fields of a parsed form are among the parameters from the next use of the parameters.
+ * The input stops reading the servlet request when its unread body is discarded, and the text fields of a form parsed
+ * by then stay among the parameters.
  * <p>
  * An input without the body takes the fields of an {@code application/x-www-form-urlencoded} body when it is created
  * and leaves the servlet request alone from then on. Its query string is parsed on first use of the parameters, and
@@ -188,18 +189,21 @@ public final class ServletRequestInput
             this.multipartFailure = e;
             throw e;
         }
-        addMultipartFields();
         return this.multipartForm;
     }
 
     @Override
     public synchronized void discardUnreadBody()
     {
-        this.detached = true;
         this.lenient = true;
         this.paramsFailure = null;
         this.bodyFailure = null;
         this.multipartFailure = null;
+        if ( !this.detached && multipartParsed() )
+        {
+            loadParams();
+        }
+        this.detached = true;
     }
 
     private synchronized void detachWithParams()
@@ -247,23 +251,20 @@ public final class ServletRequestInput
 
     private synchronized ListMultimap<String, String> loadParams()
     {
-        if ( this.paramsLoaded )
-        {
-            return this.loadedParams;
-        }
         if ( this.paramsFailure != null )
         {
             throw this.paramsFailure;
         }
+        final Multiset<String> names = this.queryNames;
         try
         {
-            if ( readsRequestParameters() )
+            if ( !this.paramsLoaded )
             {
-                putAll( requestParameters() );
+                putParameters();
             }
-            else
+            else if ( names != null && readsRequestParameters() )
             {
-                putQueryParameters();
+                putBodyParameters( names );
             }
         }
         catch ( RuntimeException e )
@@ -273,10 +274,35 @@ public final class ServletRequestInput
                 this.paramsFailure = new WebException( HttpStatus.BAD_REQUEST, "Request parameters can not be read", e );
                 throw this.paramsFailure;
             }
-            putReadableQueryParameters();
+            if ( !this.paramsLoaded )
+            {
+                putReadableQueryParameters();
+            }
         }
         this.paramsLoaded = true;
         return this.loadedParams;
+    }
+
+    private void putParameters()
+    {
+        if ( readsRequestParameters() )
+        {
+            putAll( requestParameters() );
+        }
+        else
+        {
+            putQueryParameters();
+        }
+    }
+
+    private void putBodyParameters( final Multiset<String> names )
+    {
+        final Map<String, String[]> parameters = requestParameters();
+        this.queryNames = null;
+        parameters.forEach( ( name, values ) -> {
+            final int fromQuery = Math.min( names.count( name ), values.length );
+            this.loadedParams.putAll( name, Arrays.asList( values ).subList( fromQuery, values.length ) );
+        } );
     }
 
     private Map<String, String[]> requestParameters()
@@ -300,7 +326,7 @@ public final class ServletRequestInput
     {
         final ListMultimap<String, String> queryParams = QueryParameters.parse( this.query );
         this.loadedParams.putAll( queryParams );
-        this.queryNames = ImmutableMultiset.copyOf( queryParams.keys() );
+        this.queryNames = this.multipart && !this.detached ? ImmutableMultiset.copyOf( queryParams.keys() ) : null;
     }
 
     private void putReadableQueryParameters()
@@ -317,43 +343,12 @@ public final class ServletRequestInput
 
     private boolean readsRequestParameters()
     {
-        if ( this.detached )
-        {
-            return false;
-        }
-        if ( this.multipart )
-        {
-            return Boolean.TRUE.equals( this.request.getAttribute( MULTIPART_PARSED_ATTRIBUTE ) );
-        }
-        return this.form;
+        return !this.detached && ( this.form || multipartParsed() );
     }
 
-    private void addMultipartFields()
+    private boolean multipartParsed()
     {
-        if ( !this.paramsLoaded )
-        {
-            loadParams();
-            return;
-        }
-
-        final Multiset<String> names = this.queryNames;
-        if ( names != null )
-        {
-            this.queryNames = null;
-            final Map<String, String[]> parameters;
-            try
-            {
-                parameters = requestParameters();
-            }
-            catch ( RuntimeException e )
-            {
-                throw new WebException( HttpStatus.BAD_REQUEST, "Request parameters can not be read", e );
-            }
-            parameters.forEach( ( name, values ) -> {
-                final int fromQuery = Math.min( names.count( name ), values.length );
-                this.loadedParams.putAll( name, Arrays.asList( values ).subList( fromQuery, values.length ) );
-            } );
-        }
+        return this.multipart && Boolean.TRUE.equals( this.request.getAttribute( MULTIPART_PARSED_ATTRIBUTE ) );
     }
 
     private void putAll( final Map<String, String[]> parameters )

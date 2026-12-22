@@ -72,6 +72,19 @@ class WebSerializerServiceImplJettyTest
             }
         }, "/both/*" );
 
+        addServlet( new HttpServlet()
+        {
+            @Override
+            protected void service( final HttpServletRequest req, final HttpServletResponse res )
+                throws IOException
+            {
+                final WebRequest webRequest = service.requestWithBody( req );
+                res.setContentType( "text/plain" );
+                res.getWriter().write( describeForm( webRequest ) + " then " + describeForm( webRequest ) + " then " +
+                                           describeParams( webRequest ) + " then " + describeParams( webRequest ) );
+            }
+        }, "/form/*", new MultipartConfigElement( this.multipartStore.toString() ) );
+
         final WebSerializerConfig limit = mock( WebSerializerConfig.class );
         when( limit.http_maxRequestBodySize() ).thenReturn( 5L );
         final WebSerializerServiceImpl limited = new WebSerializerServiceImpl();
@@ -131,6 +144,18 @@ class WebSerializerServiceImplJettyTest
         try
         {
             return String.valueOf( body.get() );
+        }
+        catch ( WebException e )
+        {
+            return e.getStatus().toString();
+        }
+    }
+
+    private static String describeForm( final WebRequest webRequest )
+    {
+        try
+        {
+            return "form of " + webRequest.getMultipartForm().getSize();
         }
         catch ( WebException e )
         {
@@ -232,6 +257,29 @@ class WebSerializerServiceImplJettyTest
         final String response = raw( "GET /both/x?a=%zz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" );
 
         assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "{} then 400" );
+    }
+
+    @Test
+    void multipartFieldsAreAmongTheParamsOnceTheFormIsParsed()
+        throws Exception
+    {
+        final HttpResponse<String> response = callRequest(
+            newRequest( "/form/x?a=1" ).header( "Content-Type", "multipart/form-data; boundary=" + MULTIPART_BOUNDARY )
+                .POST( HttpRequest.BodyPublishers.ofString( MULTIPART_BODY ) )
+                .build() );
+
+        assertThat( response.body() ).isEqualTo( "form of 1 then form of 1 then {a=[1], title=[Hello]} then {a=[1], title=[Hello]}" );
+    }
+
+    @Test
+    void multipartFormOfARequestWithAnUnreadableQueryIsParsed()
+        throws Exception
+    {
+        final String response = raw( "POST /form/x?a=%zz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
+                                         "Content-Type: multipart/form-data; boundary=" + MULTIPART_BOUNDARY + "\r\nContent-Length: " +
+                                         MULTIPART_BODY.length() + "\r\n\r\n" + MULTIPART_BODY );
+
+        assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "form of 1 then form of 1 then 400 then 400" );
     }
 
     @Test

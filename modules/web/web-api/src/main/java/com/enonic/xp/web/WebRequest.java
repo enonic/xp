@@ -395,7 +395,8 @@ public class WebRequest
 
     /**
      * The multipart form of the request. A {@code multipart/form-data} body the request was received with
-     * is parsed when the form is first asked for, and the text fields of the form join {@link #getParams()}.
+     * is parsed when the form is first asked for. Parsing it leaves {@link #getParams()} unread, and the text fields
+     * of the parsed form are among the parameters from their next use.
      * A form given to {@link #setMultipartForm(MultipartForm)} takes its place.
      *
      * @return the form, empty if the request has no multipart form

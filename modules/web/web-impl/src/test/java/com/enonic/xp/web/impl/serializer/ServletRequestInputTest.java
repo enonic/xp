@@ -27,6 +27,7 @@ import com.enonic.xp.web.multipart.MultipartForm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -263,6 +264,61 @@ class ServletRequestInputTest
     }
 
     @Test
+    void multipartFormIsParsedWithoutReadingTheParams()
+        throws Exception
+    {
+        multipart( "title" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+
+        assertThat( input.multipartForm() ).extracting( "name" ).containsExactly( "title" );
+        verify( this.request, never() ).getParameterMap();
+    }
+
+    @Test
+    void multipartFormOfARequestWithAnUnreadableQueryIsTheSameOnEveryCall()
+        throws Exception
+    {
+        multipart( "title" );
+        when( this.request.getQueryString() ).thenReturn( "a=%zz" );
+        when( this.request.getParameterMap() ).thenThrow( new IllegalStateException( "Unable to parse URI query" ) );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+        final MultipartForm form = input.multipartForm();
+
+        assertThat( form ).extracting( "name" ).containsExactly( "title" );
+        assertThat( input.multipartForm() ).isSameAs( form );
+
+        final Multimap<String, String> params = input.params();
+        assertThatThrownBy( params::isEmpty ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.BAD_REQUEST ) );
+        assertThatThrownBy( params::isEmpty ).isInstanceOf( WebException.class );
+        assertThat( input.multipartForm() ).isSameAs( form );
+        verify( this.request, times( 1 ) ).getParts();
+    }
+
+    @Test
+    void multipartFormIsParsedAfterTheParamsCouldNotBeRead()
+        throws Exception
+    {
+        multipart( "title" );
+        when( this.request.getQueryString() ).thenReturn( "a=%zz" );
+        when( this.request.getParameterMap() ).thenThrow( new IllegalStateException( "Unable to parse URI query" ) );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+        final Multimap<String, String> params = input.params();
+        assertThatThrownBy( params::isEmpty ).isInstanceOf( WebException.class );
+
+        final MultipartForm form = input.multipartForm();
+
+        assertThat( form ).extracting( "name" ).containsExactly( "title" );
+        assertThat( input.multipartForm() ).isSameAs( form );
+        assertThatThrownBy( params::isEmpty ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.BAD_REQUEST ) );
+    }
+
+    @Test
     void multipartFormOfOtherContentTypesIsEmpty()
         throws Exception
     {
@@ -291,6 +347,66 @@ class ServletRequestInputTest
         input.multipartForm();
 
         assertThat( params ).isEqualTo( ImmutableListMultimap.of( "a", "1", "a", "field", "added", "3", "title", "Hello" ) );
+    }
+
+    @Test
+    void multipartFieldsThatCanNotJoinUsedParamsAreBadRequestUntilDiscard()
+        throws Exception
+    {
+        multipart( "title" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+        when( this.request.getParameterMap() ).thenThrow( new IllegalStateException( "Too many form keys" ) );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+        final Multimap<String, String> params = input.params();
+        assertThat( params ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+
+        final MultipartForm form = input.multipartForm();
+        assertThat( input.multipartForm() ).isSameAs( form );
+
+        assertThatThrownBy( params::isEmpty ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.BAD_REQUEST ) );
+        assertThatThrownBy( params::isEmpty ).isInstanceOf( WebException.class );
+        verify( this.request, times( 1 ) ).getParameterMap();
+
+        assertDoesNotThrow( input::discardUnreadBody );
+        assertThat( params ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( input.multipartForm() ).isSameAs( form );
+    }
+
+    @Test
+    void multipartFieldsJoinUsedParamsWhenTheUnreadBodyIsDiscarded()
+        throws Exception
+    {
+        multipart( "title" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+        final Multimap<String, String> params = input.params();
+        assertThat( params ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+
+        when( this.request.getParameterMap() ).thenReturn( parameters( "a", new String[]{"1"}, "title", new String[]{"Hello"} ) );
+        input.multipartForm();
+        input.discardUnreadBody();
+        clearInvocations( this.request );
+
+        assertThat( params ).isEqualTo( ImmutableListMultimap.of( "a", "1", "title", "Hello" ) );
+        verifyNoInteractions( this.request );
+    }
+
+    @Test
+    void multipartFieldsThatCanNotBeReadAreLeftOutWhenTheUnreadBodyIsDiscarded()
+        throws Exception
+    {
+        multipart( "title" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+        when( this.request.getParameterMap() ).thenThrow( new IllegalStateException( "Too many form keys" ) );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+        input.multipartForm();
+
+        assertDoesNotThrow( input::discardUnreadBody );
+        assertThat( input.params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
     }
 
     @Test

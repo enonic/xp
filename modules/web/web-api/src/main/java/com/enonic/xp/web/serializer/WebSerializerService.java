@@ -5,6 +5,7 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 
@@ -27,7 +28,11 @@ public interface WebSerializerService
      * Creates a web request that reads the body of the servlet request when it is asked for.
      * The fields of an {@code application/x-www-form-urlencoded} body are read when the parameters are first used,
      * a text or JSON body is read when the body is first requested, and a {@code multipart/form-data} body is parsed
-     * when the multipart form is first requested; the text fields of the form join the parameters at that moment.
+     * when the multipart form is first requested. Parsing the form leaves the parameters unread, and the text fields
+     * of a parsed form are among the parameters from the next use of the parameters.
+     * <p>
+     * A query string or form fields that can not be read fail the use of the parameters with a {@link WebException}
+     * of status 400. A multipart form that can not be parsed fails the request for the form with status 400.
      * <p>
      * Call {@link WebRequest#discardUnreadBody()} before the servlet request completes.
      *
