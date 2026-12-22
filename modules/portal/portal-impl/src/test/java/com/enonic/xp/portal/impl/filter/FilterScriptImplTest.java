@@ -217,6 +217,7 @@ class FilterScriptImplTest
         execute( "myapplication:/filter/changeBody.js", webHandlerChain );
 
         assertEquals( "changed", nextRequest( webHandlerChain ).getBody() );
+        Mockito.verify( input, Mockito.never() ).body();
         assertEquals( "text", this.portalRequest.getBody() );
     }
 
