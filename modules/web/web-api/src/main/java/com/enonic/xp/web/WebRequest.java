@@ -138,7 +138,7 @@ public class WebRequest
 
     /**
      * The request parameters: the parameters of the query string and the fields of a submitted form.
-     * They are produced when the returned multimap is first used. A request and its copies share
+     * They may be produced as late as the first use of the returned multimap. A request and its copies share
      * one multimap.
      *
      * @return the parameters of the request

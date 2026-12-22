@@ -27,11 +27,13 @@ import com.enonic.xp.web.multipart.MultipartForm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ServletRequestInputTest
@@ -67,16 +69,106 @@ class ServletRequestInputTest
     }
 
     @Test
-    void inputWithoutBodyReadsFormFields()
+    void inputWithoutBodyTakesFormFieldsWhenCreated()
     {
         when( this.request.getQueryString() ).thenReturn( "a=1" );
         when( this.request.getContentType() ).thenReturn( "application/x-www-form-urlencoded" );
         when( this.request.getParameterMap() ).thenReturn( parameters( "a", new String[]{"1"}, "b", new String[]{"3"} ) );
 
         final ServletRequestInput input = ServletRequestInput.withoutBody( this.request );
-        verify( this.request, never() ).getParameterMap();
+        verify( this.request, times( 1 ) ).getParameterMap();
 
         assertThat( input.params() ).isEqualTo( ImmutableListMultimap.of( "a", "1", "b", "3" ) );
+        verify( this.request, times( 1 ) ).getParameterMap();
+    }
+
+    @Test
+    void inputWithoutBodyLeavesTheServletRequestAloneOnceCreated()
+    {
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+        when( this.request.getContentType() ).thenReturn( "application/json" );
+
+        final ServletRequestInput input = ServletRequestInput.withoutBody( this.request );
+        verify( this.request, never() ).getParameterMap();
+        clearInvocations( this.request );
+
+        assertThat( input.params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( input.body() ).isEmpty();
+        assertThat( input.multipartForm().isEmpty() ).isTrue();
+        input.discardUnreadBody();
+        assertThat( input.params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        verifyNoInteractions( this.request );
+    }
+
+    @Test
+    void inputWithoutBodyLeavesOutAQueryThatCanNotBeRead()
+    {
+        when( this.request.getQueryString() ).thenReturn( "a=1&b=%zz" );
+
+        final ServletRequestInput input = ServletRequestInput.withoutBody( this.request );
+
+        assertThat( input.params().isEmpty() ).isTrue();
+        verify( this.request, never() ).getParameterMap();
+    }
+
+    @Test
+    void inputWithoutBodyLeavesOutAFormThatCanNotBeRead()
+    {
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+        when( this.request.getContentType() ).thenReturn( "application/x-www-form-urlencoded" );
+        when( this.request.getParameterMap() ).thenThrow( new IllegalStateException( "Unable to parse form content" ) );
+
+        final ServletRequestInput input = ServletRequestInput.withoutBody( this.request );
+
+        assertThat( input.params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+    }
+
+    @Test
+    void formThatAnInputWithoutBodyCouldNotReadIsBadRequestForTheInputWithBody()
+    {
+        final IllegalStateException failure = new IllegalStateException( "Unable to parse form content" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+        when( this.request.getContentType() ).thenReturn( "application/x-www-form-urlencoded" );
+        when( this.request.getParameterMap() ).thenThrow( failure ).thenReturn( parameters( "a", new String[]{"1"} ) );
+
+        ServletRequestInput.withoutBody( this.request );
+        final Multimap<String, String> params = ServletRequestInput.withBody( this.request, 100 ).params();
+
+        assertThatThrownBy( params::isEmpty ).isInstanceOfSatisfying( WebException.class, e -> {
+            assertThat( e.getStatus() ).isEqualTo( HttpStatus.BAD_REQUEST );
+            assertThat( e.getCause() ).isSameAs( failure );
+        } );
+        verify( this.request, times( 1 ) ).getParameterMap();
+    }
+
+    @Test
+    void formThatTheInputWithBodyCouldNotReadIsLeftOutOfAnInputWithoutBody()
+    {
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+        when( this.request.getContentType() ).thenReturn( "application/x-www-form-urlencoded" );
+        when( this.request.getParameterMap() ).thenThrow( new IllegalStateException( "Unable to parse form content" ) )
+            .thenReturn( parameters( "a", new String[]{"1"}, "b", new String[]{"partly read"} ) );
+
+        final Multimap<String, String> params = ServletRequestInput.withBody( this.request, 100 ).params();
+        assertThatThrownBy( params::isEmpty ).isInstanceOf( WebException.class );
+
+        assertThat( ServletRequestInput.withoutBody( this.request ).params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        verify( this.request, times( 1 ) ).getParameterMap();
+    }
+
+    @Test
+    void inputWithoutBodyLeavesAMultipartParsedLaterAlone()
+        throws Exception
+    {
+        multipart( "title" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+
+        final ServletRequestInput input = ServletRequestInput.withoutBody( this.request );
+        assertThat( ServletRequestInput.multipartForm( this.request ) ).extracting( "name" ).containsExactly( "title" );
+
+        assertThat( input.params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( input.multipartForm().isEmpty() ).isTrue();
+        verify( this.request, never() ).getParameterMap();
     }
 
     @Test
@@ -84,9 +176,10 @@ class ServletRequestInputTest
     {
         when( this.request.getQueryString() ).thenReturn( "a=%zz" );
 
-        final Multimap<String, String> params = ServletRequestInput.withoutBody( this.request ).params();
+        final Multimap<String, String> params = ServletRequestInput.withBody( this.request, 100 ).params();
 
         assertThatThrownBy( params::size ).isInstanceOf( WebException.class );
+        verify( this.request, never() ).getParameterMap();
     }
 
     @Test
@@ -301,7 +394,8 @@ class ServletRequestInputTest
 
         assertThat( ServletRequestInput.withBody( this.request, 100 ).params() ).isEqualTo(
             ImmutableListMultimap.of( "a", "1", "title", "Hello" ) );
-        assertThat( ServletRequestInput.withoutBody( this.request ).params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( ServletRequestInput.withoutBody( this.request ).params() ).isEqualTo(
+            ImmutableListMultimap.of( "a", "1", "title", "Hello" ) );
     }
 
     @Test

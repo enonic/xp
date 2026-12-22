@@ -9,8 +9,8 @@ import com.google.common.collect.Multimap;
 import com.enonic.xp.web.multipart.MultipartForm;
 
 /**
- * The parameters, the body and the multipart form of a {@link WebRequest}, produced when they are first asked for.
- * A web request and its copies share one input.
+ * The source of the parameters, the body and the multipart form of a {@link WebRequest}. An input may produce each of
+ * them as late as the first time it is asked for. A web request and its copies share one input.
  */
 @NullMarked
 public interface WebRequestInput

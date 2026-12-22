@@ -15,8 +15,8 @@ public interface WebSerializerService
 {
     /**
      * Creates a web request without a body and without a multipart form. Its parameters are the parameters of the
-     * query string and the fields of an {@code application/x-www-form-urlencoded} body, read when the parameters
-     * are first used. Any other body of the servlet request is left unread.
+     * query string and the fields of an {@code application/x-www-form-urlencoded} body. Parameters that can not be read
+     * are left out. Any other body of the servlet request is left unread.
      *
      * @param httpRequest the servlet request
      * @return the web request

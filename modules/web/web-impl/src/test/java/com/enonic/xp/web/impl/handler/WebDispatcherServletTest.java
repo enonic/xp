@@ -15,9 +15,12 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.google.common.collect.ImmutableListMultimap;
+import com.google.common.collect.Multimap;
 import com.google.common.net.MediaType;
 
 import jakarta.servlet.MultipartConfigElement;
+import jakarta.servlet.http.HttpServletRequest;
 
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
@@ -40,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -66,6 +70,10 @@ class WebDispatcherServletTest
 
     private WebSerializerServiceImpl webSerializerService;
 
+    private final AtomicReference<Multimap<String, String>> paramsOfFilter = new AtomicReference<>();
+
+    private volatile boolean filterTakesParams;
+
     final ExceptionRenderer exceptionRenderer = mock();
 
     @Override
@@ -87,6 +95,14 @@ class WebDispatcherServletTest
         this.handler.response = WebResponse.create().status( HttpStatus.OK ).build();
 
         addServlet( this.servlet, "/site/*", new MultipartConfigElement( this.multipartStore.toString() ) );
+        addFilter( ( req, res, chain ) -> {
+            if ( this.filterTakesParams )
+            {
+                final WebRequest withoutBody = this.webSerializerService.request( (HttpServletRequest) req );
+                this.paramsOfFilter.set( ImmutableListMultimap.copyOf( withoutBody.getParams() ) );
+            }
+            chain.doFilter( req, res );
+        }, "/site/*" );
     }
 
     @Test
@@ -459,6 +475,64 @@ class WebDispatcherServletTest
         this.handler.verifier = req -> assertEquals( "/site/master/a/b", req.getPath() );
 
         assertThat( rawGet( "/site/master/a/b?a=%zz" ) ).startsWith( "HTTP/1.1 200" );
+    }
+
+    @Test
+    void testMalformedQueryTakenByAFilter_badRequestWhenParamsAreUsed()
+        throws Exception
+    {
+        this.filterTakesParams = true;
+        this.handler.verifier = req -> req.getParams().get( "a" );
+
+        assertThat( rawGet( "/site/master/a/b?a=%zz" ) ).startsWith( "HTTP/1.1 400" );
+
+        assertThat( this.paramsOfFilter.get().isEmpty() ).isTrue();
+        verify( this.exceptionRenderer ).render( argThat( req -> "/site/master/a/b".equals( req.getPath() ) ), any( WebException.class ) );
+    }
+
+    @Test
+    void testMalformedQueryTakenByAFilter_ignoredWhenParamsAreNotUsed()
+        throws Exception
+    {
+        this.filterTakesParams = true;
+        this.handler.verifier = req -> assertEquals( "/site/master/a/b", req.getPath() );
+
+        assertThat( rawGet( "/site/master/a/b?a=%zz" ) ).startsWith( "HTTP/1.1 200" );
+
+        verify( this.exceptionRenderer, never() ).render( any(), any() );
+    }
+
+    @Test
+    void testPost_malformedFormTakenByAFilter_badRequestWhenParamsAreUsed()
+        throws Exception
+    {
+        this.filterTakesParams = true;
+        this.handler.verifier = req -> req.getParams().get( "a" );
+
+        final HttpRequest request = newRequest( "/site/master/a/b?q=1" ).header( "Content-Type", "application/x-www-form-urlencoded" )
+            .POST( HttpRequest.BodyPublishers.ofString( "a=%zz" ) )
+            .build();
+
+        assertEquals( 400, callRequest( request ).statusCode() );
+
+        assertThat( this.paramsOfFilter.get() ).isEqualTo( ImmutableListMultimap.of( "q", "1" ) );
+        verify( this.exceptionRenderer ).render( argThat( req -> "/site/master/a/b".equals( req.getPath() ) ), any( WebException.class ) );
+    }
+
+    @Test
+    void testPost_malformedFormTakenByAFilter_ignoredWhenParamsAreNotUsed()
+        throws Exception
+    {
+        this.filterTakesParams = true;
+        this.handler.verifier = req -> assertEquals( "/site/master/a/b", req.getPath() );
+
+        final HttpRequest request = newRequest( "/site/master/a/b?q=1" ).header( "Content-Type", "application/x-www-form-urlencoded" )
+            .POST( HttpRequest.BodyPublishers.ofString( "a=%zz" ) )
+            .build();
+
+        assertEquals( 200, callRequest( request ).statusCode() );
+
+        verify( this.exceptionRenderer, never() ).render( any(), any() );
     }
 
     @Test

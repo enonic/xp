@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,6 +44,35 @@ class WebSerializerServiceImplTest
         assertThat( webRequest.getBody() ).isNull();
         assertThat( webRequest.getMultipartForm().isEmpty() ).isTrue();
         verify( request, never() ).getReader();
+        verify( request, never() ).getParameterMap();
+        verify( request, never() ).getParts();
+    }
+
+    @Test
+    void requestTakesFormFields()
+    {
+        final HttpServletRequest request = request();
+        when( request.getContentType() ).thenReturn( "application/x-www-form-urlencoded" );
+        when( request.getParameterMap() ).thenReturn( Map.of( "a", new String[]{"1"} ) );
+
+        final WebRequest webRequest = new WebSerializerServiceImpl().request( request );
+
+        verify( request, times( 1 ) ).getParameterMap();
+        assertThat( webRequest.getParams() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+    }
+
+    @Test
+    void requestLeavesMultipartUnparsed()
+        throws Exception
+    {
+        final HttpServletRequest request = request();
+        when( request.getContentType() ).thenReturn( "multipart/form-data; boundary=x" );
+        when( request.getQueryString() ).thenReturn( "a=1" );
+
+        final WebRequest webRequest = new WebSerializerServiceImpl().request( request );
+
+        assertThat( webRequest.getParams() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( webRequest.getMultipartForm().isEmpty() ).isTrue();
         verify( request, never() ).getParameterMap();
         verify( request, never() ).getParts();
     }
