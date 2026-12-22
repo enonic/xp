@@ -2189,6 +2189,17 @@ class DynamicSchemaServiceImplTest
         assertEquals( resource, resourceNode.data().getString( "resource" ) );
     }
 
+    // the name of the phrases is the name of their node: a path leads nowhere, in a bundle too
+    @Test
+    void getPhrasesByAPathIsRejected()
+    {
+        final GetDynamicPhrasesParams params =
+            GetDynamicPhrasesParams.create().key( ApplicationKey.from( "myapp" ) ).name( "../../../config" ).build();
+
+        assertThatThrownBy( () -> createAdminContext().callWith( () -> dynamicSchemaService.getPhrases( params ) ) )
+            .isInstanceOf( IllegalArgumentException.class );
+    }
+
     @Test
     void createPhrasesWithoutAdminRole()
     {

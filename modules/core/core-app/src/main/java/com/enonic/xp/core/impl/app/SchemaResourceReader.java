@@ -87,11 +87,12 @@ final class SchemaResourceReader
     }
 
     // where a descriptor is looked for, in the order of CmsResourceKeys: the flat structure before the legacy folder, yaml before yml;
-    // the phrases have one spelling, cms/cms and cms/style/style have no folder form
+    // the phrases have one spelling, cms/cms and cms/style/style have no folder form. A name is what a schema node is named by
     private static Stream<ResourceKey> descriptorKeys( final ApplicationKey applicationKey, final Kind kind, final String name )
     {
         if ( kind == Kind.PHRASES )
         {
+            kind.nodeName( name );
             return Stream.of( ResourceKey.from( applicationKey, kind.resourcePath( name ) ) );
         }
         final List<String> basePaths;
@@ -102,6 +103,7 @@ final class SchemaResourceReader
         }
         else
         {
+            kind.nodeName( name );
             basePaths = List.of( kind.rootPath() + "/" + name, kind.rootPath() + "/" + name + "/" + name );
         }
         return basePaths.stream()
