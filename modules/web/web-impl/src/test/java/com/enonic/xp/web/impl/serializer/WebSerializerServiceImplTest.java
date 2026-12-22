@@ -123,6 +123,28 @@ class WebSerializerServiceImplTest
     }
 
     @Test
+    void bodyRejectedForTheRequestIsRejectedForACopyThatAllowsALargerBody()
+        throws Exception
+    {
+        final WebSerializerConfig config = mock( WebSerializerConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
+        when( config.http_maxRequestBodySize() ).thenReturn( 5L );
+        final WebSerializerServiceImpl service = new WebSerializerServiceImpl();
+        service.activate( config );
+        final HttpServletRequest request = textRequest( "Hello World" );
+        when( request.getContentLengthLong() ).thenReturn( 11L );
+
+        final WebRequest webRequest = service.requestWithBody( request );
+        assertThatThrownBy( webRequest::getBody ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.PAYLOAD_TOO_LARGE ) );
+
+        final WebRequest forwarded = new WebRequest( webRequest );
+        assertThatThrownBy( () -> forwarded.getBody( 11 ) ).isInstanceOfSatisfying( WebException.class,
+                                                                                    e -> assertThat( e.getStatus() ).isEqualTo(
+                                                                                        HttpStatus.PAYLOAD_TOO_LARGE ) );
+        verify( request, never() ).getInputStream();
+    }
+
+    @Test
     void discardedBodyIsNotRead()
         throws Exception
     {

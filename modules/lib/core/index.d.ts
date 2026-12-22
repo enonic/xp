@@ -407,8 +407,9 @@ export interface IdProviderSettings {
 
 export interface RequestConstructorParams {
     /**
-     * The text or JSON body of the request. It is read from the client when it is first accessed, within the
-     * `http.maxRequestBodySize` setting. `getBody` of `/lib/xp/portal` reads it within a limit of its own.
+     * The text or JSON body of the request. It is read from the client when it is first asked for: within the
+     * `http.maxRequestBodySize` setting when this property is read first, within the limit given to `getBody` of
+     * `/lib/xp/portal` when that function is called first.
      */
     body?: string;
     branch?: LiteralUnion<RequestBranch>;

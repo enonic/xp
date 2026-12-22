@@ -111,6 +111,21 @@ class WebSerializerServiceImplJettyTest
             protected void service( final HttpServletRequest req, final HttpServletResponse res )
                 throws IOException
             {
+                final WebRequest webRequest = limited.requestWithBody( req );
+                res.setContentType( "text/plain" );
+                res.setCharacterEncoding( "UTF-8" );
+                res.getWriter().write( describeBody( () -> webRequest.getBody( 11 ).orElse( null ) ) + " then " +
+                                           describeBody( webRequest::getBody ) + " then " +
+                                           describeBody( () -> webRequest.getBody( 100 ).orElse( null ) ) );
+            }
+        }, "/raised/*" );
+
+        addServlet( new HttpServlet()
+        {
+            @Override
+            protected void service( final HttpServletRequest req, final HttpServletResponse res )
+                throws IOException
+            {
                 final String body = "/reader".equals( req.getPathInfo() )
                     ? CharStreams.toString( req.getReader() )
                     : service.requestWithBody( req ).getBodyAsString();
@@ -305,35 +320,45 @@ class WebSerializerServiceImplJettyTest
     }
 
     @Test
-    void bodyOfADeclaredSizeOverTheDefaultLimitIsReadWithALargerLimit()
+    void bodyOfADeclaredSizeOverTheDefaultLimitIsRejectedForEveryLaterCall()
         throws Exception
     {
-        final HttpResponse<String> response = callRequest( newRequest( "/limit/x" ).header( "Content-Type", "text/plain" )
-                                                               .POST( HttpRequest.BodyPublishers.ofString( "Hello World" ) )
-                                                               .build() );
-
-        assertThat( response.body() ).isEqualTo( "413 then Hello World then Hello World then Hello World" );
+        assertThat( postWithDeclaredSize( "/limit/x", "Hello World" ) ).isEqualTo( "413 then 413 then 413 then 413" );
     }
 
     @Test
-    void bodyOfAnUndeclaredSizeOverTheDefaultLimitIsGone()
+    void bodyOfAnUndeclaredSizeOverTheDefaultLimitIsRejectedForEveryLaterCall()
         throws Exception
     {
-        final String response = raw( "POST /limit/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
-                                         "Content-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\nb\r\nHello World\r\n0\r\n\r\n" );
-
-        assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "413 then 413 then 413 then 413" );
+        assertThat( postWithUndeclaredSize( "/limit/x", "Hello World" ) ).isEqualTo( "413 then 413 then 413 then 413" );
     }
 
     @Test
-    void bodyOverTheLimitOfTheCallIsRejected()
+    void bodyOfADeclaredSizeWithinTheLimitOfTheFirstCallIsReadForEveryLaterCall()
         throws Exception
     {
-        final HttpResponse<String> response = callRequest( newRequest( "/limit/x" ).header( "Content-Type", "text/plain" )
-                                                               .POST( HttpRequest.BodyPublishers.ofString( "Hello World!" ) )
-                                                               .build() );
+        assertThat( postWithDeclaredSize( "/raised/x", "Hello World" ) ).isEqualTo( "Hello World then Hello World then Hello World" );
+    }
 
-        assertThat( response.body() ).isEqualTo( "413 then 413 then 413 then 413" );
+    @Test
+    void bodyOfAnUndeclaredSizeWithinTheLimitOfTheFirstCallIsReadForEveryLaterCall()
+        throws Exception
+    {
+        assertThat( postWithUndeclaredSize( "/raised/x", "Hello World" ) ).isEqualTo( "Hello World then Hello World then Hello World" );
+    }
+
+    @Test
+    void bodyOfADeclaredSizeOverTheLimitOfTheFirstCallIsRejectedForEveryLaterCall()
+        throws Exception
+    {
+        assertThat( postWithDeclaredSize( "/raised/x", "Hello World!" ) ).isEqualTo( "413 then 413 then 413" );
+    }
+
+    @Test
+    void bodyOfAnUndeclaredSizeOverTheLimitOfTheFirstCallIsRejectedForEveryLaterCall()
+        throws Exception
+    {
+        assertThat( postWithUndeclaredSize( "/raised/x", "Hello World!" ) ).isEqualTo( "413 then 413 then 413" );
     }
 
     @ParameterizedTest
@@ -379,6 +404,22 @@ class WebSerializerServiceImplJettyTest
                                          "\r\n0\r\n\r\n" );
 
         assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "413 then 413 then 413 then 413" );
+    }
+
+    private String postWithDeclaredSize( final String path, final String text )
+        throws Exception
+    {
+        return callRequest( post( path, "text/plain", text.getBytes( StandardCharsets.ISO_8859_1 ) ) ).body();
+    }
+
+    private String postWithUndeclaredSize( final String path, final String text )
+        throws Exception
+    {
+        final String response = raw( "POST " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
+                                         "Content-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                                         Integer.toHexString( text.length() ) + "\r\n" + text + "\r\n0\r\n\r\n" );
+        assertThat( response ).startsWith( "HTTP/1.1 200 " );
+        return response.substring( response.indexOf( "\r\n\r\n" ) + 4 );
     }
 
     private HttpRequest post( final String path, final String contentType, final byte[] body )

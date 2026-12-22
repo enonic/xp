@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -614,9 +615,9 @@ class ServletRequestInputTest
 
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 5 );
 
-        assertThatThrownBy( input::body ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
-            HttpStatus.PAYLOAD_TOO_LARGE ) );
-        assertThatThrownBy( input::body ).isInstanceOf( WebException.class );
+        assertTooLarge( input::body );
+        assertTooLarge( input::body );
+        assertTooLarge( () -> input.body( 11 ) );
         verify( this.request, times( 1 ) ).getInputStream();
 
         input.discardUnreadBody();
@@ -644,15 +645,14 @@ class ServletRequestInputTest
 
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
 
-        assertThatThrownBy( () -> input.body( 10 ) ).isInstanceOfSatisfying( WebException.class, e -> assertThat(
-            e.getStatus() ).isEqualTo( HttpStatus.PAYLOAD_TOO_LARGE ) );
-        assertThatThrownBy( input::body ).isInstanceOf( WebException.class );
-        assertThatThrownBy( () -> input.body( 100 ) ).isInstanceOf( WebException.class );
+        assertTooLarge( () -> input.body( 10 ) );
+        assertTooLarge( input::body );
+        assertTooLarge( () -> input.body( 100 ) );
         verify( this.request, times( 1 ) ).getInputStream();
     }
 
     @Test
-    void bodyOfADeclaredSizeOverTheLimitStaysUnread()
+    void bodyOfADeclaredSizeOverTheDefaultLimitIsRejectedUntilDiscardWithoutReading()
         throws Exception
     {
         textBody( "Hello World" );
@@ -660,14 +660,46 @@ class ServletRequestInputTest
 
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 5 );
 
-        assertThatThrownBy( input::body ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
-            HttpStatus.PAYLOAD_TOO_LARGE ) );
-        assertThatThrownBy( () -> input.body( 10 ) ).isInstanceOf( WebException.class );
+        assertTooLarge( input::body );
+        assertTooLarge( () -> input.body( 11 ) );
+        assertTooLarge( () -> input.body( Long.MAX_VALUE ) );
+        assertTooLarge( input::body );
         assertThat( input.hasBody() ).isTrue();
-        verify( this.request, never() ).getInputStream();
 
-        assertThat( input.body( 11 ) ).contains( "Hello World" );
-        assertThat( input.body() ).contains( "Hello World" );
+        input.discardUnreadBody();
+        assertThat( input.body() ).isEmpty();
+        assertThat( input.body( 11 ) ).isEmpty();
+        assertThat( input.hasBody() ).isFalse();
+        verify( this.request, never() ).getInputStream();
+    }
+
+    @Test
+    void bodyOfADeclaredSizeOverTheLimitOfTheFirstCallIsRejectedWithoutReading()
+        throws Exception
+    {
+        textBody( "Hello World" );
+        when( this.request.getContentLengthLong() ).thenReturn( 11L );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+
+        assertTooLarge( () -> input.body( 10 ) );
+        assertTooLarge( input::body );
+        assertTooLarge( () -> input.body( 100 ) );
+        verify( this.request, never() ).getInputStream();
+    }
+
+    @Test
+    void laterCallsRepeatTheRejectionOfTheFirstCall()
+        throws Exception
+    {
+        textBody( "Hello World" );
+        when( this.request.getContentLengthLong() ).thenReturn( 11L );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+
+        assertThatThrownBy( () -> input.body( 10 ) ).hasMessage( "Request body exceeds the maximum of 10 bytes" );
+        assertThatThrownBy( input::body ).hasMessage( "Request body exceeds the maximum of 10 bytes" );
+        assertThatThrownBy( () -> input.body( 7 ) ).hasMessage( "Request body exceeds the maximum of 10 bytes" );
     }
 
     @Test
@@ -730,6 +762,12 @@ class ServletRequestInputTest
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
 
         assertThatThrownBy( input::body ).isInstanceOf( UncheckedIOException.class ).hasRootCauseMessage( "connection reset" );
+    }
+
+    private static void assertTooLarge( final ThrowingCallable body )
+    {
+        assertThatThrownBy( body ).isInstanceOfSatisfying( WebException.class,
+                                                           e -> assertThat( e.getStatus() ).isEqualTo( HttpStatus.PAYLOAD_TOO_LARGE ) );
     }
 
     private void multipart( final String... partNames )

@@ -70,7 +70,7 @@ public final class RequestBodyReader
         return type != null && isText( type );
     }
 
-    static void requireDeclaredSize( final HttpServletRequest req, final long maxBytes )
+    private static void requireDeclaredSize( final HttpServletRequest req, final long maxBytes )
     {
         if ( req.getContentLengthLong() > maxBytes )
         {

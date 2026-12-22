@@ -30,11 +30,12 @@ import com.enonic.xp.web.multipart.MultipartForm;
  * <p>
  * An input that offers the body reads each of them when it is first asked for. The first use of the parameters parses
  * the query string and reads the fields of an {@code application/x-www-form-urlencoded} body. The first request for
- * the body reads a text or JSON body within the size limit of that request, and later requests return the body that
- * was read. The first request for the multipart form parses a {@code multipart/form-data} body and leaves the
- * parameters unread. The text fields of a parsed form are among the parameters from the next use of the parameters.
- * The input stops reading the servlet request when its unread body is discarded, and the text fields of a form parsed
- * by then stay among the parameters.
+ * the body reads a text or JSON body within the size limit of that request. Later requests for the body repeat its
+ * outcome, the body that was read or the failure of a body larger than that limit, until the unread body is discarded.
+ * The first request for the multipart form parses a {@code multipart/form-data} body and leaves the parameters unread.
+ * The text fields of a parsed form are among the parameters from the next use of the parameters. The input stops
+ * reading the servlet request when its unread body is discarded, and the text fields of a form parsed by then stay
+ * among the parameters.
  * <p>
  * An input without the body takes the fields of an {@code application/x-www-form-urlencoded} body when it is created
  * and leaves the servlet request alone from then on. Its query string is parsed on first use of the parameters, and
@@ -231,7 +232,6 @@ public final class ServletRequestInput
         {
             throw this.bodyFailure;
         }
-        RequestBodyReader.requireDeclaredSize( this.request, maxSize );
         try
         {
             this.body = RequestBodyReader.readBody( this.request, maxSize );
