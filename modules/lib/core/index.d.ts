@@ -406,6 +406,10 @@ export interface IdProviderSettings {
 }
 
 export interface RequestConstructorParams {
+    /**
+     * The text or JSON body of the request. It is read from the client when it is first accessed, within the
+     * `http.maxRequestBodySize` setting. `getBody` of `/lib/xp/portal` reads it within a limit of its own.
+     */
     body?: string;
     branch?: LiteralUnion<RequestBranch>;
     /**
@@ -422,6 +426,7 @@ export interface RequestConstructorParams {
     host: string;
     method: LiteralUnion<RequestMethod>;
     mode: LiteralUnion<RequestMode>;
+    /** The query and form parameters of the request. They are read when they are first accessed. */
     params: RequestParams;
     path: string;
     port: number;

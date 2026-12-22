@@ -1017,6 +1017,37 @@ export function getMultipartText(name: string, index = 0): string | null {
     return bean.getText(name, index);
 }
 
+export interface GetBodyParams {
+    maxSize?: number;
+}
+
+interface RequestBodyHandler {
+    setMaxSize(value?: number | null): void;
+
+    getBody(): string | null;
+}
+
+/**
+ * This function returns the body of the current request as text, the same value as `request.body`. A request has a body
+ * when its content type is text or JSON. The body is read when it is first asked for, by this function or by `request.body`.
+ *
+ * The `http.maxRequestBodySize` setting limits the size of a request body. `maxSize` sets the limit for this call.
+ * A larger body fails the call, and the request is answered with status 413 (Payload Too Large).
+ * To accept a body larger than the setting, call this function before `request.body` is read.
+ *
+ * @example-ref examples/portal/getBody.js
+ *
+ * @param {object} [params] JSON with the parameters.
+ * @param {number} [params.maxSize] Largest size of the request body, in bytes. The default is the `http.maxRequestBodySize` setting.
+ *
+ * @returns {string|null} The request body, or `null` if the request has no body.
+ */
+export function getBody(params?: GetBodyParams): string | null {
+    const bean: RequestBodyHandler = __.newBean<RequestBodyHandler>('com.enonic.xp.lib.portal.request.RequestBodyHandler');
+    bean.setMaxSize(__.nullOrValue(params?.maxSize));
+    return bean.getBody();
+}
+
 export interface ImagePlaceholderParams {
     width?: number;
     height?: number;
