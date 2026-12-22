@@ -10,7 +10,6 @@ import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.web.multipart.MultipartForm;
 import com.enonic.xp.web.multipart.MultipartItem;
-import com.enonic.xp.web.multipart.MultipartService;
 
 import static java.util.Objects.requireNonNull;
 
@@ -58,7 +57,6 @@ public final class MultipartHandler
     public void initialize( final BeanContext context )
     {
         final PortalRequest request = requireNonNull( context.getBinding( PortalRequest.class ).get(), "no request bound" );
-        final MultipartService service = context.getService( MultipartService.class ).get();
-        this.form = service.parse( request.getRawRequest() );
+        this.form = request.getMultipartForm();
     }
 }

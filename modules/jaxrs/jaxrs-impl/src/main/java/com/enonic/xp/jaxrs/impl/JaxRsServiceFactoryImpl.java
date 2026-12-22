@@ -10,6 +10,7 @@ import com.enonic.xp.jaxrs.JaxRsServiceFactory;
 import com.enonic.xp.web.multipart.MultipartService;
 
 @Component
+@SuppressWarnings("deprecation")
 public final class JaxRsServiceFactoryImpl
     implements JaxRsServiceFactory
 {

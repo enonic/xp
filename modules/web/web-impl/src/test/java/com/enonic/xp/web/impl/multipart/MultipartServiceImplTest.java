@@ -15,6 +15,7 @@ import com.enonic.xp.web.multipart.MultipartService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+@SuppressWarnings("deprecation")
 class MultipartServiceImplTest
 {
     private MultipartService service;

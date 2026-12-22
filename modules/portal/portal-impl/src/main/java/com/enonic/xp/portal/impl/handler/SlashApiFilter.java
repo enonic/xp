@@ -69,7 +69,7 @@ public final class SlashApiFilter
         WebResponse webResponse;
         try
         {
-            webRequest = webSerializerService.request( req );
+            webRequest = webSerializerService.requestWithBody( req );
             final WebSocketContext webSocketContext = this.webSocketContextFactory.newContext( req, res );
             webRequest.setWebSocketContext( webSocketContext );
 
@@ -83,6 +83,13 @@ public final class SlashApiFilter
                 webRequest.setRawRequest( req );
             }
             webResponse = exceptionRenderer.render( webRequest, e );
+        }
+        finally
+        {
+            if ( webRequest != null )
+            {
+                webRequest.discardUnreadBody();
+            }
         }
 
         if ( webRequest.getWebSocketContext() != null && webResponse.getWebSocket() != null )

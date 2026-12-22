@@ -5,9 +5,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import com.google.common.collect.ListMultimap;
@@ -18,6 +20,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import com.enonic.xp.security.IdProvider;
 import com.enonic.xp.web.csp.ContentSecurityPolicy;
+import com.enonic.xp.web.multipart.MultipartForm;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 import com.enonic.xp.web.websocket.WebSocketContext;
@@ -29,7 +32,7 @@ public class WebRequest
 {
     private HttpMethod method;
 
-    private final ListMultimap<String, String> params;
+    private final WebRequestInput input;
 
     private final Map<String, String> headers;
 
@@ -59,6 +62,10 @@ public class WebRequest
 
     private Object body;
 
+    private boolean bodySet;
+
+    private MultipartForm multipartForm;
+
     private HttpServletRequest rawRequest;
 
     private WebSocketContext webSocketContext;
@@ -71,7 +78,17 @@ public class WebRequest
 
     public WebRequest()
     {
-        this.params = MultimapBuilder.linkedHashKeys().arrayListValues().build();
+        this( new MemoryInput() );
+    }
+
+    /**
+     * Creates a request that takes its parameters, its body and its multipart form from the given input.
+     *
+     * @param input the source of the parameters, the body and the multipart form
+     */
+    public WebRequest( final WebRequestInput input )
+    {
+        this.input = requireNonNull( input );
         this.headers = new TreeMap<>( String.CASE_INSENSITIVE_ORDER );
         this.cookies = new HashMap<>();
         this.locales = new ArrayList<>();
@@ -82,7 +99,7 @@ public class WebRequest
     public WebRequest( final WebRequest webRequest )
     {
         this.method = webRequest.method;
-        this.params = webRequest.params;
+        this.input = webRequest.input;
         this.headers = webRequest.headers;
         this.cookies = webRequest.cookies;
         this.scheme = webRequest.scheme;
@@ -93,6 +110,8 @@ public class WebRequest
         this.url = webRequest.url;
         this.contentType = webRequest.contentType;
         this.body = webRequest.body;
+        this.bodySet = webRequest.bodySet;
+        this.multipartForm = webRequest.multipartForm;
         this.rawRequest = webRequest.rawRequest;
         this.webSocketContext = webRequest.webSocketContext;
         this.idProvider = webRequest.idProvider;
@@ -117,9 +136,16 @@ public class WebRequest
         return this.method;
     }
 
+    /**
+     * The request parameters: the parameters of the query string and the fields of a submitted form.
+     * They are produced when the returned multimap is first used. A request and its copies share
+     * one multimap.
+     *
+     * @return the parameters of the request
+     */
     public Multimap<String, String> getParams()
     {
-        return this.params;
+        return this.input.params();
     }
 
     public String getScheme()
@@ -299,19 +325,69 @@ public class WebRequest
         this.contentType = contentType;
     }
 
+    /**
+     * The request body. A body the request was received with is read when it is first asked for.
+     * A value given to {@link #setBody(Object)} takes its place.
+     *
+     * @return the body, or null if the request has none
+     */
     public Object getBody()
     {
-        return this.body;
+        return this.bodySet ? this.body : this.input.body().orElse( null );
     }
 
+    /**
+     * Sets the body of this request. Copies made earlier keep their own body.
+     *
+     * @param body the body, or null for a request without one
+     */
     public void setBody( final Object body )
     {
         this.body = body;
+        this.bodySet = true;
     }
 
+    /**
+     * The request body as text.
+     *
+     * @return the string form of {@link #getBody()}, or null if the request has no body
+     */
     public String getBodyAsString()
     {
-        return this.body != null ? this.body.toString() : null;
+        final Object value = getBody();
+        return value != null ? value.toString() : null;
+    }
+
+    /**
+     * The multipart form of the request. A {@code multipart/form-data} body the request was received with
+     * is parsed when the form is first asked for, and the text fields of the form join {@link #getParams()}.
+     * A form given to {@link #setMultipartForm(MultipartForm)} takes its place.
+     *
+     * @return the form, empty if the request has no multipart form
+     */
+    public MultipartForm getMultipartForm()
+    {
+        return this.multipartForm != null ? this.multipartForm : this.input.multipartForm();
+    }
+
+    /**
+     * Sets the multipart form of this request. Copies made earlier keep their own form.
+     *
+     * @param multipartForm the form
+     */
+    public void setMultipartForm( final MultipartForm multipartForm )
+    {
+        this.multipartForm = requireNonNull( multipartForm );
+    }
+
+    /**
+     * Ends reading of the body the request was received with. Parameters, body and multipart form that are
+     * already read stay available. Form fields, a body and a multipart form that are still unread are never
+     * read, also for copies of this request.
+     */
+    public void discardUnreadBody()
+    {
+        this.input.discardUnreadBody();
     }
 
     public HttpServletRequest getRawRequest()
@@ -337,5 +413,35 @@ public class WebRequest
     public void setWebSocketContext( final WebSocketContext webSocketContext )
     {
         this.webSocketContext = webSocketContext;
+    }
+
+    @NullMarked
+    private static final class MemoryInput
+        implements WebRequestInput
+    {
+        private final ListMultimap<String, String> params = MultimapBuilder.linkedHashKeys().arrayListValues().build();
+
+        @Override
+        public Multimap<String, String> params()
+        {
+            return this.params;
+        }
+
+        @Override
+        public Optional<Object> body()
+        {
+            return Optional.empty();
+        }
+
+        @Override
+        public MultipartForm multipartForm()
+        {
+            return MultipartForm.empty();
+        }
+
+        @Override
+        public void discardUnreadBody()
+        {
+        }
     }
 }

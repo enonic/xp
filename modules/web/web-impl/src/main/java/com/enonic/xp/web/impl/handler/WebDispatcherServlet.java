@@ -58,10 +58,9 @@ public final class WebDispatcherServlet
         WebResponse webResponse;
         try
         {
-            webRequest = webSerializerService.request( req );
+            webRequest = webSerializerService.requestWithBody( req );
             final WebSocketContext webSocketContext = this.webSocketContextFactory.newContext( req, res );
             webRequest.setWebSocketContext( webSocketContext );
-            webRequest.setBody( webSerializerService.readBody( req ) );
 
             webResponse = exceptionRenderer.maybeThrow( webRequest, webDispatcher.dispatch( webRequest, WebResponse.create().build() ) );
         }
@@ -73,6 +72,13 @@ public final class WebDispatcherServlet
                 webRequest.setRawRequest( req );
             }
             webResponse = exceptionRenderer.render( webRequest, e );
+        }
+        finally
+        {
+            if ( webRequest != null )
+            {
+                webRequest.discardUnreadBody();
+            }
         }
 
         if ( webRequest.getWebSocketContext() != null && webResponse.getWebSocket() != null )

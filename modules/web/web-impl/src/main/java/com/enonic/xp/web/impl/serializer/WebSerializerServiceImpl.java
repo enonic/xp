@@ -29,16 +29,13 @@ public final class WebSerializerServiceImpl
     @Override
     public WebRequest request( final HttpServletRequest httpRequest )
     {
-        final WebRequest webRequest = new WebRequest();
-        new RequestSerializer( webRequest ).serialize( httpRequest );
-        return webRequest;
+        return serialize( httpRequest, ServletRequestInput.withoutBody( httpRequest ) );
     }
 
     @Override
-    public Object readBody( final HttpServletRequest httpRequest )
-        throws IOException
+    public WebRequest requestWithBody( final HttpServletRequest httpRequest )
     {
-        return RequestBodyReader.readBody( httpRequest, this.maxRequestBodySize );
+        return serialize( httpRequest, ServletRequestInput.withBody( httpRequest, this.maxRequestBodySize ) );
     }
 
     @Override
@@ -46,5 +43,12 @@ public final class WebSerializerServiceImpl
         throws IOException
     {
         new ResponseSerializer( webRequest, webResponse ).serialize( response );
+    }
+
+    private static WebRequest serialize( final HttpServletRequest httpRequest, final ServletRequestInput input )
+    {
+        final WebRequest webRequest = new WebRequest( input );
+        new RequestSerializer( webRequest ).serialize( httpRequest );
+        return webRequest;
     }
 }

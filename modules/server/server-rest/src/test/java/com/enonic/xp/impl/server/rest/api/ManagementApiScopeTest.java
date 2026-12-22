@@ -28,7 +28,6 @@ import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
-import com.enonic.xp.web.multipart.MultipartService;
 
 import static com.enonic.xp.impl.server.rest.api.ManagementApiTestSupport.request;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,8 +60,7 @@ class ManagementApiScopeTest
         final ProjectService projectService = mock( ProjectService.class );
         when( projectService.list() ).thenReturn( Projects.create().build() );
         projects = new ProjectApiHandler( projectService, mock( ContentService.class ), XpScopes::all );
-        applications = new ApplicationApiHandler( mock( ApplicationResourceService.class ), mock( MultipartService.class ),
-                                                  mock( SseManager.class ), XpScopes::all );
+        applications = new ApplicationApiHandler( mock( ApplicationResourceService.class ), mock( SseManager.class ), XpScopes::all );
         idProviders = new IdProviderApiHandler( mock( SecurityService.class ), XpScopes::all );
     }
 

@@ -1,7 +1,6 @@
 package com.enonic.xp.web.impl.serializer;
 
 import java.util.Collections;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,11 +12,14 @@ import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostHelper;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RequestSerializerTest
@@ -33,7 +35,6 @@ class RequestSerializerTest
         when( request.getRequestURI() ).thenReturn( "/" );
         when( request.getLocales() ).thenReturn( Collections.emptyEnumeration() );
         when( request.getHeaderNames() ).thenReturn( Collections.emptyEnumeration() );
-        when( request.getParameterMap() ).thenReturn( Map.of() );
         final WebRequest none = new WebRequest();
         new RequestSerializer( none ).serialize( request );
         assertNull( none.getVirtualHost() );
@@ -68,7 +69,6 @@ class RequestSerializerTest
         when( request.getRequestURI() ).thenReturn( "/" );
         when( request.getLocales() ).thenReturn( Collections.emptyEnumeration() );
         when( request.getHeaderNames() ).thenReturn( Collections.emptyEnumeration() );
-        when( request.getParameterMap() ).thenReturn( Map.of() );
         final WebRequest webRequest = new WebRequest();
         new RequestSerializer( webRequest ).serialize( request );
         return webRequest.getRemoteAddress();
@@ -80,7 +80,31 @@ class RequestSerializerTest
         final HttpServletRequest request = mock( HttpServletRequest.class );
         when( request.getMethod() ).thenReturn( "BREW" );
 
-        final WebException e = assertThrows( WebException.class, () -> new RequestSerializer( new WebRequest() ).serialize( request ) );
-        assertEquals( HttpStatus.METHOD_NOT_ALLOWED, e.getStatus() );
+        assertThatThrownBy( () -> new RequestSerializer( new WebRequest() ).serialize( request ) ).isInstanceOfSatisfying(
+            WebException.class, e -> assertThat( e.getStatus() ).isEqualTo( HttpStatus.METHOD_NOT_ALLOWED ) );
+    }
+
+    @Test
+    void parametersAndBodyAreLeftToTheInput()
+        throws Exception
+    {
+        final HttpServletRequest request = mock( HttpServletRequest.class );
+        when( request.getMethod() ).thenReturn( "POST" );
+        when( request.getScheme() ).thenReturn( "http" );
+        when( request.getServerName() ).thenReturn( "localhost" );
+        when( request.getPathInfo() ).thenReturn( "/" );
+        when( request.getRequestURI() ).thenReturn( "/" );
+        when( request.getContentType() ).thenReturn( "multipart/form-data; boundary=x" );
+        when( request.getLocales() ).thenReturn( Collections.emptyEnumeration() );
+        when( request.getHeaderNames() ).thenReturn( Collections.emptyEnumeration() );
+
+        final WebRequest webRequest = new WebRequest();
+        new RequestSerializer( webRequest ).serialize( request );
+
+        assertThat( webRequest.getContentType() ).isEqualTo( "multipart/form-data; boundary=x" );
+        verify( request, never() ).getParameterMap();
+        verify( request, never() ).getParts();
+        verify( request, never() ).getReader();
+        verify( request, never() ).getInputStream();
     }
 }

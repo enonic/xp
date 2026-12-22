@@ -86,6 +86,7 @@ public final class ExceptionRendererImpl
     @Override
     public PortalResponse render( final WebRequest webRequest, final Exception cause )
     {
+        webRequest.discardUnreadBody();
         PortalResponse response = doRender( webRequest, exceptionMapper.map( cause ) );
         webRequest.getRawRequest().setAttribute( "error.handled", Boolean.TRUE );
         return response;

@@ -10,12 +10,12 @@ import com.google.common.collect.ImmutableListMultimap;
 import com.enonic.xp.web.multipart.MultipartForm;
 import com.enonic.xp.web.multipart.MultipartItem;
 
-final class MultipartFormImpl
+public final class MultipartFormImpl
     implements MultipartForm
 {
     private final ImmutableListMultimap<String, MultipartItem> map;
 
-    MultipartFormImpl( final Iterable<Part> parts )
+    public MultipartFormImpl( final Iterable<Part> parts )
     {
         final ImmutableListMultimap.Builder<String, MultipartItem> builder = ImmutableListMultimap.builder();
         for ( final Part part : parts )
@@ -69,6 +69,7 @@ final class MultipartFormImpl
     }
 
     @Override
+    @Deprecated
     public void delete()
     {
         this.map.values().forEach( this::delete );

@@ -3,28 +3,66 @@ package com.enonic.xp.web.impl.serializer;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.google.common.collect.ImmutableListMultimap;
+
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Part;
 
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
-import com.enonic.xp.web.WebResponse;
-import com.enonic.xp.web.serializer.WebSerializerService;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class WebSerializerServiceImplTest
 {
     @Test
-    void readBodyUsesConfiguredLimit()
+    void requestHasNoBody()
+        throws Exception
+    {
+        final HttpServletRequest request = textRequest( "Hello" );
+        when( request.getQueryString() ).thenReturn( "a=1" );
+
+        final WebRequest webRequest = new WebSerializerServiceImpl().request( request );
+
+        assertThat( webRequest.getParams() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( webRequest.getBody() ).isNull();
+        assertThat( webRequest.getMultipartForm().isEmpty() ).isTrue();
+        verify( request, never() ).getReader();
+        verify( request, never() ).getParameterMap();
+        verify( request, never() ).getParts();
+    }
+
+    @Test
+    void requestWithBodyReadsNothingUntilAsked()
+        throws Exception
+    {
+        final HttpServletRequest request = textRequest( "Hello" );
+
+        final WebRequest webRequest = new WebSerializerServiceImpl().requestWithBody( request );
+
+        verify( request, never() ).getReader();
+        verify( request, never() ).getParameterMap();
+        assertThat( webRequest.getBody() ).isEqualTo( "Hello" );
+        assertThat( new WebRequest( webRequest ).getBodyAsString() ).isEqualTo( "Hello" );
+    }
+
+    @Test
+    void requestWithBodyUsesConfiguredLimit()
         throws Exception
     {
         final WebSerializerConfig config = mock( WebSerializerConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
@@ -33,40 +71,68 @@ class WebSerializerServiceImplTest
         final WebSerializerServiceImpl service = new WebSerializerServiceImpl();
         service.activate( config );
 
-        assertEquals( "Hello", service.readBody( textRequest( "Hello" ) ) );
+        assertThat( service.requestWithBody( textRequest( "Hello" ) ).getBody() ).isEqualTo( "Hello" );
 
-        final WebException e = assertThrows( WebException.class, () -> service.readBody( textRequest( "Hello World" ) ) );
-        assertEquals( HttpStatus.PAYLOAD_TOO_LARGE, e.getStatus() );
+        final WebRequest tooLarge = service.requestWithBody( textRequest( "Hello World" ) );
+        assertThatThrownBy( tooLarge::getBody ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.PAYLOAD_TOO_LARGE ) );
     }
 
     @Test
-    void readBodyDefaultReturnsNull()
+    void discardedBodyIsNotRead()
         throws Exception
     {
-        final WebSerializerService service = new WebSerializerService()
-        {
-            @Override
-            public WebRequest request( final HttpServletRequest httpRequest )
-            {
-                return null;
-            }
+        final HttpServletRequest request = textRequest( "Hello" );
 
-            @Override
-            public void response( final WebRequest webRequest, final WebResponse webResponse, final HttpServletResponse httpResponse )
-            {
-            }
-        };
+        final WebRequest webRequest = new WebSerializerServiceImpl().requestWithBody( request );
+        new WebRequest( webRequest ).discardUnreadBody();
 
-        assertNull( service.readBody( textRequest( "Hello" ) ) );
+        assertThat( webRequest.getBody() ).isNull();
+        verify( request, never() ).getReader();
+    }
+
+    @Test
+    void multipartFormIsParsedWhenAsked()
+        throws Exception
+    {
+        final HttpServletRequest request = request();
+        final Part part = mock( Part.class );
+        when( part.getName() ).thenReturn( "file" );
+        when( request.getContentType() ).thenReturn( "multipart/form-data; boundary=x" );
+        when( request.getParts() ).thenReturn( List.of( part ) );
+
+        final WebRequest webRequest = new WebSerializerServiceImpl().requestWithBody( request );
+        assertThat( webRequest.getBody() ).isNull();
+        assertThat( webRequest.getParams().isEmpty() ).isTrue();
+        verify( request, never() ).getParts();
+
+        assertThat( webRequest.getMultipartForm() ).extracting( "name" ).containsExactly( "file" );
     }
 
     private static HttpServletRequest textRequest( final String text )
         throws IOException
     {
-        final HttpServletRequest req = mock( HttpServletRequest.class );
+        final HttpServletRequest req = request();
         when( req.getContentType() ).thenReturn( "text/plain" );
         when( req.getContentLengthLong() ).thenReturn( -1L );
         when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( text ) ) );
+        return req;
+    }
+
+    private static HttpServletRequest request()
+    {
+        final Map<String, Object> attributes = new HashMap<>();
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        doAnswer( invocation -> attributes.put( invocation.getArgument( 0 ), invocation.getArgument( 1 ) ) ).when( req )
+            .setAttribute( any(), any() );
+        when( req.getAttribute( any() ) ).thenAnswer( invocation -> attributes.get( invocation.<String>getArgument( 0 ) ) );
+        when( req.getMethod() ).thenReturn( "POST" );
+        when( req.getScheme() ).thenReturn( "http" );
+        when( req.getServerName() ).thenReturn( "localhost" );
+        when( req.getPathInfo() ).thenReturn( "/" );
+        when( req.getRequestURI() ).thenReturn( "/" );
+        when( req.getLocales() ).thenReturn( Collections.emptyEnumeration() );
+        when( req.getHeaderNames() ).thenReturn( Collections.emptyEnumeration() );
         return req;
     }
 }

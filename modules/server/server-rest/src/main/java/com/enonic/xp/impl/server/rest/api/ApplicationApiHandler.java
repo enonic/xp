@@ -34,7 +34,6 @@ import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
-import com.enonic.xp.web.multipart.MultipartService;
 import com.enonic.xp.web.sse.SseConfig;
 import com.enonic.xp.web.sse.SseEvent;
 import com.enonic.xp.web.sse.SseEventType;
@@ -93,17 +92,14 @@ public class ApplicationApiHandler
 
     private final ApplicationResourceService applicationResourceService;
 
-    private final MultipartService multipartService;
-
     private final SseManager sseManager;
 
     @Activate
     public ApplicationApiHandler( @Reference final ApplicationResourceService applicationResourceService,
-                                  @Reference final MultipartService multipartService, @Reference final SseManager sseManager, @Reference final ScopeService scopeService )
+                                  @Reference final SseManager sseManager, @Reference final ScopeService scopeService )
     {
         super( KEY, scopeService );
         this.applicationResourceService = applicationResourceService;
-        this.multipartService = multipartService;
         this.sseManager = sseManager;
 
         route( HttpMethod.GET, "/", "list", ( request, params ) -> handleList() );
@@ -251,7 +247,7 @@ public class ApplicationApiHandler
     private WebResponse handleInstall( final WebRequest request )
         throws JsonProcessingException
     {
-        final ApplicationInfoJson result = applicationResourceService.install( multipartService.parse( request.getRawRequest() ) );
+        final ApplicationInfoJson result = applicationResourceService.install( request.getMultipartForm() );
 
         return WebResponse.create()
             .status( HttpStatus.OK )

@@ -11,6 +11,7 @@ import com.enonic.xp.jaxrs.impl.exception.JsonExceptionMapper;
 import com.enonic.xp.jaxrs.impl.multipart.MultipartFormReader;
 import com.enonic.xp.web.multipart.MultipartService;
 
+@SuppressWarnings("deprecation")
 final class CommonFeature
     implements Feature, JaxRsComponent
 {
