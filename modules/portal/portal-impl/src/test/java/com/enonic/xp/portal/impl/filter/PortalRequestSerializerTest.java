@@ -24,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class PortalRequestSerializerTest
 {
@@ -208,6 +210,32 @@ class PortalRequestSerializerTest
         assertThat( portalRequest.getParams().get( "d" ) ).containsExactly( "oldD" );
         assertFalse( portalRequest.getParams().containsKey( "e" ) );
         assertFalse( portalRequest.getParams().containsKey( "f" ) );
+    }
+
+    @Test
+    void paramsChangeIsAnnouncedBeforeTheParamsAreChanged()
+    {
+        final PortalRequest sourceRequest = new PortalRequest();
+        sourceRequest.getParams().put( "a", "old" );
+        final ScriptValue value = factory.evalValue( "var result = {params: {a: 'new'}}; result;" );
+        final List<String> announced = new ArrayList<>();
+
+        final PortalRequest portalRequest =
+            new PortalRequestSerializer( sourceRequest, value, () -> announced.addAll( sourceRequest.getParams().get( "a" ) ) ).serialize();
+
+        assertThat( announced ).containsExactly( "old" );
+        assertThat( portalRequest.getParams().get( "a" ) ).containsExactly( "new" );
+    }
+
+    @Test
+    void requestWithoutParamsAnnouncesNoParamsChange()
+    {
+        final ScriptValue value = factory.evalValue( "var result = {path: '/other'}; result;" );
+        final Runnable beforeParamsChange = mock( Runnable.class );
+
+        new PortalRequestSerializer( new PortalRequest(), value, beforeParamsChange ).serialize();
+
+        verifyNoInteractions( beforeParamsChange );
     }
 
     private String readResource( final String resourceName )

@@ -23,8 +23,6 @@ import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 public final class PortalRequestMapper
     implements MapSerializable
 {
-    private static final String FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
-
     private final PortalRequest request;
 
     private Map<String, List<String>> params;
@@ -110,24 +108,11 @@ public final class PortalRequestMapper
         }
 
         serializeBody( gen );
-        serializeParams( gen );
+        MapperHelper.serializeLazyMultimap( "params", gen, this::params );
         gen.value( "headers", this.request.getHeaders() );
         gen.value( "getHeader", (Function<String, String>) s -> request.getHeaders().get( s ) );
         gen.value( "cookies", this.request.getCookies() );
         gen.value( "locales", this.request.getLocales().stream().map( Locale::toLanguageTag ).collect( Collectors.toList() ) );
-    }
-
-    private void serializeParams( final MapGenerator gen )
-    {
-        final String contentType = this.request.getContentType();
-        if ( contentType != null && contentType.regionMatches( true, 0, FORM_CONTENT_TYPE, 0, FORM_CONTENT_TYPE.length() ) )
-        {
-            MapperHelper.serializeMultimap( "params", gen, params() );
-        }
-        else
-        {
-            MapperHelper.serializeLazyMultimap( "params", gen, this::params );
-        }
     }
 
     private synchronized Map<String, List<String>> params()
@@ -149,6 +134,9 @@ public final class PortalRequestMapper
         }
 
         gen.value( "contentType", this.request.getContentType() );
-        gen.value( "body", this.request.getBodyAsString() );
+        if ( this.request.hasBody() )
+        {
+            gen.lazyValue( "body", this.request::getBodyAsString );
+        }
     }
 }

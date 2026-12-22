@@ -106,6 +106,63 @@ exports.testLazyMapIsProducedAgainAfterFailure = function (o) {
     assert.assertEquals('{"lazy":{"x":"1"}}', JSON.stringify(o));
 };
 
+exports.testLazyValues = function (o, loads) {
+    assert.assertEquals('a,text,nothing,list,map,multimap,number,b', Object.keys(o).join(','));
+    assert.assertTrue(loads.get() === 0);
+
+    assert.assertTrue(o.text === 'hello');
+    assert.assertTrue(o.text === 'hello');
+    assert.assertTrue(loads.get() === 1);
+
+    assert.assertTrue(o.nothing === undefined);
+    assert.assertTrue('nothing' in o);
+
+    assert.assertTrue(Array.isArray(o.list));
+    assert.assertEquals('1,2', o.list.join(','));
+    assert.assertTrue(o.list === o.list);
+
+    assert.assertTrue(Object.getPrototypeOf(o.map) === Object.prototype);
+    assert.assertEquals('{"k":"v","n":[1,2]}', JSON.stringify(o.map));
+    assert.assertEquals('{"x":"1","y":["2","3"]}', JSON.stringify(o.multimap));
+    assert.assertTrue(o.number === 42);
+
+    assert.assertEquals(
+        '{"a":1,"text":"hello","list":["1","2"],"map":{"k":"v","n":[1,2]},"multimap":{"x":"1","y":["2","3"]},"number":42,"b":2}',
+        JSON.stringify(o));
+};
+
+exports.testUnreadMemberUntouched = function (o) {
+    Object.keys(o);
+    Object.getOwnPropertyDescriptor(o, 'lazy');
+    return o;
+};
+
+exports.testUnreadMemberRead = function (o) {
+    o.lazy;
+    return o;
+};
+
+exports.testUnreadMemberAssigned = function (o) {
+    o.lazy = 'assigned';
+    return o;
+};
+
+exports.testUnreadMemberInherited = function (o) {
+    return Object.create(o);
+};
+
+exports.testUnreadMemberImitated = function () {
+    var o = {};
+    var get = function () {
+        return 'own';
+    };
+    get.unread = function () {
+        return true;
+    };
+    Object.defineProperty(o, 'lazy', {get: get, enumerable: true, configurable: true});
+    return o;
+};
+
 exports.testLazyMapInherited = function (o) {
     var child = Object.create(o);
     child.lazy = 'own';

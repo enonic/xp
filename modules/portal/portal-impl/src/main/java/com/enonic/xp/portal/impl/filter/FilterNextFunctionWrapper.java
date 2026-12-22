@@ -19,6 +19,8 @@ import com.enonic.xp.web.handler.WebHandlerChain;
 public final class FilterNextFunctionWrapper
     implements Function<Object, Object>
 {
+    private static final ScopedValue<FilterNextFunctionWrapper> RUNNING = ScopedValue.newInstance();
+
     private final WebHandlerChain webHandlerChain;
 
     private final PortalRequest request;
@@ -34,6 +36,8 @@ public final class FilterNextFunctionWrapper
     private final PortalRequestRerouter rerouter;
 
     private boolean functionWasCalled;
+
+    private FilterNextFunctionWrapper outer;
 
     public FilterNextFunctionWrapper( WebHandlerChain webHandlerChain, PortalRequest request, PortalRequestMapper requestMapper,
                                       WebResponse response, ResourceKey script, final PortalScriptService scriptService,
@@ -60,8 +64,9 @@ public final class FilterNextFunctionWrapper
         ScriptValue scriptRequestParam = scriptService.toScriptValue( this.script, scriptRequestObject );
         try
         {
-            requestMapper.captureParams();
-            final PortalRequest portalRequest = new PortalRequestSerializer( request, scriptRequestParam ).serialize();
+            this.outer = RUNNING.isBound() ? RUNNING.get() : null;
+            final PortalRequest portalRequest =
+                new PortalRequestSerializer( request, scriptRequestParam, this::captureParams ).serialize();
 
             if ( !Objects.equals( portalRequest.getContentPath(), request.getContentPath() ) &&
                 PortalRequestHelper.isSiteBase( portalRequest ) )
@@ -69,7 +74,8 @@ public final class FilterNextFunctionWrapper
                 rerouter.reroute( portalRequest );
             }
 
-            final WebResponse newResponse = webHandlerChain.handle( portalRequest, response );
+            final WebResponse newResponse =
+                ScopedValue.where( RUNNING, this ).call( () -> webHandlerChain.handle( portalRequest, response ) );
             final PortalResponseMapper response = new PortalResponseMapper( (PortalResponse) newResponse );
             return scriptService.toNativeObject( this.script, response );
         }
@@ -80,6 +86,14 @@ public final class FilterNextFunctionWrapper
         catch ( Exception e )
         {
             throw scriptError( "Error executing filter script: " + script, e );
+        }
+    }
+
+    private void captureParams()
+    {
+        for ( FilterNextFunctionWrapper wrapper = this; wrapper != null; wrapper = wrapper.outer )
+        {
+            wrapper.requestMapper.captureParams();
         }
     }
 

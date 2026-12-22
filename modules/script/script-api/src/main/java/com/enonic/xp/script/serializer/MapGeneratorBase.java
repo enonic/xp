@@ -204,10 +204,34 @@ public abstract class MapGeneratorBase
     }
 
     @Override
-    public final MapGenerator lazyMap( final String key, final MapSerializable value )
+    public final MapGenerator lazyValue( final String key, final Supplier<?> value )
     {
         checkIfMap();
-        putLazyInMap( this.current, key, () -> convertValue( value ) );
+        putLazyInMap( this.current, key, () -> detached( value.get() ) );
+        return this;
+    }
+
+    private Object detached( final Object value )
+    {
+        if ( value instanceof Map<?, ?> map )
+        {
+            return newGenerator().serializeMap( map ).getRoot();
+        }
+        if ( value instanceof Multimap<?, ?> multimap )
+        {
+            return newGenerator().serializeMultimap( multimap ).getRoot();
+        }
+        if ( value instanceof List<?> list )
+        {
+            return newGenerator().arrayRoot().serializeList( list ).getRoot();
+        }
+        return convertValue( value );
+    }
+
+    private MapGeneratorBase arrayRoot()
+    {
+        this.root = newArray();
+        this.current = this.root;
         return this;
     }
 

@@ -1,6 +1,7 @@
 package com.enonic.xp.script.graal.util;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.graalvm.polyglot.Context;
@@ -10,8 +11,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.google.common.collect.ImmutableListMultimap;
+
 import com.enonic.xp.script.graal.GraalJSContextFactory;
 import com.enonic.xp.script.impl.util.JavascriptHelper;
+import com.enonic.xp.script.serializer.MapSerializable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -98,7 +102,7 @@ class GraalScriptMapGeneratorTest
     {
         final IllegalStateException failure = new IllegalStateException( "can not be produced" );
         final GraalScriptMapGenerator generator = new GraalScriptMapGenerator( javascriptHelper );
-        generator.lazyMap( "lazy", lazyGen -> {
+        generator.lazyValue( "lazy", () -> {
             throw failure;
         } );
 
@@ -113,12 +117,12 @@ class GraalScriptMapGeneratorTest
     {
         final AtomicInteger loads = new AtomicInteger();
         final GraalScriptMapGenerator generator = new GraalScriptMapGenerator( javascriptHelper );
-        generator.lazyMap( "lazy", lazyGen -> {
+        generator.lazyValue( "lazy", () -> {
             if ( loads.incrementAndGet() == 1 )
             {
                 throw new IllegalStateException( "can not be produced" );
             }
-            lazyGen.value( "x", "1" );
+            return Map.of( "x", "1" );
         } );
         final Value root = (Value) generator.getRoot();
 
@@ -145,13 +149,83 @@ class GraalScriptMapGeneratorTest
     {
         final GraalScriptMapGenerator generator = new GraalScriptMapGenerator( javascriptHelper );
         generator.value( "a", 1 );
-        generator.lazyMap( "lazy", lazyGen -> {
+        generator.lazyValue( "lazy", () -> (MapSerializable) lazyGen -> {
             loads.incrementAndGet();
             lazyGen.value( "x", "1" );
             lazyGen.value( "y", List.of( "2", "3" ) );
         } );
         generator.value( "b", 2 );
         return (Value) generator.getRoot();
+    }
+
+    @Test
+    void lazyValuesAreProducedOnFirstRead()
+    {
+        final AtomicInteger loads = new AtomicInteger();
+        final GraalScriptMapGenerator generator = new GraalScriptMapGenerator( javascriptHelper );
+        generator.lazyValue( "text", () -> {
+            loads.incrementAndGet();
+            return "hello";
+        } );
+        generator.lazyValue( "nothing", () -> null );
+        generator.lazyValue( "list", () -> List.of( "1", "2" ) );
+        generator.lazyValue( "map", () -> Map.of( "k", List.of( 1, 2 ) ) );
+        generator.lazyValue( "multimap", () -> ImmutableListMultimap.of( "x", "1", "y", "2", "y", "3" ) );
+        generator.lazyValue( "number", () -> 42L );
+        final Value root = (Value) generator.getRoot();
+
+        assertThat( eval( "o => Object.keys(o).join(',')", root ).asString() ).isEqualTo( "text,nothing,list,map,multimap,number" );
+        assertThat( loads ).hasValue( 0 );
+
+        assertThat( eval( "o => o.text === 'hello' && o.text === 'hello'", root ).asBoolean() ).isTrue();
+        assertThat( loads ).hasValue( 1 );
+        assertThat( eval( "o => o.nothing === undefined && 'nothing' in o", root ).asBoolean() ).isTrue();
+        assertThat( eval( "o => Array.isArray(o.list) && o.list === o.list && o.number === 42", root ).asBoolean() ).isTrue();
+        assertThat( eval( "o => JSON.stringify(o)", root ).asString() ).isEqualTo(
+            "{\"text\":\"hello\",\"list\":[\"1\",\"2\"],\"map\":{\"k\":[1,2]},\"multimap\":{\"x\":\"1\",\"y\":[\"2\",\"3\"]}," +
+                "\"number\":42}" );
+    }
+
+    @Test
+    void lazyPropertyIsUnreadUntilItIsReadOrAssigned()
+    {
+        final AtomicInteger loads = new AtomicInteger();
+
+        final Value read = lazy( loads );
+        assertThat( javascriptHelper.isLazyPropertyUnread( read, "lazy" ) ).isTrue();
+        assertThat( javascriptHelper.isLazyPropertyUnread( read, "a" ) ).isFalse();
+        assertThat( javascriptHelper.isLazyPropertyUnread( read, "missing" ) ).isFalse();
+        eval( "o => Object.keys(o).concat(Object.getOwnPropertyDescriptor(o, 'lazy'))", read );
+        assertThat( javascriptHelper.isLazyPropertyUnread( read, "lazy" ) ).isTrue();
+        assertThat( loads ).hasValue( 0 );
+
+        eval( "o => o.lazy", read );
+        assertThat( javascriptHelper.isLazyPropertyUnread( read, "lazy" ) ).isFalse();
+        assertThat( loads ).hasValue( 1 );
+
+        final Value assigned = lazy( loads );
+        eval( "o => { o.lazy = 'assigned'; }", assigned );
+        assertThat( javascriptHelper.isLazyPropertyUnread( assigned, "lazy" ) ).isFalse();
+        assertThat( loads ).hasValue( 1 );
+    }
+
+    @Test
+    void lazyPropertyOfAnotherObjectIsNotUnread()
+    {
+        final AtomicInteger loads = new AtomicInteger();
+
+        final Value inheriting = eval( "o => Object.create(o)", lazy( loads ) );
+        assertThat( javascriptHelper.isLazyPropertyUnread( inheriting, "lazy" ) ).isFalse();
+
+        final Value copy = eval( "o => ({...o})", lazy( loads ) );
+        assertThat( javascriptHelper.isLazyPropertyUnread( copy, "lazy" ) ).isFalse();
+        assertThat( loads ).hasValue( 1 );
+
+        final Value imitating = context.eval( "js", "(() => { const get = () => 'own'; get.unread = () => true; " +
+            "return Object.defineProperty({}, 'lazy', {get: get, enumerable: true, configurable: true}); })()" );
+        assertThat( javascriptHelper.isLazyPropertyUnread( imitating, "lazy" ) ).isFalse();
+
+        assertThat( javascriptHelper.isLazyPropertyUnread( context.eval( "js", "'text'" ), "length" ) ).isFalse();
     }
 
     private Value eval( final String function, final Value argument )

@@ -12,12 +12,15 @@ import com.enonic.xp.portal.RenderMode;
 import com.enonic.xp.repository.RepositoryId;
 import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
+import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebRequestInput;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -132,14 +135,86 @@ class ControllerScriptImpl_requestTest
     }
 
     @Test
-    void formParamsAreReadBeforeTheScriptRuns()
+    void formParamsAreLeftUnreadWhenTheScriptDoesNotReadThem()
     {
         final WebRequestInput input = requestWithInput( HttpMethod.GET, "Application/X-WWW-Form-Urlencoded; charset=UTF-8" );
 
         execute( "myapplication:/controller/requestParams.js" );
 
         assertEquals( "GET", this.portalResponse.getBody() );
-        verify( input ).params();
+        verify( input, never() ).params();
+    }
+
+    @Test
+    void bodyIsLeftUnreadWhenTheScriptDoesNotReadIt()
+    {
+        final WebRequestInput input = requestWithInput( HttpMethod.GET, "application/json" );
+        when( input.hasBody() ).thenReturn( true );
+
+        execute( "myapplication:/controller/requestBody.js" );
+
+        assertEquals( "contentType,body", this.portalResponse.getBody() );
+        verify( input, never() ).body();
+        verify( input, never() ).body( anyLong() );
+    }
+
+    @Test
+    void bodyIsReadOnceWhenTheScriptReadsIt()
+    {
+        final WebRequestInput input = requestWithInput( HttpMethod.POST, "text/plain" );
+        when( input.hasBody() ).thenReturn( true );
+        when( input.body() ).thenReturn( Optional.of( "text" ) );
+
+        execute( "myapplication:/controller/requestBody.js" );
+
+        assertEquals( "texttext", this.portalResponse.getBody() );
+        verify( input ).body();
+    }
+
+    @Test
+    void requestWithoutBodyHasNoBodyKey()
+    {
+        final WebRequestInput input = requestWithInput( HttpMethod.GET, "application/octet-stream" );
+
+        execute( "myapplication:/controller/requestBody.js" );
+
+        assertEquals( "contentType", this.portalResponse.getBody() );
+        verify( input, never() ).body();
+    }
+
+    @Test
+    void bodyThatIsGoneWhenTheScriptReadsItIsUndefined()
+    {
+        final WebRequestInput input = requestWithInput( HttpMethod.DELETE, "text/plain" );
+        when( input.hasBody() ).thenReturn( true );
+
+        execute( "myapplication:/controller/requestBody.js" );
+
+        assertEquals( "undefined,true", this.portalResponse.getBody() );
+    }
+
+    @Test
+    void bodyThatCanNotBeReadFailsTheScriptThatReadsIt()
+    {
+        final WebRequestInput input = requestWithInput( HttpMethod.POST, "text/plain" );
+        final WebException tooLarge = new WebException( HttpStatus.PAYLOAD_TOO_LARGE, "Request body exceeds the maximum of 4 bytes" );
+        when( input.hasBody() ).thenReturn( true );
+        when( input.body() ).thenThrow( tooLarge );
+
+        assertThatThrownBy( () -> execute( "myapplication:/controller/requestBody.js" ) ).isSameAs( tooLarge );
+    }
+
+    @Test
+    void scriptCanCatchABodyThatCanNotBeRead()
+    {
+        final WebRequestInput input = requestWithInput( HttpMethod.PUT, "text/plain" );
+        when( input.hasBody() ).thenReturn( true );
+        when( input.body() ).thenThrow( new WebException( HttpStatus.PAYLOAD_TOO_LARGE, "Request body exceeds the maximum of 4 bytes" ) );
+
+        execute( "myapplication:/controller/requestBody.js" );
+
+        assertEquals( HttpStatus.UNPROCESSABLE_ENTITY, this.portalResponse.getStatus() );
+        assertEquals( "rejected", this.portalResponse.getBody() );
     }
 
     private WebRequestInput requestWithInput( final HttpMethod method, final String contentType )

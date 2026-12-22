@@ -4,12 +4,16 @@ import java.net.URL;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+
+import com.google.common.collect.ListMultimap;
+import com.google.common.collect.MultimapBuilder;
 
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationKey;
@@ -46,6 +50,7 @@ import com.enonic.xp.web.HttpMethod;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
+import com.enonic.xp.web.WebRequestInput;
 import com.enonic.xp.web.handler.WebHandlerChain;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -154,6 +159,137 @@ class FilterScriptImplTest
         assertThat( next.getValue().getParams().asMap() ).containsExactly( Map.entry( "a", List.of( "changed" ) ),
                                                                          Map.entry( "b", List.of( "added", "twice" ) ) );
         assertEquals( "{\"a\":\"1\"}", this.portalResponse.getBody() );
+    }
+
+    @Test
+    void bodyAndParamsStayUnreadWhenTheRequestIsGivenToNext()
+        throws Exception
+    {
+        final WebRequestInput input = requestWithInput();
+        final WebHandlerChain webHandlerChain = Mockito.mock( WebHandlerChain.class );
+        when( webHandlerChain.handle( Mockito.any(), Mockito.any() ) ).thenReturn( this.portalResponse );
+
+        execute( "myapplication:/filter/callnext.js", webHandlerChain );
+
+        Mockito.verify( input, Mockito.never() ).body();
+        Mockito.verify( input, Mockito.never() ).params();
+
+        final PortalRequest next = nextRequest( webHandlerChain );
+        assertEquals( "text", next.getBody() );
+        assertThat( next.getParams().asMap() ).containsExactly( Map.entry( "a", List.of( "1" ) ) );
+    }
+
+    @Test
+    void filterThatAnswersItselfLeavesBodyAndParamsUnread()
+    {
+        final WebRequestInput input = requestWithInput();
+
+        execute( "myapplication:/filter/simple.js", null );
+
+        assertEquals( HttpStatus.OK, this.portalResponse.getStatus() );
+        Mockito.verify( input, Mockito.never() ).body();
+        Mockito.verify( input, Mockito.never() ).params();
+    }
+
+    @Test
+    void bodyReadByTheFilterIsGivenToNext()
+        throws Exception
+    {
+        final WebRequestInput input = requestWithInput();
+        final WebHandlerChain webHandlerChain = Mockito.mock( WebHandlerChain.class );
+        when( webHandlerChain.handle( Mockito.any(), Mockito.any() ) ).thenReturn( this.portalResponse );
+
+        execute( "myapplication:/filter/readBody.js", webHandlerChain );
+
+        assertEquals( "texttext", this.portalResponse.getBody() );
+        assertEquals( "text", nextRequest( webHandlerChain ).getBody() );
+        Mockito.verify( input ).body();
+    }
+
+    @Test
+    void bodyChangedByTheFilterIsGivenToNext()
+        throws Exception
+    {
+        final WebRequestInput input = requestWithInput();
+        final WebHandlerChain webHandlerChain = Mockito.mock( WebHandlerChain.class );
+        when( webHandlerChain.handle( Mockito.any(), Mockito.any() ) ).thenReturn( this.portalResponse );
+
+        execute( "myapplication:/filter/changeBody.js", webHandlerChain );
+
+        assertEquals( "changed", nextRequest( webHandlerChain ).getBody() );
+        assertEquals( "text", this.portalRequest.getBody() );
+    }
+
+    @Test
+    void bodyFirstReadAfterNextIsTheBodyOfTheRequest()
+        throws Exception
+    {
+        requestWithInput();
+        final WebHandlerChain webHandlerChain = Mockito.mock( WebHandlerChain.class );
+        when( webHandlerChain.handle( Mockito.any(), Mockito.any() ) ).thenReturn( this.portalResponse );
+
+        execute( "myapplication:/filter/bodyAfterNext.js", webHandlerChain );
+
+        assertEquals( "text", this.portalResponse.getBody() );
+    }
+
+    @Test
+    void copyOfTheRequestGivenToNextCarriesBodyAndParams()
+        throws Exception
+    {
+        final WebRequestInput input = requestWithInput();
+        final WebHandlerChain webHandlerChain = Mockito.mock( WebHandlerChain.class );
+        when( webHandlerChain.handle( Mockito.any(), Mockito.any() ) ).thenReturn( this.portalResponse );
+
+        execute( "myapplication:/filter/copyRequest.js", webHandlerChain );
+
+        final PortalRequest next = nextRequest( webHandlerChain );
+        assertEquals( "text", next.getBody() );
+        assertThat( next.getParams().asMap() ).containsExactly( Map.entry( "a", List.of( "1" ) ) );
+        Mockito.verify( input ).body();
+    }
+
+    @Test
+    void paramsFirstReadAfterNextAreTheParamsFromBeforeNext()
+        throws Exception
+    {
+        final WebRequestInput input = requestWithInput();
+        final WebHandlerChain innerChain = Mockito.mock( WebHandlerChain.class );
+        when( innerChain.handle( Mockito.any(), Mockito.any() ) ).thenReturn( this.portalResponse );
+        final FilterScript innerFilter = this.factory.fromScript( ResourceKey.from( "myapplication:/filter/changeParams.js" ) );
+        final WebHandlerChain outerChain = ( request, response ) -> innerFilter.execute( (PortalRequest) request, response, innerChain );
+
+        execute( "myapplication:/filter/paramsAfterNext.js", outerChain );
+
+        assertEquals( "{\"a\":\"1\"}", this.portalResponse.getBody() );
+        assertThat( nextRequest( innerChain ).getParams().asMap() ).containsExactly( Map.entry( "a", List.of( "changed" ) ),
+                                                                                   Map.entry( "b", List.of( "added" ) ) );
+        Mockito.verify( input, Mockito.never() ).body();
+    }
+
+    private WebRequestInput requestWithInput()
+    {
+        final ListMultimap<String, String> params = MultimapBuilder.linkedHashKeys().arrayListValues().build();
+        params.put( "a", "1" );
+        final WebRequestInput input = Mockito.mock( WebRequestInput.class );
+        when( input.params() ).thenReturn( params );
+        when( input.hasBody() ).thenReturn( true );
+        when( input.body() ).thenReturn( Optional.of( "text" ) );
+
+        this.portalRequest = new PortalRequest( new WebRequest( input ) );
+        this.portalRequest.setMode( RenderMode.LIVE );
+        this.portalRequest.setRawPath( "/site/project/branch/path" );
+        this.portalRequest.setMethod( HttpMethod.POST );
+        this.portalRequest.setContentType( "text/plain" );
+        return input;
+    }
+
+    private static PortalRequest nextRequest( final WebHandlerChain webHandlerChain )
+        throws Exception
+    {
+        final ArgumentCaptor<PortalRequest> next = ArgumentCaptor.forClass( PortalRequest.class );
+        Mockito.verify( webHandlerChain ).handle( next.capture(), Mockito.any() );
+        return next.getValue();
     }
 
     @Test

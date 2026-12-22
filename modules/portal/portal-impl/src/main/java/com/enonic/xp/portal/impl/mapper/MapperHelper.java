@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import com.enonic.xp.script.serializer.MapGenerator;
+import com.enonic.xp.script.serializer.MapSerializable;
 
 public final class MapperHelper
 {
@@ -19,7 +20,7 @@ public final class MapperHelper
     public static void serializeLazyMultimap( final String name, final MapGenerator gen,
                                               final Supplier<? extends Map<String, ? extends Collection<String>>> params )
     {
-        gen.lazyMap( name, lazyGen -> serializeEntries( lazyGen, params.get() ) );
+        gen.lazyValue( name, () -> (MapSerializable) lazyGen -> serializeEntries( lazyGen, params.get() ) );
     }
 
     private static void serializeEntries( final MapGenerator gen, final Map<String, ? extends Collection<String>> params )

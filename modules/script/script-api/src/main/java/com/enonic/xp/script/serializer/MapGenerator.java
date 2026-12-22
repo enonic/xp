@@ -1,5 +1,7 @@
 package com.enonic.xp.script.serializer;
 
+import java.util.function.Supplier;
+
 public interface MapGenerator
 {
     MapGenerator map();
@@ -19,16 +21,17 @@ public interface MapGenerator
     MapGenerator rawValue( String key, Object value );
 
     /**
-     * Adds a map whose content is produced when the map is first read. A generator may also produce the content
-     * right away.
+     * Adds a value that is produced when it is first read. The supplier returns anything
+     * {@link #value(String, Object)} accepts, and a value of null reads as a missing value. A generator may also
+     * produce the value right away.
      *
-     * @param key   the key of the map
-     * @param value writes the content of the map
+     * @param key   the key of the value
+     * @param value produces the value
      * @return this generator
      */
-    default MapGenerator lazyMap( final String key, final MapSerializable value )
+    default MapGenerator lazyValue( final String key, final Supplier<?> value )
     {
-        return value( key, value );
+        return value( key, value.get() );
     }
 
     MapGenerator end();
