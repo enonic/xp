@@ -16,9 +16,6 @@ import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import com.google.common.io.CharStreams;
-import com.google.common.net.MediaType;
-
 import com.enonic.xp.annotation.Order;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
@@ -72,8 +69,7 @@ public final class SlashApiFilter
         WebResponse webResponse;
         try
         {
-            webRequest = webSerializerService.request( req );
-            webRequest.setBody( readBody( req ) );
+            webRequest = webSerializerService.requestWithBody( req );
             final WebSocketContext webSocketContext = this.webSocketContextFactory.newContext( req, res );
             webRequest.setWebSocketContext( webSocketContext );
 
@@ -88,6 +84,13 @@ public final class SlashApiFilter
             }
             webResponse = exceptionRenderer.render( webRequest, e );
         }
+        finally
+        {
+            if ( webRequest != null )
+            {
+                webRequest.discardUnreadBody();
+            }
+        }
 
         if ( webRequest.getWebSocketContext() != null && webResponse.getWebSocket() != null )
         {
@@ -95,30 +98,5 @@ public final class SlashApiFilter
         }
 
         webSerializerService.response( webRequest, webResponse, res );
-    }
-
-    private static String readBody( final HttpServletRequest req )
-        throws IOException
-    {
-        final MediaType mediaType = parseMediaType( req.getContentType() );
-        return mediaType != null && ( mediaType.is( MediaType.ANY_TEXT_TYPE ) || mediaType.is( MediaType.JSON_UTF_8.withoutParameters() ) )
-            ? CharStreams.toString( req.getReader() )
-            : null;
-    }
-
-    private static MediaType parseMediaType( final String contentType )
-    {
-        if ( contentType == null )
-        {
-            return null;
-        }
-        try
-        {
-            return MediaType.parse( contentType );
-        }
-        catch ( IllegalArgumentException e )
-        {
-            return null;
-        }
     }
 }

@@ -3,6 +3,8 @@ package com.enonic.xp.portal.impl.filter;
 import java.util.List;
 import java.util.Locale;
 
+import com.google.common.util.concurrent.Runnables;
+
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.portal.PortalRequest;
@@ -16,10 +18,18 @@ public final class PortalRequestSerializer
 
     private final ScriptValue value;
 
+    private final Runnable beforeParamsChange;
+
     public PortalRequestSerializer( final PortalRequest sourceRequest, final ScriptValue value )
+    {
+        this( sourceRequest, value, Runnables.doNothing() );
+    }
+
+    public PortalRequestSerializer( final PortalRequest sourceRequest, final ScriptValue value, final Runnable beforeParamsChange )
     {
         this.value = value;
         this.sourceRequest = sourceRequest;
+        this.beforeParamsChange = beforeParamsChange;
     }
 
     public PortalRequest serialize()
@@ -54,11 +64,17 @@ public final class PortalRequestSerializer
         populateBranch( req, value.getMember( "branch" ) );
         populateContentType( req, value.getMember( "contentType" ) );
 
-        populateBody( req, value.getMember( "body" ) );
+        if ( !value.hasUnreadMember( "body" ) )
+        {
+            populateBody( req, value.getMember( "body" ) );
+        }
 
         populateHeaders( req, value.getMember( "headers" ) );
         populateCookies( req, value.getMember( "cookies" ) );
-        populateParams( req, value.getMember( "params" ) );
+        if ( !value.hasUnreadMember( "params" ) )
+        {
+            populateParams( req, value.getMember( "params" ) );
+        }
         populateLocales( req, value.getMember( "locales" ) );
 
         return req;
@@ -230,6 +246,7 @@ public final class PortalRequestSerializer
         {
             return;
         }
+        this.beforeParamsChange.run();
 
         for ( final String key : value.getKeys() )
         {

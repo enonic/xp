@@ -1,5 +1,8 @@
 package com.enonic.xp.portal.impl.mapper;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashSet;
@@ -22,9 +25,16 @@ public final class PortalRequestMapper
 {
     private final PortalRequest request;
 
+    private Map<String, List<String>> params;
+
     public PortalRequestMapper( final PortalRequest request )
     {
         this.request = request;
+    }
+
+    public void captureParams()
+    {
+        params();
     }
 
     @Override
@@ -98,11 +108,22 @@ public final class PortalRequestMapper
         }
 
         serializeBody( gen );
-        MapperHelper.serializeMultimap( "params", gen, this.request.getParams().asMap() );
+        MapperHelper.serializeLazyMultimap( "params", gen, this::params );
         gen.value( "headers", this.request.getHeaders() );
         gen.value( "getHeader", (Function<String, String>) s -> request.getHeaders().get( s ) );
         gen.value( "cookies", this.request.getCookies() );
         gen.value( "locales", this.request.getLocales().stream().map( Locale::toLanguageTag ).collect( Collectors.toList() ) );
+    }
+
+    private synchronized Map<String, List<String>> params()
+    {
+        if ( this.params == null )
+        {
+            final Map<String, List<String>> captured = new LinkedHashMap<>();
+            this.request.getParams().asMap().forEach( ( key, values ) -> captured.put( key, new ArrayList<>( values ) ) );
+            this.params = captured;
+        }
+        return this.params;
     }
 
     private void serializeBody( final MapGenerator gen )
@@ -113,6 +134,9 @@ public final class PortalRequestMapper
         }
 
         gen.value( "contentType", this.request.getContentType() );
-        gen.value( "body", this.request.getBodyAsString() );
+        if ( this.request.hasBody() )
+        {
+            gen.lazyValue( "body", this.request::getBodyAsString );
+        }
     }
 }

@@ -61,6 +61,12 @@ final class GraalObjectScriptValue
     }
 
     @Override
+    public boolean hasUnreadMember( final String key )
+    {
+        return this.factory.getJavascriptHelper().isLazyPropertyUnread( this.value, key );
+    }
+
+    @Override
     public Map<String, Object> getMap()
     {
         synchronized ( context )

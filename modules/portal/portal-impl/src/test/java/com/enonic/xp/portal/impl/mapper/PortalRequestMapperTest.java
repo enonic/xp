@@ -36,7 +36,9 @@ import com.enonic.xp.web.vhost.impl.mapping.VirtualHostIdProvidersMapping;
 import com.enonic.xp.web.vhost.impl.mapping.VirtualHostMapping;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 class PortalRequestMapperTest
@@ -183,6 +185,46 @@ class PortalRequestMapperTest
         this.portalRequest.setBody( "Hello World" );
 
         assertHelper.assertJson( "request-body.json", new PortalRequestMapper( this.portalRequest ) );
+    }
+
+    @Test
+    void bodyAndParamsStayUnreadUntilTheyAreRead()
+    {
+        this.portalRequest.setContentType( "text/plain" );
+        this.portalRequest.setBody( "Hello World" );
+
+        final ScriptValue value = MapSerializableAssert.serializeJs( new PortalRequestMapper( this.portalRequest ) );
+
+        assertTrue( value.hasUnreadMember( "body" ) );
+        assertTrue( value.hasUnreadMember( "params" ) );
+
+        assertEquals( "Hello World", value.getMember( "body" ).getValue( String.class ) );
+        assertEquals( "value1", value.getMember( "params" ).getMember( "param1" ).getValue( String.class ) );
+        assertFalse( value.hasUnreadMember( "body" ) );
+        assertFalse( value.hasUnreadMember( "params" ) );
+    }
+
+    @Test
+    void requestWithoutBodyHasNoBodyMember()
+    {
+        this.portalRequest.setContentType( "application/octet-stream" );
+
+        final ScriptValue value = MapSerializableAssert.serializeJs( new PortalRequestMapper( this.portalRequest ) );
+
+        assertTrue( value.hasMember( "contentType" ) );
+        assertFalse( value.hasMember( "body" ) );
+    }
+
+    @Test
+    void capturedParamsStayAsTheyWereWhenCaptured()
+    {
+        final PortalRequestMapper mapper = new PortalRequestMapper( this.portalRequest );
+        final ScriptValue value = MapSerializableAssert.serializeJs( mapper );
+
+        mapper.captureParams();
+        this.portalRequest.getParams().replaceValues( "param1", List.of( "changed" ) );
+
+        assertEquals( "value1", value.getMember( "params" ).getMember( "param1" ).getValue( String.class ) );
     }
 
     @Test

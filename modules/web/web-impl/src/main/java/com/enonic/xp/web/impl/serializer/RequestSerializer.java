@@ -1,8 +1,6 @@
 package com.enonic.xp.web.impl.serializer;
 
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -37,9 +35,8 @@ public final class RequestSerializer
         webRequest.setRawPath( request.getPathInfo() );
         webRequest.setPath( ServletRequestUrlHelper.createUri( request, request.getRequestURI() ) );
         webRequest.setUrl( ServletRequestUrlHelper.getFullUrl( request ) );
-        webRequest.setContentType( request.getContentType() );
+        webRequest.setContentType( RequestContentType.of( request ) );
         webRequest.getLocales().addAll( Collections.list( request.getLocales() ) );
-        setParameters( request, webRequest );
         setHeaders( request, webRequest );
         setCookies( request, webRequest );
     }
@@ -82,14 +79,6 @@ public final class RequestSerializer
         for ( final Cookie cookie : cookies )
         {
             to.getCookies().put( cookie.getName(), cookie.getValue() );
-        }
-    }
-
-    private void setParameters( final HttpServletRequest from, final WebRequest to )
-    {
-        for ( final Map.Entry<String, String[]> entry : from.getParameterMap().entrySet() )
-        {
-            to.getParams().putAll( entry.getKey(), Arrays.asList( entry.getValue() ) );
         }
     }
 }

@@ -17,6 +17,7 @@ import org.eclipse.jetty.session.SessionCache;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
+import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.http.HttpServlet;
 
 import com.enonic.xp.web.dispatch.DispatchConstants;
@@ -129,6 +130,15 @@ public final class JettyTestServer
     {
         final ServletHolder holder = new ServletHolder();
         holder.setServlet( servlet );
+
+        this.handler.addServlet( holder, mapping );
+    }
+
+    public void addServlet( final HttpServlet servlet, final String mapping, final MultipartConfigElement multipartConfig )
+    {
+        final ServletHolder holder = new ServletHolder();
+        holder.setServlet( servlet );
+        holder.getRegistration().setMultipartConfig( multipartConfig );
 
         this.handler.addServlet( holder, mapping );
     }

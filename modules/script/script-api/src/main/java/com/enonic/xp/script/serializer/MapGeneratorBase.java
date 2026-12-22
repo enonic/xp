@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.google.common.collect.Multimap;
 import com.google.common.io.ByteSource;
@@ -77,6 +78,21 @@ public abstract class MapGeneratorBase
     protected abstract void putInMap( Object map, String key, Object value );
 
     protected abstract void putRawValueInMap( Object map, String key, Object value );
+
+    /**
+     * Puts a lazily evaluated value into the given map.
+     * <p>
+     * A generator with support for lazy values overrides this method to defer the invocation of the supplier until the
+     * value is first read. This implementation invokes the supplier immediately.
+     *
+     * @param map   the map to put the value into
+     * @param key   the key of the value
+     * @param value the supplier of the value
+     */
+    protected void putLazyInMap( final Object map, final String key, final Supplier<Object> value )
+    {
+        putInMap( map, key, value.get() );
+    }
 
     private Object addToArray( final Object value )
     {
@@ -187,6 +203,38 @@ public abstract class MapGeneratorBase
     public MapGenerator rawValue( final String key, final Object value )
     {
         putRawValueInMap( key, convertRaw( value ) );
+        return this;
+    }
+
+    @Override
+    public final MapGenerator lazyValue( final String key, final Supplier<?> value )
+    {
+        checkIfMap();
+        putLazyInMap( this.current, key, () -> detached( value.get() ) );
+        return this;
+    }
+
+    private Object detached( final Object value )
+    {
+        if ( value instanceof Map<?, ?> map )
+        {
+            return newGenerator().serializeMap( map ).getRoot();
+        }
+        if ( value instanceof Multimap<?, ?> multimap )
+        {
+            return newGenerator().serializeMultimap( multimap ).getRoot();
+        }
+        if ( value instanceof List<?> list )
+        {
+            return newGenerator().arrayRoot().serializeList( list ).getRoot();
+        }
+        return convertValue( value );
+    }
+
+    private MapGeneratorBase arrayRoot()
+    {
+        this.root = newArray();
+        this.current = this.root;
         return this;
     }
 

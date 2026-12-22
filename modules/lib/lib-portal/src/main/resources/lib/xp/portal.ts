@@ -1017,6 +1017,45 @@ export function getMultipartText(name: string, index = 0): string | null {
     return bean.getText(name, index);
 }
 
+export interface GetBodyParams {
+    maxSize?: number;
+}
+
+interface RequestBodyHandler {
+    setMaxSize(value?: number | null): void;
+
+    getBody(): string | null;
+}
+
+/**
+ * This function returns the body of the current request as a string, the same value as `request.body`.
+ * Only requests with a text or JSON content type have a body.
+ *
+ * The body is read lazily, on the first access by this function or by `request.body`, and is cached for the request.
+ * The size limit is fixed by that first access: `maxSize` for this function, the `http.maxRequestBodySize` setting
+ * for `request.body`. Subsequent calls return the cached body and ignore `maxSize`.
+ *
+ * If the body exceeds the limit, the first access and every subsequent access throw an error with HTTP status
+ * 413 (Payload Too Large), regardless of `maxSize`. If the `Content-Type` of the request specifies an unsupported
+ * charset, every access throws an error with HTTP status 415 (Unsupported Media Type). An uncaught error produces
+ * a response with that status.
+ *
+ * To accept a body larger than `http.maxRequestBodySize`, call this function with `maxSize` before `request.body`
+ * is accessed.
+ *
+ * @example-ref examples/portal/getBody.js
+ *
+ * @param {object} [params] Input parameters as JSON.
+ * @param {number} [params.maxSize] Maximum body size in bytes. Effective only if this call is the first access to the body. Defaults to the `http.maxRequestBodySize` setting.
+ *
+ * @returns {string|null} The request body, or `null` if the request has no body.
+ */
+export function getBody(params?: GetBodyParams): string | null {
+    const bean: RequestBodyHandler = __.newBean<RequestBodyHandler>('com.enonic.xp.lib.portal.request.RequestBodyHandler');
+    bean.setMaxSize(__.nullOrValue(params?.maxSize));
+    return bean.getBody();
+}
+
 export interface ImagePlaceholderParams {
     width?: number;
     height?: number;

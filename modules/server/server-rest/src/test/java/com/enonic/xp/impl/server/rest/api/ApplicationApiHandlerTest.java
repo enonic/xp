@@ -33,7 +33,6 @@ import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.multipart.MultipartForm;
-import com.enonic.xp.web.multipart.MultipartService;
 import com.enonic.xp.web.sse.SseEvent;
 import com.enonic.xp.web.sse.SseEventType;
 import com.enonic.xp.web.sse.SseMessage;
@@ -54,8 +53,6 @@ class ApplicationApiHandlerTest
 {
     private ApplicationResourceService applicationResourceService;
 
-    private MultipartService multipartService;
-
     private SseManager sseManager;
 
     private ApplicationApiHandler handler;
@@ -64,9 +61,8 @@ class ApplicationApiHandlerTest
     void setUp()
     {
         applicationResourceService = mock( ApplicationResourceService.class );
-        multipartService = mock( MultipartService.class );
         sseManager = mock( SseManager.class );
-        handler = new ApplicationApiHandler( applicationResourceService, multipartService, sseManager, XpScopes::all );
+        handler = new ApplicationApiHandler( applicationResourceService, sseManager, XpScopes::all );
     }
 
     @Test
@@ -113,12 +109,12 @@ class ApplicationApiHandlerTest
         final ApplicationInfoJson resultJson = ApplicationInfoJson.create( application, null, false );
 
         final MultipartForm form = mock( MultipartForm.class );
-        when( multipartService.parse( any() ) ).thenReturn( form );
         when( applicationResourceService.install( form ) ).thenReturn( resultJson );
 
         final WebRequest request = new WebRequest();
         request.setMethod( HttpMethod.POST );
         request.setRawPath( "/_/server:app/install" );
+        request.setMultipartForm( form );
 
         final WebResponse response = handler.handle( request );
 

@@ -1,5 +1,10 @@
 package com.enonic.xp.web.jetty.impl;
 
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
@@ -17,6 +22,10 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
+
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import com.enonic.xp.web.dispatch.DispatchConstants;
 import com.enonic.xp.web.dispatch.DispatchServlet;
@@ -147,11 +156,89 @@ class JettyActivatorTest
     }
 
     @Test
+    void statisticsConnectorLeavesAMultipartBodyUnparsed()
+        throws Exception
+    {
+        final ArgumentCaptor<Server> serverCaptor = ArgumentCaptor.forClass( Server.class );
+        when( bundleContext.registerService( eq( Server.class ), serverCaptor.capture(), any() ) ).
+            thenReturn( serverServiceRegistration );
+
+        this.config = mock( JettyConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
+        when( this.config.http_web_port() ).thenReturn( 0 );
+        when( this.config.http_statistics_port() ).thenReturn( 0 );
+        when( this.config.http_management_port() ).thenReturn( 0 );
+
+        final JettyActivator activator =
+            new JettyActivator( config, bundleContext, mock( JettySessionStoreConfigurator.class ), new WebSocketSessionTracker(),
+                                List.of( new ParameterServlet( DispatchConstants.WEB_CONNECTOR ),
+                                         new ParameterServlet( DispatchConstants.MANAGEMENT_CONNECTOR ),
+                                         new ParameterServlet( DispatchConstants.STATISTICS_CONNECTOR ) ) );
+
+        activator.activate();
+        try
+        {
+            final Server server = serverCaptor.getValue();
+            assertEquals( "query,field", parametersOfMultipartRequest( server, DispatchConstants.WEB_CONNECTOR ) );
+            assertEquals( "query,field", parametersOfMultipartRequest( server, DispatchConstants.MANAGEMENT_CONNECTOR ) );
+            assertEquals( "query,null", parametersOfMultipartRequest( server, DispatchConstants.STATISTICS_CONNECTOR ) );
+        }
+        finally
+        {
+            activator.deactivate();
+        }
+    }
+
+    private static String parametersOfMultipartRequest( final Server server, final String connectorName )
+        throws Exception
+    {
+        final int port = Stream.of( server.getConnectors() )
+            .map( ServerConnector.class::cast )
+            .filter( connector -> connectorName.equals( connector.getName() ) )
+            .findFirst()
+            .orElseThrow()
+            .getLocalPort();
+        final String body = "--boundary\r\nContent-Disposition: form-data; name=\"f\"\r\n\r\nfield\r\n--boundary--\r\n";
+        final HttpRequest request = HttpRequest.newBuilder( URI.create( "http://localhost:" + port + "/?q=query" ) )
+            .header( "Content-Type", "multipart/form-data; boundary=boundary" )
+            .method( "GET", HttpRequest.BodyPublishers.ofString( body ) )
+            .build();
+        try (HttpClient client = HttpClient.newHttpClient())
+        {
+            return client.send( request, HttpResponse.BodyHandlers.ofString() ).body();
+        }
+    }
+
+    @Test
     void sessionScavengeInterval_derived_from_session_timeout()
     {
         assertEquals( 360, JettyActivator.sessionScavengeIntervalSeconds( 60 ) ); // default 60 min timeout -> 6 min sweep
         assertEquals( 10, JettyActivator.sessionScavengeIntervalSeconds( 1 ) ); // floor: 10 s
         assertEquals( 600, JettyActivator.sessionScavengeIntervalSeconds( 1440 ) ); // cap: Jetty's default 10 min
         assertEquals( 600, JettyActivator.sessionScavengeIntervalSeconds( 0 ) ); // sessions never expire -> Jetty's default
+    }
+
+    private static final class ParameterServlet
+        extends HttpServlet
+        implements DispatchServlet
+    {
+        private final String connector;
+
+        ParameterServlet( final String connector )
+        {
+            this.connector = connector;
+        }
+
+        @Override
+        public String getConnector()
+        {
+            return this.connector;
+        }
+
+        @Override
+        protected void service( final HttpServletRequest req, final HttpServletResponse res )
+            throws IOException
+        {
+            res.getWriter().print( req.getParameter( "q" ) + "," + req.getParameter( "f" ) );
+        }
     }
 }

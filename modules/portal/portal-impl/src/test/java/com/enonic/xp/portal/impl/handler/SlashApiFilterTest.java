@@ -1,7 +1,5 @@
 package com.enonic.xp.portal.impl.handler;
 
-import java.io.BufferedReader;
-import java.io.StringReader;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
+import com.enonic.xp.web.WebRequestInput;
 import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.exception.ExceptionRenderer;
 import com.enonic.xp.web.serializer.WebSerializerService;
@@ -20,8 +19,6 @@ import com.enonic.xp.web.websocket.WebSocketConfig;
 import com.enonic.xp.web.websocket.WebSocketContext;
 import com.enonic.xp.web.websocket.WebSocketContextFactory;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -65,7 +62,7 @@ class SlashApiFilterTest
         when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi" );
 
         final WebRequest webRequest = new WebRequest();
-        when( webSerializerService.request( req ) ).thenReturn( webRequest );
+        when( webSerializerService.requestWithBody( req ) ).thenReturn( webRequest );
 
         final WebResponse expectedResponse = WebResponse.create().status( HttpStatus.OK ).body( "ok" ).build();
         when( slashApiHandler.handle( any( WebRequest.class ) ) ).thenReturn( expectedResponse );
@@ -88,7 +85,7 @@ class SlashApiFilterTest
         when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi/some/path" );
 
         final WebRequest webRequest = new WebRequest();
-        when( webSerializerService.request( req ) ).thenReturn( webRequest );
+        when( webSerializerService.requestWithBody( req ) ).thenReturn( webRequest );
 
         final WebResponse expectedResponse = WebResponse.create().status( HttpStatus.OK ).build();
         when( slashApiHandler.handle( any( WebRequest.class ) ) ).thenReturn( expectedResponse );
@@ -97,50 +94,6 @@ class SlashApiFilterTest
 
         verify( slashApiHandler ).handle( webRequest );
         verifyNoInteractions( chain );
-    }
-
-    @Test
-    void readsTextBody()
-        throws Exception
-    {
-        final HttpServletRequest req = mock( HttpServletRequest.class );
-        final HttpServletResponse res = mock( HttpServletResponse.class );
-        final FilterChain chain = mock( FilterChain.class );
-
-        when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi" );
-        when( req.getContentType() ).thenReturn( "application/json" );
-        when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( "{}" ) ) );
-
-        final WebRequest webRequest = new WebRequest();
-        when( webSerializerService.request( req ) ).thenReturn( webRequest );
-        when( slashApiHandler.handle( any( WebRequest.class ) ) ).thenReturn( WebResponse.create().status( HttpStatus.OK ).build() );
-
-        filter.doFilter( req, res, chain );
-
-        verify( slashApiHandler ).handle( webRequest );
-        assertEquals( "{}", webRequest.getBody() );
-    }
-
-    @Test
-    void readsPlainTextBody()
-        throws Exception
-    {
-        final HttpServletRequest req = mock( HttpServletRequest.class );
-        final HttpServletResponse res = mock( HttpServletResponse.class );
-        final FilterChain chain = mock( FilterChain.class );
-
-        when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi" );
-        when( req.getContentType() ).thenReturn( "text/plain; charset=utf-8" );
-        when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( "Hello World" ) ) );
-
-        final WebRequest webRequest = new WebRequest();
-        when( webSerializerService.request( req ) ).thenReturn( webRequest );
-        when( slashApiHandler.handle( any( WebRequest.class ) ) ).thenReturn( WebResponse.create().status( HttpStatus.OK ).build() );
-
-        filter.doFilter( req, res, chain );
-
-        verify( slashApiHandler ).handle( webRequest );
-        assertEquals( "Hello World", webRequest.getBody() );
     }
 
     @Test
@@ -154,7 +107,7 @@ class SlashApiFilterTest
         when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi" );
 
         final WebRequest webRequest = new WebRequest();
-        when( webSerializerService.request( req ) ).thenReturn( webRequest );
+        when( webSerializerService.requestWithBody( req ) ).thenReturn( webRequest );
 
         final WebException cause = new WebException( HttpStatus.NOT_FOUND, "API not found" );
         when( slashApiHandler.handle( webRequest ) ).thenThrow( cause );
@@ -169,25 +122,42 @@ class SlashApiFilterTest
     }
 
     @Test
-    void skipsBodyForMalformedContentType()
+    void discardsUnreadBodyAfterHandling()
         throws Exception
     {
         final HttpServletRequest req = mock( HttpServletRequest.class );
-        final HttpServletResponse res = mock( HttpServletResponse.class );
-        final FilterChain chain = mock( FilterChain.class );
-
         when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi" );
-        when( req.getContentType() ).thenReturn( "foo" );
 
-        final WebRequest webRequest = new WebRequest();
-        when( webSerializerService.request( req ) ).thenReturn( webRequest );
-        when( slashApiHandler.handle( any( WebRequest.class ) ) ).thenReturn( WebResponse.create().status( HttpStatus.OK ).build() );
+        final WebRequestInput input = mock( WebRequestInput.class );
+        final WebRequest webRequest = new WebRequest( input );
+        when( webSerializerService.requestWithBody( req ) ).thenReturn( webRequest );
+        when( slashApiHandler.handle( webRequest ) ).thenAnswer( invocation -> {
+            verify( input, never() ).discardUnreadBody();
+            return WebResponse.create().status( HttpStatus.OK ).build();
+        } );
 
-        filter.doFilter( req, res, chain );
+        filter.doFilter( req, mock( HttpServletResponse.class ), mock( FilterChain.class ) );
 
-        verify( slashApiHandler ).handle( webRequest );
-        assertNull( webRequest.getBody() );
-        verify( req, never() ).getReader();
+        verify( input ).discardUnreadBody();
+    }
+
+    @Test
+    void discardsUnreadBodyAfterFailure()
+        throws Exception
+    {
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi" );
+
+        final WebRequestInput input = mock( WebRequestInput.class );
+        final WebRequest webRequest = new WebRequest( input );
+        when( webSerializerService.requestWithBody( req ) ).thenReturn( webRequest );
+        when( slashApiHandler.handle( webRequest ) ).thenThrow( new WebException( HttpStatus.UNAUTHORIZED, "Unauthorized" ) );
+        when( exceptionRenderer.render( any(), any() ) ).thenReturn( WebResponse.create().status( HttpStatus.UNAUTHORIZED ).build() );
+
+        filter.doFilter( req, mock( HttpServletResponse.class ), mock( FilterChain.class ) );
+
+        verify( input ).discardUnreadBody();
+        verify( input, never() ).body();
     }
 
     @Test
@@ -201,7 +171,7 @@ class SlashApiFilterTest
         when( req.getPathInfo() ).thenReturn( "/com.enonic.app.myapp:myapi" );
 
         final WebException cause = new WebException( HttpStatus.METHOD_NOT_ALLOWED, "Method BREW not allowed" );
-        when( webSerializerService.request( req ) ).thenThrow( cause );
+        when( webSerializerService.requestWithBody( req ) ).thenThrow( cause );
 
         final WebResponse errorResponse = WebResponse.create().status( HttpStatus.METHOD_NOT_ALLOWED ).build();
         when( exceptionRenderer.render( any( WebRequest.class ), eq( cause ) ) ).thenReturn( errorResponse );
@@ -257,7 +227,7 @@ class SlashApiFilterTest
 
         final WebRequest webRequest = new WebRequest();
         webRequest.setWebSocketContext( mock() );
-        when( webSerializerService.request( req ) ).thenReturn( webRequest );
+        when( webSerializerService.requestWithBody( req ) ).thenReturn( webRequest );
 
         final WebSocketConfig webSocketConfig = mock( WebSocketConfig.class );
         final WebResponse wsResponse = WebResponse.create().status( HttpStatus.OK ).webSocket( webSocketConfig ).build();
@@ -267,7 +237,7 @@ class SlashApiFilterTest
         filter.doFilter( req, res, chain );
 
         verify( slashApiHandler ).handle( webRequest );
-        verify( webSerializerService ).request( req );
+        verify( webSerializerService ).requestWithBody( req );
         verify( webSerializerService, never() ).response( any(), any(), any() );
     }
 }

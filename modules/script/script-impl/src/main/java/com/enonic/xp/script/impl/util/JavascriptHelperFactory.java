@@ -1,6 +1,8 @@
 package com.enonic.xp.script.impl.util;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javax.script.Bindings;
 import javax.script.ScriptContext;
@@ -16,6 +18,23 @@ public final class JavascriptHelperFactory
 
     private static final String DEFINE_DATA_PROPERTY =
         "(function (object, key, value) { Object.defineProperty(object, key, {value: value, writable: true, enumerable: true, configurable: true}); })";
+
+    private static final String LAZY_PROPERTIES =
+        "(function () { var token = {}; return { " +
+            "define: function (object, key, loader) { var loaded = false, value; " +
+            "function assign(v) { value = v; loaded = true; loader = null; } " +
+            "function produced(v) { assign(v === null ? undefined : v); } " +
+            "function get() { if (!loaded) { loader.accept(produced); } return value; } " +
+            "Object.defineProperty(get, 'unread', {value: function (t) { return t === token && !loaded ? token : undefined; }}); " +
+            "Object.defineProperty(object, key, {get: get, " +
+            "set: function (v) { if (this === object) { assign(v); } else { " +
+            "Object.defineProperty(this, key, {value: v, writable: true, enumerable: true, configurable: true}); } }, " +
+            "enumerable: true, configurable: true}); }, " +
+            "isUnread: function (object, key) { " +
+            "if (object === null || (typeof object !== 'object' && typeof object !== 'function')) { return false; } " +
+            "var descriptor = Object.getOwnPropertyDescriptor(object, key); " +
+            "var unread = descriptor && descriptor.get && descriptor.get.unread; " +
+            "return typeof unread === 'function' && unread(token) === token; } }; })()";
 
     private final ScriptEngine engine;
 
@@ -43,6 +62,9 @@ public final class JavascriptHelperFactory
         final JSObject objectProto = (JSObject) bindings.get( "Object" );
         final JSObject jsonProto = (JSObject) bindings.get( "JSON" );
         final JSObject defineDataProperty = (JSObject) eval( this.engine, DEFINE_DATA_PROPERTY );
+        final JSObject lazyProperties = (JSObject) eval( this.engine, LAZY_PROPERTIES );
+        final JSObject defineLazyProperty = (JSObject) lazyProperties.getMember( "define" );
+        final JSObject isLazyPropertyUnread = (JSObject) lazyProperties.getMember( "isUnread" );
 
         return new JavascriptHelper<>()
         {
@@ -69,6 +91,19 @@ public final class JavascriptHelperFactory
                 {
                     ( (ScriptObjectMirror) object ).put( key, value );
                 }
+            }
+
+            @Override
+            public void defineLazyProperty( final Object object, final String key, final Supplier<Object> value )
+            {
+                final Consumer<JSObject> loader = produced -> produced.call( null, value.get() );
+                defineLazyProperty.call( null, object, key, loader );
+            }
+
+            @Override
+            public boolean isLazyPropertyUnread( final Object object, final String key )
+            {
+                return Boolean.TRUE.equals( isLazyPropertyUnread.call( null, object, key ) );
             }
 
             @Override

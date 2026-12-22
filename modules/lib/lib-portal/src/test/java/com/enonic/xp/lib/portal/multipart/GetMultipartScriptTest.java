@@ -12,23 +12,10 @@ import com.google.common.net.MediaType;
 import com.enonic.xp.testing.ScriptTestSupport;
 import com.enonic.xp.web.multipart.MultipartForm;
 import com.enonic.xp.web.multipart.MultipartItem;
-import com.enonic.xp.web.multipart.MultipartService;
 
 class GetMultipartScriptTest
     extends ScriptTestSupport
 {
-    private MultipartService multipartService;
-
-    @Override
-    protected void initialize()
-        throws Exception
-    {
-        super.initialize();
-
-        this.multipartService = Mockito.mock( MultipartService.class );
-        addService( MultipartService.class, this.multipartService );
-    }
-
     private void createForm()
     {
         final MultipartForm form = Mockito.mock( MultipartForm.class );
@@ -38,7 +25,7 @@ class GetMultipartScriptTest
 
         Mockito.when( form.spliterator() ).thenReturn( List.of( item1, item2 ).spliterator() );
         Mockito.when( form.get( "item1", 0 ) ).thenReturn( item1 );
-        Mockito.when( this.multipartService.parse( Mockito.any() ) ).thenReturn( form );
+        this.portalRequest.setMultipartForm( form );
     }
 
     private void createFormWithDuplicates()
@@ -55,7 +42,7 @@ class GetMultipartScriptTest
         Mockito.when( form.spliterator() ).thenReturn( List.of( item1A, item1B, item2 ).spliterator() );
         Mockito.when( form.get( "file1", 0 ) ).thenReturn( item1A );
         Mockito.when( form.get( "file1", 1 ) ).thenReturn( item1B );
-        Mockito.when( this.multipartService.parse( Mockito.any() ) ).thenReturn( form );
+        this.portalRequest.setMultipartForm( form );
     }
 
     private void createFormExample()
@@ -69,7 +56,7 @@ class GetMultipartScriptTest
         Mockito.when( form.spliterator() ).thenReturn( List.of( item1, item2A, item2B ).spliterator() );
         Mockito.when( form.get( "item2", 0 ) ).thenReturn( item2A );
         Mockito.when( form.get( "item2", 1 ) ).thenReturn( item2B );
-        Mockito.when( this.multipartService.parse( Mockito.any() ) ).thenReturn( form );
+        this.portalRequest.setMultipartForm( form );
     }
 
     private void createTextForm()
@@ -81,7 +68,7 @@ class GetMultipartScriptTest
 
         Mockito.when( form.iterator() ).thenReturn( List.of( item1 ).iterator() );
         Mockito.when( form.get( "item1", 0 ) ).thenReturn( item1 );
-        Mockito.when( this.multipartService.parse( Mockito.any() ) ).thenReturn( form );
+        this.portalRequest.setMultipartForm( form );
     }
 
     private MultipartItem createItem( final String name, final long size, final String ext, final String type )
@@ -215,7 +202,7 @@ class GetMultipartScriptTest
     private void createEmptyForm()
     {
         MultipartForm form = Mockito.mock( MultipartForm.class );
-        Mockito.when( this.multipartService.parse( Mockito.any() ) ).thenReturn( form );
+        this.portalRequest.setMultipartForm( form );
         Mockito.when( form.spliterator() ).thenReturn( Spliterators.emptySpliterator() );
     }
 }

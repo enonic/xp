@@ -76,7 +76,8 @@ final class FilterScriptImpl
 
         final PortalRequestMapper requestMapper = new PortalRequestMapper( request );
         final FilterNextFunctionWrapper nextHandler =
-            new FilterNextFunctionWrapper( webHandlerChain, request, response, scriptExports.getScript(), scriptService, rerouter );
+            new FilterNextFunctionWrapper( webHandlerChain, request, requestMapper, response, scriptExports.getScript(), scriptService,
+                                           rerouter );
 
         final ScriptValue result = this.scriptExports.executeMethod( FILTER_SCRIPT_METHOD, requestMapper, nextHandler );
         return new PortalResponseSerializer( result ).serialize();

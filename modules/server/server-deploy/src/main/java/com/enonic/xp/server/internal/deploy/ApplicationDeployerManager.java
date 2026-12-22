@@ -86,6 +86,7 @@ public class ApplicationDeployerManager
     }
 
     @Reference
+    @SuppressWarnings("deprecation")
     public void setMultipartService( final MultipartService multipartService )
     {
         //Needed to ensure startup-order

@@ -19,6 +19,7 @@ import com.enonic.xp.web.multipart.MultipartService;
 
 @Provider
 @Consumes(MediaType.MULTIPART_FORM_DATA)
+@SuppressWarnings("deprecation")
 public final class MultipartFormReader
     implements MessageBodyReader<MultipartForm>
 {

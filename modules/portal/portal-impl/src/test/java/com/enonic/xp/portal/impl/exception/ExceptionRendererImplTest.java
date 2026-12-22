@@ -5,6 +5,7 @@ import java.io.IOException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.google.common.collect.ArrayListMultimap;
 import com.google.common.net.HttpHeaders;
 import com.google.common.net.MediaType;
 
@@ -38,14 +39,18 @@ import com.enonic.xp.site.Site;
 import com.enonic.xp.site.SiteConfig;
 import com.enonic.xp.web.HttpStatus;
 import com.enonic.xp.web.WebException;
+import com.enonic.xp.web.WebRequest;
+import com.enonic.xp.web.WebRequestInput;
 import com.enonic.xp.web.impl.exception.ExceptionMapperImpl;
 import com.enonic.xp.web.vhost.VirtualHost;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class ExceptionRendererImplTest
 {
@@ -86,6 +91,22 @@ class ExceptionRendererImplTest
         assertThat( res.getStatus() ).isEqualTo( HttpStatus.NOT_FOUND );
         assertThat( res.getContentType() ).isEqualTo( MediaType.JSON_UTF_8 );
         assertThat( res.getBody().toString() ).isEqualTo( "{\"status\":404,\"message\":\"Custom message\"}" );
+    }
+
+    @Test
+    void render_leavesUnreadBodyUnread()
+    {
+        final WebRequestInput input = mock( WebRequestInput.class );
+        when( input.params() ).thenReturn( ArrayListMultimap.create() );
+        final WebRequest webRequest = new WebRequest( input );
+        webRequest.setRawRequest( mock( HttpServletRequest.class ) );
+
+        final PortalResponse res = this.renderer.render( webRequest, new WebException( HttpStatus.UNAUTHORIZED, "Custom message" ) );
+
+        assertThat( res.getStatus() ).isEqualTo( HttpStatus.UNAUTHORIZED );
+        verify( input ).discardUnreadBody();
+        verify( input, never() ).body();
+        verify( input, never() ).multipartForm();
     }
 
     @Test

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
 import jakarta.servlet.Filter;
+import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.http.HttpServlet;
 
 import static org.mockito.Mockito.mock;
@@ -66,6 +67,11 @@ public abstract class JettyTestSupport
     protected final void addServlet( final HttpServlet servlet, final String mapping )
     {
         this.server.addServlet( servlet, mapping );
+    }
+
+    protected final void addServlet( final HttpServlet servlet, final String mapping, final MultipartConfigElement multipartConfig )
+    {
+        this.server.addServlet( servlet, mapping, multipartConfig );
     }
 
     protected final HttpRequest.Builder newRequest( final String path )

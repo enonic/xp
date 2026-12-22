@@ -25,6 +25,18 @@ public interface ScriptValue
 
     ScriptValue getMember( String key );
 
+    /**
+     * Returns whether the member with the given key is a lazy value that has not been evaluated, that is, a lazy value
+     * that has been neither read nor assigned. Does not evaluate the member.
+     *
+     * @param key the key of the member
+     * @return {@code true} if the member is an unevaluated lazy value
+     */
+    default boolean hasUnreadMember( final String key )
+    {
+        return false;
+    }
+
     List<ScriptValue> getArray();
 
     <T> List<T> getArray( Class<T> type );
