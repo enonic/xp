@@ -326,14 +326,48 @@ public class WebRequest
     }
 
     /**
-     * The request body. A body the request was received with is read when it is first asked for.
-     * A value given to {@link #setBody(Object)} takes its place.
+     * The request body. A body the request was received with is read when it is first asked for, within the default
+     * size limit for request bodies. A value given to {@link #setBody(Object)} takes its place.
      *
      * @return the body, or null if the request has none
+     * @throws WebException with status 413 if the body is read by this call and is larger than the default limit
      */
     public Object getBody()
     {
         return this.bodySet ? this.body : this.input.body().orElse( null );
+    }
+
+    /**
+     * The request body, read within a size limit given by the caller. The default size limit for request bodies
+     * applies to {@link #getBody()}.
+     * A body the request was received with is read when it is first asked for. A body of a declared size larger than
+     * {@code maxSize} stays unread, and a later call with a larger limit reads it. Reading of a body of an undeclared
+     * size stops when the body turns out larger than {@code maxSize}, and that body is lost to later calls.
+     * A body that an earlier call has read is returned when it fits within {@code maxSize}.
+     * A value given to {@link #setBody(Object)} takes the place of the received body and is returned as it is.
+     *
+     * @param maxSize the largest size of the received body, in bytes
+     * @return the body, or empty if the request has none
+     * @throws WebException with status 413 if the received body is larger than {@code maxSize}
+     */
+    public Optional<Object> getBody( final long maxSize )
+    {
+        if ( maxSize < 0 )
+        {
+            throw new IllegalArgumentException( "maxSize must not be negative" );
+        }
+        return this.bodySet ? Optional.ofNullable( this.body ) : this.input.body( maxSize );
+    }
+
+    /**
+     * Tells if this request has a body: a value given to {@link #setBody(Object)}, or a text or JSON body the
+     * request was received with. Asking reads nothing of the received body.
+     *
+     * @return true if the request has a body
+     */
+    public boolean hasBody()
+    {
+        return this.bodySet ? this.body != null : this.input.hasBody();
     }
 
     /**
@@ -431,6 +465,18 @@ public class WebRequest
         public Optional<Object> body()
         {
             return Optional.empty();
+        }
+
+        @Override
+        public Optional<Object> body( final long maxSize )
+        {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean hasBody()
+        {
+            return false;
         }
 
         @Override

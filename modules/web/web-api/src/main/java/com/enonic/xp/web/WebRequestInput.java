@@ -23,11 +23,27 @@ public interface WebRequestInput
     Multimap<String, String> params();
 
     /**
-     * The request body.
+     * The request body. A body that is still unread is read within the default size limit of the input.
      *
      * @return the body, or empty when the request has no body to offer
      */
     Optional<Object> body();
+
+    /**
+     * The request body, at most {@code maxSize} bytes large. A body that is still unread is read within that limit.
+     *
+     * @param maxSize the largest size of the body, in bytes
+     * @return the body, or empty when the request has no body to offer
+     * @throws WebException with status 413 if the body is larger than {@code maxSize}
+     */
+    Optional<Object> body( long maxSize );
+
+    /**
+     * Tells if the request has a body to offer. Asking leaves an unread body unread.
+     *
+     * @return true if {@link #body()} returns a body
+     */
+    boolean hasBody();
 
     /**
      * The multipart form of the request. The text fields of the form join {@link #params()}.

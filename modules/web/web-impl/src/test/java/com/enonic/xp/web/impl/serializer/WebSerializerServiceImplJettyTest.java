@@ -6,6 +6,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,6 +21,8 @@ import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.jetty.impl.JettyTestSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class WebSerializerServiceImplJettyTest
     extends JettyTestSupport
@@ -62,6 +65,36 @@ class WebSerializerServiceImplJettyTest
                 res.getWriter().write( withoutBody.getParams() + " then " + describeParams( withBody ) );
             }
         }, "/both/*" );
+
+        final WebSerializerConfig limit = mock( WebSerializerConfig.class );
+        when( limit.http_maxRequestBodySize() ).thenReturn( 5L );
+        final WebSerializerServiceImpl limited = new WebSerializerServiceImpl();
+        limited.activate( limit );
+        addServlet( new HttpServlet()
+        {
+            @Override
+            protected void service( final HttpServletRequest req, final HttpServletResponse res )
+                throws IOException
+            {
+                final WebRequest webRequest = limited.requestWithBody( req );
+                res.setContentType( "text/plain" );
+                res.getWriter().write( describeBody( webRequest::getBody ) + " then " +
+                                           describeBody( () -> webRequest.getBody( 11 ).orElse( null ) ) + " then " +
+                                           describeBody( webRequest::getBody ) );
+            }
+        }, "/limit/*" );
+    }
+
+    private static String describeBody( final Supplier<Object> body )
+    {
+        try
+        {
+            return String.valueOf( body.get() );
+        }
+        catch ( WebException e )
+        {
+            return e.getStatus().toString();
+        }
     }
 
     private static String describeParams( final WebRequest webRequest )
@@ -170,6 +203,48 @@ class WebSerializerServiceImplJettyTest
                 .build() );
 
         assertThat( response.body() ).isEqualTo( "{a=[1, 2], b=[3]} then {a=[1, 2], b=[3]}" );
+    }
+
+    @Test
+    void bodyWithinTheDefaultLimitIsRead()
+        throws Exception
+    {
+        final HttpResponse<String> response = callRequest(
+            newRequest( "/limit/x" ).header( "Content-Type", "text/plain" ).POST( HttpRequest.BodyPublishers.ofString( "Hello" ) ).build() );
+
+        assertThat( response.body() ).isEqualTo( "Hello then Hello then Hello" );
+    }
+
+    @Test
+    void bodyOfADeclaredSizeOverTheDefaultLimitIsReadWithALargerLimit()
+        throws Exception
+    {
+        final HttpResponse<String> response = callRequest( newRequest( "/limit/x" ).header( "Content-Type", "text/plain" )
+                                                               .POST( HttpRequest.BodyPublishers.ofString( "Hello World" ) )
+                                                               .build() );
+
+        assertThat( response.body() ).isEqualTo( "413 then Hello World then Hello World" );
+    }
+
+    @Test
+    void bodyOfAnUndeclaredSizeOverTheDefaultLimitIsGone()
+        throws Exception
+    {
+        final String response = raw( "POST /limit/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
+                                         "Content-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\nb\r\nHello World\r\n0\r\n\r\n" );
+
+        assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "413 then 413 then 413" );
+    }
+
+    @Test
+    void bodyOverTheLimitOfTheCallIsRejected()
+        throws Exception
+    {
+        final HttpResponse<String> response = callRequest( newRequest( "/limit/x" ).header( "Content-Type", "text/plain" )
+                                                               .POST( HttpRequest.BodyPublishers.ofString( "Hello World!" ) )
+                                                               .build() );
+
+        assertThat( response.body() ).isEqualTo( "413 then 413 then 413" );
     }
 
     private String raw( final String request )

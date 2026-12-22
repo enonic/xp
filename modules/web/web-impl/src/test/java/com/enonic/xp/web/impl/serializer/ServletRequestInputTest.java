@@ -506,6 +506,105 @@ class ServletRequestInputTest
     }
 
     @Test
+    void bodyIsReadWithinTheLimitOfTheCall()
+        throws Exception
+    {
+        textBody( "Hello World" );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 5 );
+
+        assertThat( input.body( 11 ) ).contains( "Hello World" );
+        assertThat( input.body() ).contains( "Hello World" );
+        verify( this.request, times( 1 ) ).getReader();
+    }
+
+    @Test
+    void bodyLargerThanTheLimitOfTheCallIsRejected()
+        throws Exception
+    {
+        textBody( "Hello World" );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+
+        assertThatThrownBy( () -> input.body( 10 ) ).isInstanceOfSatisfying( WebException.class, e -> assertThat(
+            e.getStatus() ).isEqualTo( HttpStatus.PAYLOAD_TOO_LARGE ) );
+        assertThatThrownBy( input::body ).isInstanceOf( WebException.class );
+        assertThatThrownBy( () -> input.body( 100 ) ).isInstanceOf( WebException.class );
+        verify( this.request, times( 1 ) ).getReader();
+    }
+
+    @Test
+    void bodyOfADeclaredSizeOverTheLimitStaysUnread()
+        throws Exception
+    {
+        textBody( "Hello World" );
+        when( this.request.getContentLengthLong() ).thenReturn( 11L );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 5 );
+
+        assertThatThrownBy( input::body ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.PAYLOAD_TOO_LARGE ) );
+        assertThatThrownBy( () -> input.body( 10 ) ).isInstanceOf( WebException.class );
+        assertThat( input.hasBody() ).isTrue();
+        verify( this.request, never() ).getReader();
+
+        assertThat( input.body( 11 ) ).contains( "Hello World" );
+        assertThat( input.body() ).contains( "Hello World" );
+    }
+
+    @Test
+    void bodyThatIsAlreadyReadIsHeldAgainstTheLimitOfTheCall()
+        throws Exception
+    {
+        textBody( "\u20ac\u20ac\u20ac" );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+        input.body();
+
+        assertThatThrownBy( () -> input.body( 8 ) ).isInstanceOfSatisfying( WebException.class, e -> assertThat(
+            e.getStatus() ).isEqualTo( HttpStatus.PAYLOAD_TOO_LARGE ) );
+        assertThat( input.body( 9 ) ).contains( "\u20ac\u20ac\u20ac" );
+        assertThat( input.body() ).contains( "\u20ac\u20ac\u20ac" );
+        verify( this.request, times( 1 ) ).getReader();
+    }
+
+    @Test
+    void hasBodyLeavesTheBodyUnread()
+        throws Exception
+    {
+        textBody( "Hello" );
+
+        final ServletRequestInput unread = ServletRequestInput.withBody( this.request, 100 );
+        assertThat( unread.hasBody() ).isTrue();
+        verify( this.request, never() ).getReader();
+
+        unread.discardUnreadBody();
+        assertThat( unread.hasBody() ).isFalse();
+
+        final ServletRequestInput read = ServletRequestInput.withBody( this.request, 100 );
+        read.body();
+        read.discardUnreadBody();
+        assertThat( read.hasBody() ).isTrue();
+
+        assertThat( ServletRequestInput.withoutBody( this.request ).hasBody() ).isFalse();
+    }
+
+    @Test
+    void requestOfAnotherContentTypeHasNoBody()
+        throws Exception
+    {
+        when( this.request.getContentType() ).thenReturn( "application/octet-stream" );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+
+        assertThat( input.hasBody() ).isFalse();
+        assertThat( input.body() ).isEmpty();
+        assertThat( input.body( 0 ) ).isEmpty();
+        verify( this.request, never() ).getReader();
+        verify( this.request, never() ).getInputStream();
+    }
+
+    @Test
     void bodyReadFailureIsUnchecked()
         throws Exception
     {

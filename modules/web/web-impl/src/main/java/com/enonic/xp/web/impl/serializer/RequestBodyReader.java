@@ -22,19 +22,15 @@ public final class RequestBodyReader
     {
     }
 
-    public static Object readBody( final HttpServletRequest req, final long maxBytes )
+    public static String readBody( final HttpServletRequest req, final long maxBytes )
         throws IOException
     {
-        final MediaType type = parseOrNull( req.getContentType() );
-        if ( type == null || !isText( type ) )
+        if ( !isText( req.getContentType() ) )
         {
             return null;
         }
 
-        if ( req.getContentLengthLong() > maxBytes )
-        {
-            throw tooLarge( maxBytes );
-        }
+        requireDeclaredSize( req, maxBytes );
 
         final StringBuilder body = new StringBuilder();
         final char[] buffer = new char[BUFFER_SIZE];
@@ -58,6 +54,33 @@ public final class RequestBodyReader
         return TEXT_CONTENT_TYPES.stream().anyMatch( type::is );
     }
 
+    static boolean isText( final String contentType )
+    {
+        final MediaType type = parseOrNull( contentType );
+        return type != null && isText( type );
+    }
+
+    static void requireDeclaredSize( final HttpServletRequest req, final long maxBytes )
+    {
+        if ( req.getContentLengthLong() > maxBytes )
+        {
+            throw tooLarge( maxBytes );
+        }
+    }
+
+    static void requireSize( final String body, final long maxBytes )
+    {
+        long bytes = 0;
+        for ( int i = 0; i < body.length(); i++ )
+        {
+            bytes += utf8Length( body.charAt( i ) );
+            if ( bytes > maxBytes )
+            {
+                throw tooLarge( maxBytes );
+            }
+        }
+    }
+
     private static MediaType parseOrNull( final String contentType )
     {
         if ( contentType == null )
@@ -79,21 +102,18 @@ public final class RequestBodyReader
         long bytes = 0;
         for ( int i = 0; i < length; i++ )
         {
-            final char c = chars[i];
-            if ( c < 0x80 )
-            {
-                bytes += 1;
-            }
-            else if ( c < 0x800 || Character.isSurrogate( c ) )
-            {
-                bytes += 2;
-            }
-            else
-            {
-                bytes += 3;
-            }
+            bytes += utf8Length( chars[i] );
         }
         return bytes;
+    }
+
+    private static int utf8Length( final char c )
+    {
+        if ( c < 0x80 )
+        {
+            return 1;
+        }
+        return c < 0x800 || Character.isSurrogate( c ) ? 2 : 3;
     }
 
     private static WebException tooLarge( final long maxBytes )

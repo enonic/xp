@@ -15,8 +15,10 @@ import com.enonic.xp.web.vhost.VirtualHost;
 import com.enonic.xp.web.vhost.VirtualHostIdProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -58,6 +60,8 @@ class WebRequestTest
         assertThat( request.getParams().isEmpty() ).isTrue();
         assertNull( request.getBody() );
         assertNull( request.getBodyAsString() );
+        assertThat( request.getBody( 10 ) ).isEmpty();
+        assertThat( request.hasBody() ).isFalse();
         assertThat( request.getMultipartForm().isEmpty() ).isTrue();
 
         request.getParams().put( "a", "1" );
@@ -118,6 +122,64 @@ class WebRequestTest
         request.setBody( null );
         assertNull( request.getBody() );
         assertNull( new WebRequest( request ).getBody() );
+    }
+
+    @Test
+    void bodyWithinALimitComesFromTheInput()
+    {
+        final WebRequestInput input = mock( WebRequestInput.class );
+        when( input.body( 5 ) ).thenReturn( Optional.of( "Hello" ) );
+
+        final WebRequest request = new WebRequest( input );
+
+        assertThat( request.getBody( 5 ) ).contains( "Hello" );
+        assertThat( new WebRequest( request ).getBody( 5 ) ).contains( "Hello" );
+        verify( input, never() ).body();
+    }
+
+    @Test
+    void bodySetOnRequestIsReturnedWhateverTheLimit()
+    {
+        final WebRequestInput input = mock( WebRequestInput.class );
+
+        final WebRequest request = new WebRequest( input );
+        request.setBody( "Changed" );
+        assertThat( request.getBody( 1 ) ).contains( "Changed" );
+
+        request.setBody( null );
+        assertThat( request.getBody( 1 ) ).isEmpty();
+        verifyNoInteractions( input );
+    }
+
+    @Test
+    void negativeBodyLimitIsRejected()
+    {
+        final WebRequestInput input = mock( WebRequestInput.class );
+
+        final WebRequest request = new WebRequest( input );
+
+        assertThatThrownBy( () -> request.getBody( -1 ) ).isInstanceOf( IllegalArgumentException.class );
+        verifyNoInteractions( input );
+    }
+
+    @Test
+    void hasBodyLeavesTheInputBodyUnread()
+    {
+        final WebRequestInput input = mock( WebRequestInput.class );
+        when( input.hasBody() ).thenReturn( true );
+
+        final WebRequest request = new WebRequest( input );
+        assertThat( request.hasBody() ).isTrue();
+
+        request.setBody( null );
+        assertThat( request.hasBody() ).isFalse();
+        assertThat( new WebRequest( request ).hasBody() ).isFalse();
+
+        request.setBody( "Changed" );
+        assertThat( request.hasBody() ).isTrue();
+
+        verify( input, never() ).body();
+        verify( input, never() ).body( anyLong() );
     }
 
     @Test

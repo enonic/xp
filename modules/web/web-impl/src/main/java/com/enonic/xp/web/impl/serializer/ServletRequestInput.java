@@ -61,6 +61,8 @@ public final class ServletRequestInput
 
     private final boolean multipart;
 
+    private final boolean text;
+
     private final boolean bodyOffered;
 
     private final long maxBodySize;
@@ -81,7 +83,7 @@ public final class ServletRequestInput
 
     private boolean bodyLoaded;
 
-    private @Nullable Object body;
+    private @Nullable String body;
 
     private @Nullable RuntimeException bodyFailure;
 
@@ -96,6 +98,7 @@ public final class ServletRequestInput
         final String contentType = request.getContentType();
         this.form = isType( contentType, FORM_CONTENT_TYPE );
         this.multipart = isType( contentType, MULTIPART_CONTENT_TYPE );
+        this.text = RequestBodyReader.isText( contentType );
         this.bodyOffered = bodyOffered;
         this.maxBodySize = maxBodySize;
         this.lenient = !bodyOffered;
@@ -141,29 +144,31 @@ public final class ServletRequestInput
     @Override
     public synchronized Optional<Object> body()
     {
-        if ( offersBody() && !this.bodyLoaded )
+        if ( readsBody() )
         {
-            if ( this.bodyFailure != null )
-            {
-                throw this.bodyFailure;
-            }
-            try
-            {
-                this.body = RequestBodyReader.readBody( this.request, this.maxBodySize );
-            }
-            catch ( IOException e )
-            {
-                this.bodyFailure = new UncheckedIOException( e );
-                throw this.bodyFailure;
-            }
-            catch ( RuntimeException e )
-            {
-                this.bodyFailure = e;
-                throw e;
-            }
-            this.bodyLoaded = true;
+            readBody( this.maxBodySize );
         }
-        return Optional.ofNullable( this.body );
+        return Optional.<Object>ofNullable( this.body );
+    }
+
+    @Override
+    public synchronized Optional<Object> body( final long maxSize )
+    {
+        if ( readsBody() )
+        {
+            readBody( maxSize );
+        }
+        else if ( this.body != null )
+        {
+            RequestBodyReader.requireSize( this.body, maxSize );
+        }
+        return Optional.<Object>ofNullable( this.body );
+    }
+
+    @Override
+    public synchronized boolean hasBody()
+    {
+        return this.body != null || readsBody();
     }
 
     @Override
@@ -216,6 +221,35 @@ public final class ServletRequestInput
     private synchronized boolean offersBody()
     {
         return this.bodyOffered && !this.detached;
+    }
+
+    private boolean readsBody()
+    {
+        return this.text && !this.bodyLoaded && offersBody();
+    }
+
+    private void readBody( final long maxSize )
+    {
+        if ( this.bodyFailure != null )
+        {
+            throw this.bodyFailure;
+        }
+        RequestBodyReader.requireDeclaredSize( this.request, maxSize );
+        try
+        {
+            this.body = RequestBodyReader.readBody( this.request, maxSize );
+        }
+        catch ( IOException e )
+        {
+            this.bodyFailure = new UncheckedIOException( e );
+            throw this.bodyFailure;
+        }
+        catch ( RuntimeException e )
+        {
+            this.bodyFailure = e;
+            throw e;
+        }
+        this.bodyLoaded = true;
     }
 
     private synchronized ListMultimap<String, String> loadParams()
