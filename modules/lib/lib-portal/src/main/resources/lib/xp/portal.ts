@@ -1037,6 +1037,9 @@ interface RequestBodyHandler {
  * `maxSize` is given, and the request is answered with status 413 (Payload Too Large). To accept a body larger than
  * the setting, call this function before `request.body` is read.
  *
+ * When the content type of the request names a charset that is not supported, every call for the body fails, and
+ * the request is answered with status 415 (Unsupported Media Type).
+ *
  * @example-ref examples/portal/getBody.js
  *
  * @param {object} [params] JSON with the parameters.

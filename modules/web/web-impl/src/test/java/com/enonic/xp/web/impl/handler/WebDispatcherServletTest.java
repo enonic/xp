@@ -572,6 +572,54 @@ class WebDispatcherServletTest
     }
 
     @Test
+    void testPost_unsupportedCharset_unsupportedMediaTypeWhenTheBodyIsRead()
+        throws Exception
+    {
+        final HttpRequest request = newRequest( "/site/master/a/b" ).header( "content-type", "application/json; charset=nope" )
+            .POST( HttpRequest.BodyPublishers.ofString( "{}" ) )
+            .build();
+
+        this.handler.verifier = WebRequest::getBody;
+
+        final HttpResponse<String> response = callRequest( request );
+        assertEquals( 415, response.statusCode() );
+        verify( this.exceptionRenderer ).render( argThat( req -> "/site/master/a/b".equals( req.getPath() ) ), any( WebException.class ) );
+    }
+
+    @Test
+    void testPost_unsupportedCharset_servedWhenTheBodyIsNotRead()
+        throws Exception
+    {
+        final HttpRequest request = newRequest( "/site/master/a/b?a=1" ).header( "content-type", "application/json; charset=nope" )
+            .POST( HttpRequest.BodyPublishers.ofString( "{}" ) )
+            .build();
+
+        this.handler.verifier = req -> {
+            assertEquals( "application/json; charset=nope", req.getContentType() );
+            assertThat( req.getParams().get( "a" ) ).containsExactly( "1" );
+        };
+
+        final HttpResponse<String> response = callRequest( request );
+        assertEquals( 200, response.statusCode() );
+        verify( this.exceptionRenderer, never() ).render( any(), any() );
+    }
+
+    @Test
+    void testUnsupportedCharsetTakenByAFilter_servedWhenTheBodyIsNotRead()
+        throws Exception
+    {
+        this.filterTakesParams = true;
+        this.handler.verifier = req -> assertEquals( "text/plain; charset=nope", req.getContentType() );
+
+        final HttpRequest request = newRequest( "/site/master/a/b?a=1" ).header( "content-type", "text/plain; charset=nope" ).GET().build();
+
+        final HttpResponse<String> response = callRequest( request );
+        assertEquals( 200, response.statusCode() );
+        assertThat( this.paramsOfFilter.get().get( "a" ) ).containsExactly( "1" );
+        verify( this.exceptionRenderer, never() ).render( any(), any() );
+    }
+
+    @Test
     void testUnknownMethod_methodNotAllowed()
         throws Exception
     {

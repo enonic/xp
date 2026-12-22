@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.google.common.io.CharStreams;
 
@@ -84,6 +85,20 @@ class WebSerializerServiceImplJettyTest
                                            describeParams( webRequest ) + " then " + describeParams( webRequest ) );
             }
         }, "/form/*", new MultipartConfigElement( this.multipartStore.toString() ) );
+
+        addServlet( new HttpServlet()
+        {
+            @Override
+            protected void service( final HttpServletRequest req, final HttpServletResponse res )
+                throws IOException
+            {
+                final WebRequest webRequest = service.requestWithBody( req );
+                res.setContentType( "text/plain" );
+                res.getWriter().write( webRequest.getContentType() + " has body " + describeBody( webRequest::getBody ) + " then " +
+                                           describeBody( () -> webRequest.getBody( 1000 ).orElse( null ) ) + " and params " +
+                                           describeParams( webRequest ) );
+            }
+        }, "/charset/*" );
 
         final WebSerializerConfig limit = mock( WebSerializerConfig.class );
         when( limit.http_maxRequestBodySize() ).thenReturn( 5L );
@@ -404,6 +419,63 @@ class WebSerializerServiceImplJettyTest
                                          "\r\n0\r\n\r\n" );
 
         assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "413 then 413 then 413 then 413" );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"nope", "!!"})
+    void bodyInAnUnsupportedCharsetIsUnsupportedMediaTypeWhenItIsRead( final String charset )
+        throws Exception
+    {
+        final String contentType = "text/plain; charset=" + charset;
+
+        final HttpResponse<String> response = callRequest( post( "/charset/x?a=1", contentType, "Hello".getBytes( StandardCharsets.UTF_8 ) ) );
+
+        assertThat( response.statusCode() ).isEqualTo( 200 );
+        assertThat( response.body() ).isEqualTo( contentType + " has body 415 then 415 and params {a=[1]}" );
+    }
+
+    @Test
+    void requestWithAnUnsupportedCharsetIsServedWhenItsBodyIsNotRead()
+        throws Exception
+    {
+        final String contentType = "application/json; charset=nope";
+
+        final HttpResponse<String> get = callRequest( newRequest( "/both/x?a=1" ).header( "Content-Type", contentType ).GET().build() );
+        final HttpResponse<String> post = callRequest( post( "/both/x?a=1", contentType, "{}".getBytes( StandardCharsets.UTF_8 ) ) );
+        final HttpResponse<String> withoutBody = callRequest( post( "/r/x?a=1", contentType, "{}".getBytes( StandardCharsets.UTF_8 ) ) );
+
+        assertThat( get.statusCode() ).isEqualTo( 200 );
+        assertThat( get.body() ).isEqualTo( "{a=[1]} then {a=[1]}" );
+        assertThat( post.statusCode() ).isEqualTo( 200 );
+        assertThat( post.body() ).isEqualTo( "{a=[1]} then {a=[1]}" );
+        assertThat( withoutBody.statusCode() ).isEqualTo( 200 );
+        assertThat( withoutBody.body() ).isEqualTo( "{a=[1]} body=null multipart=0 unread=2" );
+    }
+
+    @Test
+    void formInAnUnsupportedCharsetIsBadRequestWhenTheParamsAreUsed()
+        throws Exception
+    {
+        final String contentType = "application/x-www-form-urlencoded; charset=nope";
+
+        final HttpResponse<String> response = callRequest( post( "/charset/x?a=1", contentType, "b=2".getBytes( StandardCharsets.UTF_8 ) ) );
+        final HttpResponse<String> lenient = callRequest( post( "/r/x?a=1", contentType, "b=2".getBytes( StandardCharsets.UTF_8 ) ) );
+
+        assertThat( response.body() ).isEqualTo( contentType + " has body null then null and params 400" );
+        assertThat( lenient.statusCode() ).isEqualTo( 200 );
+        assertThat( lenient.body() ).startsWith( "{a=[1]} body=null multipart=0" );
+    }
+
+    @Test
+    void multipartFormInAnUnsupportedCharsetIsBadRequestWhenItIsAskedFor()
+        throws Exception
+    {
+        final HttpResponse<String> response = callRequest(
+            post( "/form/x?a=1", "multipart/form-data; boundary=" + MULTIPART_BOUNDARY + "; charset=nope",
+                  MULTIPART_BODY.getBytes( StandardCharsets.UTF_8 ) ) );
+
+        assertThat( response.statusCode() ).isEqualTo( 200 );
+        assertThat( response.body() ).isEqualTo( "400 then 400 then {a=[1]} then {a=[1]}" );
     }
 
     private String postWithDeclaredSize( final String path, final String text )

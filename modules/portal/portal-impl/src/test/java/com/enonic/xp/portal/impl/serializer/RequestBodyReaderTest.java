@@ -1,9 +1,10 @@
 package com.enonic.xp.portal.impl.serializer;
 
 import java.io.ByteArrayInputStream;
-import java.io.UnsupportedEncodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.UnsupportedCharsetException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,14 +142,44 @@ class RequestBodyReaderTest
     }
 
     @Test
-    void readText_unsupportedEncoding_failsWithoutReading()
+    void readText_unsupportedEncoding_unsupportedMediaTypeWithoutReading()
         throws Exception
     {
         Mockito.when( this.req.getContentType() ).thenReturn( "text/plain;charset=nope" );
         Mockito.when( this.req.getCharacterEncoding() ).thenReturn( "nope" );
 
-        assertThatThrownBy( () -> RequestBodyReader.readBody( this.req, LIMIT ) ).isInstanceOf( UnsupportedEncodingException.class )
-            .hasMessage( "nope" );
+        assertThatThrownBy( () -> RequestBodyReader.readBody( this.req, LIMIT ) ).isInstanceOfSatisfying( WebException.class, e -> {
+            assertThat( e.getStatus() ).isEqualTo( HttpStatus.UNSUPPORTED_MEDIA_TYPE );
+            assertThat( e ).hasMessage( "Request body charset is not supported" );
+            assertThat( e.getCause() ).isInstanceOf( UnsupportedCharsetException.class ).hasMessage( "nope" );
+        } );
+        Mockito.verify( this.req, Mockito.never() ).getInputStream();
+    }
+
+    @Test
+    void readText_illegalEncodingName_unsupportedMediaTypeWithoutReading()
+        throws Exception
+    {
+        Mockito.when( this.req.getContentType() ).thenReturn( "text/plain;charset=!!" );
+        Mockito.when( this.req.getCharacterEncoding() ).thenReturn( "!!" );
+
+        assertThatThrownBy( () -> RequestBodyReader.readBody( this.req, LIMIT ) ).isInstanceOfSatisfying( WebException.class, e -> {
+            assertThat( e.getStatus() ).isEqualTo( HttpStatus.UNSUPPORTED_MEDIA_TYPE );
+            assertThat( e.getCause() ).isInstanceOf( IllegalCharsetNameException.class );
+        } );
+        Mockito.verify( this.req, Mockito.never() ).getInputStream();
+    }
+
+    @Test
+    void readText_contentTypeThatTheRequestCanNotGive_unsupportedMediaTypeWithoutReading()
+        throws Exception
+    {
+        Mockito.when( this.req.getContentType() ).thenThrow( new UnsupportedCharsetException( "nope" ) );
+        Mockito.when( this.req.getHeader( "Content-Type" ) ).thenReturn( "application/json; charset=nope" );
+        Mockito.when( this.req.getCharacterEncoding() ).thenReturn( "nope" );
+
+        assertThatThrownBy( () -> RequestBodyReader.readBody( this.req, LIMIT ) ).isInstanceOfSatisfying( WebException.class, e -> assertThat(
+            e.getStatus() ).isEqualTo( HttpStatus.UNSUPPORTED_MEDIA_TYPE ) );
         Mockito.verify( this.req, Mockito.never() ).getInputStream();
     }
 

@@ -331,7 +331,8 @@ public class WebRequest
      * the body decides for the calls that follow. A value given to {@link #setBody(Object)} takes its place.
      *
      * @return the body, or null if the request has none
-     * @throws WebException with status 413 if the received body is larger than the size limit of the first call for it
+     * @throws WebException with status 413 if the received body is larger than the size limit of the first call for it,
+     * or with status 415 if the content type of the request names a charset that is not supported
      */
     public Object getBody()
     {
@@ -346,11 +347,14 @@ public class WebRequest
      * A body within the limit of the first call is read, and every later call returns it as it is, whatever limit
      * the later call gives. A body larger than the limit of the first call fails that call and every later call,
      * whatever limit the later call gives, until {@link #discardUnreadBody()} ends reading.
+     * A received body whose charset, named by the content type of the request, is not supported is left unread and
+     * fails every call until {@link #discardUnreadBody()} ends reading.
      * A value given to {@link #setBody(Object)} takes the place of the received body and is returned as it is.
      *
      * @param maxSize the largest size in bytes of the received body, applied when this call is the first for the body
      * @return the body, or empty if the request has none
-     * @throws WebException with status 413 if the received body is larger than the size limit of the first call for it
+     * @throws WebException with status 413 if the received body is larger than the size limit of the first call for it,
+     * or with status 415 if the content type of the request names a charset that is not supported
      */
     public Optional<Object> getBody( final long maxSize )
     {

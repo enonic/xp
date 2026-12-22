@@ -31,7 +31,8 @@ import com.enonic.xp.web.multipart.MultipartForm;
  * An input that offers the body reads each of them when it is first asked for. The first use of the parameters parses
  * the query string and reads the fields of an {@code application/x-www-form-urlencoded} body. The first request for
  * the body reads a text or JSON body within the size limit of that request. Later requests for the body repeat its
- * outcome, the body that was read or the failure of a body larger than that limit, until the unread body is discarded.
+ * outcome, the body that was read or the failure of a body that is larger than that limit or in a charset that is not
+ * supported, until the unread body is discarded.
  * The first request for the multipart form parses a {@code multipart/form-data} body and leaves the parameters unread.
  * The text fields of a parsed form are among the parameters from the next use of the parameters. The input stops
  * reading the servlet request when its unread body is discarded, and the text fields of a form parsed by then stay
@@ -98,7 +99,7 @@ public final class ServletRequestInput
     {
         this.request = request;
         this.query = request.getQueryString();
-        final String contentType = request.getContentType();
+        final String contentType = RequestContentType.of( request );
         this.form = isType( contentType, FORM_CONTENT_TYPE );
         this.multipart = isType( contentType, MULTIPART_CONTENT_TYPE );
         this.text = RequestBodyReader.isText( contentType );
@@ -127,7 +128,7 @@ public final class ServletRequestInput
      */
     public static MultipartForm multipartForm( final HttpServletRequest request )
     {
-        if ( !isType( request.getContentType(), MULTIPART_CONTENT_TYPE ) )
+        if ( !isType( RequestContentType.of( request ), MULTIPART_CONTENT_TYPE ) )
         {
             return MultipartForm.empty();
         }

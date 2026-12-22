@@ -3,9 +3,10 @@ package com.enonic.xp.web.impl.serializer;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.io.UnsupportedEncodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,7 +31,7 @@ public final class RequestBodyReader
     public static String readBody( final HttpServletRequest req, final long maxBytes )
         throws IOException
     {
-        if ( !isText( req.getContentType() ) )
+        if ( !isText( RequestContentType.of( req ) ) )
         {
             return null;
         }
@@ -95,7 +96,6 @@ public final class RequestBodyReader
     }
 
     private static Charset charset( final HttpServletRequest req )
-        throws UnsupportedEncodingException
     {
         final String encoding = req.getCharacterEncoding();
         if ( encoding == null )
@@ -106,11 +106,9 @@ public final class RequestBodyReader
         {
             return Charset.forName( encoding );
         }
-        catch ( IllegalArgumentException e )
+        catch ( IllegalCharsetNameException | UnsupportedCharsetException e )
         {
-            final UnsupportedEncodingException unsupported = new UnsupportedEncodingException( encoding );
-            unsupported.initCause( e );
-            throw unsupported;
+            throw new WebException( HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Request body charset is not supported", e );
         }
     }
 

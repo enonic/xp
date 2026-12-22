@@ -27,7 +27,8 @@ public interface WebRequestInput
      * call for the body decides for the calls that follow.
      *
      * @return the body, or empty when the request has no body to offer
-     * @throws WebException with status 413 if the body is larger than the size limit of the first call for it
+     * @throws WebException with status 413 if the body is larger than the size limit of the first call for it,
+     * or with status 415 if the request names a charset for the body that is not supported
      */
     Optional<Object> body();
 
@@ -35,11 +36,13 @@ public interface WebRequestInput
      * The request body. The first call for the body decides for every later call, and its size limit applies.
      * A body within that limit is read, and every later call returns it whatever limit the later call gives. A larger
      * body fails the first call and every later call, whatever limit the later call gives, until
-     * {@link #discardUnreadBody()} ends reading.
+     * {@link #discardUnreadBody()} ends reading. A body in a charset that is not supported is left unread and fails
+     * every call until {@link #discardUnreadBody()} ends reading.
      *
      * @param maxSize the largest size in bytes of the body, applied when this call is the first for the body
      * @return the body, or empty when the request has no body to offer
-     * @throws WebException with status 413 if the body is larger than the size limit of the first call for it
+     * @throws WebException with status 413 if the body is larger than the size limit of the first call for it,
+     * or with status 415 if the request names a charset for the body that is not supported
      */
     Optional<Object> body( long maxSize );
 

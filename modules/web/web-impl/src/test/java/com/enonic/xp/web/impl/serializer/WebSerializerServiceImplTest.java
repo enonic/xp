@@ -3,6 +3,7 @@ package com.enonic.xp.web.impl.serializer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -142,6 +143,27 @@ class WebSerializerServiceImplTest
                                                                                     e -> assertThat( e.getStatus() ).isEqualTo(
                                                                                         HttpStatus.PAYLOAD_TOO_LARGE ) );
         verify( request, never() ).getInputStream();
+    }
+
+    @Test
+    void requestWithAnUnsupportedCharsetHasItsContentTypeAsSent()
+    {
+        final HttpServletRequest request = request();
+        when( request.getContentType() ).thenThrow( new UnsupportedCharsetException( "nope" ) );
+        when( request.getHeader( "Content-Type" ) ).thenReturn( "application/json; charset=nope" );
+        when( request.getCharacterEncoding() ).thenReturn( "nope" );
+        when( request.getContentLengthLong() ).thenReturn( -1L );
+
+        final WebSerializerServiceImpl service = new WebSerializerServiceImpl();
+
+        assertThat( service.request( request ).getContentType() ).isEqualTo( "application/json; charset=nope" );
+        assertThat( service.request( request ).getBody() ).isNull();
+
+        final WebRequest webRequest = service.requestWithBody( request );
+        assertThat( webRequest.getContentType() ).isEqualTo( "application/json; charset=nope" );
+        assertThat( webRequest.hasBody() ).isTrue();
+        assertThatThrownBy( webRequest::getBody ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE ) );
     }
 
     @Test

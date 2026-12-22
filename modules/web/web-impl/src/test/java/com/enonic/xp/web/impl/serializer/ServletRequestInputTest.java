@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -718,6 +719,89 @@ class ServletRequestInputTest
     }
 
     @Test
+    void bodyInAnUnsupportedCharsetIsUnsupportedMediaTypeUntilDiscardWithoutReading()
+        throws Exception
+    {
+        unsupportedCharset( "text/plain; charset=nope" );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+
+        assertThat( input.hasBody() ).isTrue();
+        assertUnsupportedMediaType( input::body );
+        assertUnsupportedMediaType( () -> input.body( 5 ) );
+        assertUnsupportedMediaType( input::body );
+
+        input.discardUnreadBody();
+        assertThat( input.body() ).isEmpty();
+        assertThat( input.hasBody() ).isFalse();
+        verify( this.request, never() ).getInputStream();
+    }
+
+    @Test
+    void bodyOfADeclaredSizeOverTheLimitInAnUnsupportedCharsetIsTooLarge()
+        throws Exception
+    {
+        unsupportedCharset( "application/json; charset=nope" );
+        when( this.request.getContentLengthLong() ).thenReturn( 11L );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 5 );
+
+        assertTooLarge( input::body );
+        verify( this.request, never() ).getInputStream();
+    }
+
+    @Test
+    void requestWithAnUnsupportedCharsetHasItsQueryParams()
+    {
+        unsupportedCharset( "text/plain; charset=nope" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+
+        assertThat( ServletRequestInput.withBody( this.request, 100 ).params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( ServletRequestInput.withoutBody( this.request ).params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+        assertThat( ServletRequestInput.withoutBody( this.request ).body() ).isEmpty();
+        verify( this.request, never() ).getParameterMap();
+    }
+
+    @Test
+    void formInAnUnsupportedCharsetIsBadRequestWhenTheParamsAreUsed()
+    {
+        unsupportedCharset( "application/x-www-form-urlencoded; charset=nope" );
+        when( this.request.getQueryString() ).thenReturn( "a=1" );
+        when( this.request.getParameterMap() ).thenThrow( new IllegalStateException( "Unable to parse form content" ) );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+
+        assertThat( input.hasBody() ).isFalse();
+        assertThat( input.body() ).isEmpty();
+        assertBadRequest( () -> input.params().isEmpty() );
+        assertThat( ServletRequestInput.withoutBody( this.request ).params() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
+    }
+
+    @Test
+    void multipartFormInAnUnsupportedCharsetIsBadRequestWhenItIsAskedFor()
+        throws Exception
+    {
+        unsupportedCharset( "multipart/form-data; boundary=x; charset=nope" );
+        when( this.request.getParts() ).thenThrow( new ServletException( "bad multipart", new UnsupportedCharsetException( "nope" ) ) );
+
+        final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
+        verify( this.request, never() ).getParts();
+
+        assertBadRequest( input::multipartForm );
+        assertThat( ServletRequestInput.withoutBody( this.request ).multipartForm().isEmpty() ).isTrue();
+    }
+
+    @Test
+    void multipartFormOfAServletRequestWithAnUnsupportedCharsetIsBadRequest()
+        throws Exception
+    {
+        unsupportedCharset( "multipart/form-data; boundary=x; charset=nope" );
+        when( this.request.getParts() ).thenThrow( new ServletException( "bad multipart", new UnsupportedCharsetException( "nope" ) ) );
+
+        assertBadRequest( () -> ServletRequestInput.multipartForm( this.request ) );
+    }
+
+    @Test
     void hasBodyLeavesTheBodyUnread()
         throws Exception
     {
@@ -762,6 +846,28 @@ class ServletRequestInputTest
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
 
         assertThatThrownBy( input::body ).isInstanceOf( UncheckedIOException.class ).hasRootCauseMessage( "connection reset" );
+    }
+
+    private void unsupportedCharset( final String contentType )
+    {
+        when( this.request.getContentType() ).thenThrow( new UnsupportedCharsetException( "nope" ) );
+        when( this.request.getHeader( "Content-Type" ) ).thenReturn( contentType );
+        when( this.request.getCharacterEncoding() ).thenReturn( "nope" );
+        when( this.request.getContentLengthLong() ).thenReturn( -1L );
+    }
+
+    private static void assertBadRequest( final ThrowingCallable call )
+    {
+        assertThatThrownBy( call ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
+            HttpStatus.BAD_REQUEST ) );
+    }
+
+    private static void assertUnsupportedMediaType( final ThrowingCallable body )
+    {
+        assertThatThrownBy( body ).isInstanceOfSatisfying( WebException.class, e -> {
+            assertThat( e.getStatus() ).isEqualTo( HttpStatus.UNSUPPORTED_MEDIA_TYPE );
+            assertThat( e.getCause() ).isInstanceOf( UnsupportedCharsetException.class );
+        } );
     }
 
     private static void assertTooLarge( final ThrowingCallable body )

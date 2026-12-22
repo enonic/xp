@@ -33,6 +33,8 @@ public interface WebSerializerService
      * <p>
      * A query string or form fields that can not be read fail the use of the parameters with a {@link WebException}
      * of status 400. A multipart form that can not be parsed fails the request for the form with status 400.
+     * A text or JSON body fails the request for the body with status 413 when it is larger than its size limit, and
+     * with status 415 when the content type of the servlet request names a charset that is not supported.
      * <p>
      * Call {@link WebRequest#discardUnreadBody()} before the servlet request completes.
      *

@@ -35,7 +35,7 @@ public final class RequestSerializer
         webRequest.setRawPath( request.getPathInfo() );
         webRequest.setPath( ServletRequestUrlHelper.createUri( request, request.getRequestURI() ) );
         webRequest.setUrl( ServletRequestUrlHelper.getFullUrl( request ) );
-        webRequest.setContentType( request.getContentType() );
+        webRequest.setContentType( RequestContentType.of( request ) );
         webRequest.getLocales().addAll( Collections.list( request.getLocales() ) );
         setHeaders( request, webRequest );
         setCookies( request, webRequest );
