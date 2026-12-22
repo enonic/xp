@@ -4,22 +4,21 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.osgi.framework.Bundle;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.node.NodeService;
 
-@ExtendWith(MockitoExtension.class)
+import static org.mockito.Mockito.mock;
+
 public class ApplicationFactoryServiceMock
     implements ApplicationFactoryService
 {
-    @Mock(stubOnly = true)
-    private NodeService nodeService;
+    private final NodeService nodeService = mock( NodeService.class );
 
     private final ApplicationFactory factory;
+
+    private final Map<Bundle, ApplicationAdaptor> map = new HashMap<>();
 
     public ApplicationFactoryServiceMock()
     {
@@ -31,7 +30,13 @@ public class ApplicationFactoryServiceMock
         this.factory = new ApplicationFactory( nodeService, appFilterService );
     }
 
-    private final Map<Bundle, ApplicationAdaptor> map = new HashMap<>();
+    /**
+     * The node service the factory reads the application nodes from: a mock, stubbed by the test.
+     */
+    public NodeService nodeService()
+    {
+        return nodeService;
+    }
 
     @Override
     public ApplicationAdaptor getApplication( final Bundle bundle )

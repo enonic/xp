@@ -29,6 +29,7 @@ import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationInvalidationLevel;
 import com.enonic.xp.app.ApplicationInvalidator;
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationNotFoundException;
 import com.enonic.xp.app.Applications;
@@ -63,8 +64,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -85,14 +88,16 @@ class ApplicationServiceImplTest
 
     private AppFilterService appFilterService;
 
+    private ApplicationFactoryServiceMock applicationFactoryService;
+
     @BeforeEach
     void initService()
     {
         final BundleContext bundleContext = getBundleContext();
 
         this.appFilterService = mock( AppFilterService.class );
-        this.applicationRegistry = new ApplicationRegistryImpl( bundleContext, new ApplicationListenerHub(),
-                                                                new ApplicationFactoryServiceMock( appFilterService ) );
+        this.applicationFactoryService = new ApplicationFactoryServiceMock( appFilterService );
+        this.applicationRegistry = new ApplicationRegistryImpl( bundleContext, new ApplicationListenerHub(), applicationFactoryService );
         this.eventPublisher = mock( EventPublisher.class );
 
         AppConfig appConfig = mock( AppConfig.class, invocation -> invocation.getMethod().getDefaultValue() );
@@ -233,17 +238,21 @@ class ApplicationServiceImplTest
         applicationRegistry.registerApplication( bundle );
         final PropertyTree data = bundleNodeData();
         data.setBoolean( ApplicationPropertyNames.STARTED, true );
-        when( this.repoService.getApplications() ).thenReturn( Nodes.from( applicationNode( "app1", data ) ) );
+        final Node node = applicationNode( "app1", data );
+        when( this.repoService.getApplications() ).thenReturn( Nodes.from( node ) );
+        stubApplicationNode( node );
 
         final Applications result = this.service.list();
         assertEquals( 1, result.getSize() );
 
+        // started in the cluster, which this node reports; the bundle stays stopped here
         final Application excluded = result.get( 0 );
         assertSame( applicationRegistry.get( applicationKey ), excluded );
         assertFalse( excluded.isCodeless() );
         assertFalse( excluded.isOnThisNode() );
         assertNotNull( excluded.getClassLoader() );
-        assertFalse( excluded.isStarted() );
+        assertTrue( excluded.isStarted() );
+        assertNotEquals( Bundle.ACTIVE, bundle.getState() );
         assertFalse( excluded.isLocal() );
         assertFalse( excluded.isSystem() );
     }
@@ -294,13 +303,22 @@ class ApplicationServiceImplTest
         final Bundle bundle = deployAppBundle( "app1" );
         applicationRegistry.registerApplication( bundle );
         bundle.start();
+        final PropertyTree data = bundleNodeData();
+        data.setBoolean( ApplicationPropertyNames.STARTED, true );
+        stubApplicationNode( applicationNode( "app1", data ) );
+        doAnswer( invocation -> {
+            data.setBoolean( ApplicationPropertyNames.STARTED, invocation.getArgument( 1 ) );
+            return null;
+        } ).when( this.repoService ).updateStartedState( eq( applicationKey ), anyBoolean() );
 
         // started before the filter excluded it: stopped cluster-wide from this node, and not started here again
         when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+        assertTrue( this.service.getInstalledApplication( applicationKey ).isStarted() );
 
         this.service.stopApplication( applicationKey );
 
         assertNotEquals( Bundle.ACTIVE, bundle.getState() );
+        assertFalse( this.service.getInstalledApplication( applicationKey ).isStarted() );
         verify( this.repoService ).updateStartedState( applicationKey, false );
         verify( this.eventPublisher ).publish( argThat( new ApplicationEventMatcher( ApplicationClusterEvents.stop( applicationKey ) ) ) );
         assertThatThrownBy( () -> this.service.startApplication( applicationKey ) ).isInstanceOf( ApplicationBundleException.class );
@@ -321,6 +339,37 @@ class ApplicationServiceImplTest
 
         this.service.onEvent( remote( ApplicationClusterEvents.stop( applicationKey ) ) );
         assertNotEquals( Bundle.ACTIVE, bundle.getState() );
+        verify( this.eventPublisher, never() ).publish(
+            argThat( new ApplicationEventMatcher( ApplicationEvents.stopped( applicationKey ) ) ) );
+    }
+
+    @Test
+    void state_event_for_application_excluded_by_filter_reports_the_cluster_state()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        when( appFilterService.accept( applicationKey ) ).thenReturn( false );
+        final Bundle bundle = deployAppBundle( "app1" );
+        applicationRegistry.registerApplication( bundle );
+
+        this.service.onEvent( remote( ApplicationClusterEvents.started( applicationKey ) ) );
+        verify( this.eventPublisher ).publish( argThat( new ApplicationEventMatcher( ApplicationEvents.started( applicationKey ) ) ) );
+        assertNotEquals( Bundle.ACTIVE, bundle.getState() );
+
+        this.service.onEvent( remote( ApplicationClusterEvents.stopped( applicationKey ) ) );
+        verify( this.eventPublisher ).publish( argThat( new ApplicationEventMatcher( ApplicationEvents.stopped( applicationKey ) ) ) );
+    }
+
+    @Test
+    void state_event_for_application_on_this_node_is_ignored()
+    {
+        final ApplicationKey applicationKey = ApplicationKey.from( "app1" );
+        final Bundle bundle = deployAppBundle( "app1" );
+        applicationRegistry.registerApplication( bundle );
+
+        this.service.onEvent( remote( ApplicationClusterEvents.started( applicationKey ) ) );
+        this.service.onEvent( remote( ApplicationClusterEvents.stopped( applicationKey ) ) );
+
+        verify( this.eventPublisher, never() ).publish( any() );
     }
 
     @Test
@@ -397,6 +446,7 @@ class ApplicationServiceImplTest
         // nothing in the registry of this cluster node, and nothing to throw about
         this.service.onEvent( remote( ApplicationClusterEvents.start( applicationKey ) ) );
         this.service.onEvent( remote( ApplicationClusterEvents.stop( applicationKey ) ) );
+        this.service.onEvent( remote( ApplicationClusterEvents.started( applicationKey ) ) );
 
         verify( this.eventPublisher, never() ).publish( any() );
     }
@@ -414,9 +464,12 @@ class ApplicationServiceImplTest
             argThat( new ApplicationEventMatcher( ApplicationClusterEvents.uninstall( applicationKey ) ) ) );
         verify( this.eventPublisher, times( 1 ) ).publish(
             argThat( new ApplicationEventMatcher( ApplicationClusterEvents.uninstalled( applicationKey ) ) ) );
-        // the local event the listeners of the application list react to is published after the nodes are deleted
+        // the events the listeners of the application list react to, here and on the other cluster nodes, are published after
+        // the nodes are deleted
         final InOrder inOrder = Mockito.inOrder( this.repoService, this.eventPublisher );
         inOrder.verify( this.repoService ).deleteApplicationNode( applicationKey );
+        inOrder.verify( this.eventPublisher )
+            .publish( argThat( new ApplicationEventMatcher( ApplicationClusterEvents.uninstall( applicationKey ) ) ) );
         inOrder.verify( this.eventPublisher ).publish( argThat( new ApplicationEventMatcher( ApplicationEvents.uninstalled( applicationKey ) ) ) );
     }
 
@@ -501,7 +554,8 @@ class ApplicationServiceImplTest
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( applicationNode( bundleName, persistedNodeData() ) );
 
         final ByteSource byteSource = createBundleSource( bundleName );
-        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
             .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot install over codeless application my.bundle without force: its descriptor and schema are replaced" );
 
@@ -532,7 +586,8 @@ class ApplicationServiceImplTest
         mockRepoCreateNode( node );
 
         final ByteSource byteSource = createBundleSource( bundleName );
-        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
             .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot install over application my.bundle without force: its schema was modified after it was installed, " +
                              "the modifications are lost" );
@@ -572,6 +627,13 @@ class ApplicationServiceImplTest
     private static Event remote( final Event event )
     {
         return Event.create( event ).localOrigin( false ).build();
+    }
+
+    // the node the application factory reads the cluster state and the times of the application from
+    private void stubApplicationNode( final Node node )
+    {
+        final NodePath path = ApplicationRepoServiceImpl.applicationNodePath( ApplicationKey.from( node.name().toString() ) );
+        when( applicationFactoryService.nodeService().getByPath( path ) ).thenReturn( node );
     }
 
     private static Node applicationNode( final String name, final PropertyTree data )
@@ -895,7 +957,8 @@ class ApplicationServiceImplTest
         mockRepoGetNode( applicationNode( "my.codeless", persistedNodeData() ), "my.codeless" );
 
         final ByteSource source = codelessJar( CODELESS_DESCRIPTOR, "1.2.3" );
-        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) )
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) )
             .isInstanceOf( ApplicationConflictException.class )
             .hasMessage( "Cannot install over codeless application my.codeless without force: its descriptor and schema are replaced" );
 
@@ -1137,10 +1200,11 @@ class ApplicationServiceImplTest
                                                 .addResource( "enonic.yaml", stream( "kind: \"Application\"\n" + versions ) )
                                                 .build() );
 
-            final ApplicationBundleException e =
-                assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) );
-            assertTrue( e.getMessage().startsWith( "Application [my.bundle] declares " ), e.getMessage() );
-            assertTrue( e.getMessage().contains( "in its manifest" ), e.getMessage() );
+            assertThatThrownBy(
+                () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) )
+                .isInstanceOf( ApplicationInstallException.class )
+                .hasMessageStartingWith( "Application [my.bundle] declares " )
+                .hasMessageContaining( "in its manifest" );
         }
 
         // nothing is written for a rejected application
@@ -1233,7 +1297,9 @@ class ApplicationServiceImplTest
                                                 .addResource( "cms/parts/mypart.yaml", stream( PART ) )
                                                 .build() );
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) ).isInstanceOf( ApplicationBundleException.class )
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class )
             .hasMessageContaining( "cms/style/style.yaml: invalid kind \"CMS\", expected \"Style\"" )
             .hasMessageContaining( "cms/content-types/mytype.yaml: invalid kind \"Part\", expected \"ContentType\"" )
             .hasMessageNotContaining( "cms/parts/mypart.yaml" );
@@ -1251,7 +1317,9 @@ class ApplicationServiceImplTest
         final ByteSource byteSource = wrap( newBundle( "my.bundle", true ).addResource( "cms/cms.yaml", stream( "title: \"no kind\"" ) )
                                                 .build() );
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) ).isInstanceOf( ApplicationBundleException.class )
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class )
             .hasMessageContaining( "cms/cms.yaml: missing kind" );
 
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
@@ -1283,7 +1351,9 @@ class ApplicationServiceImplTest
             }
         };
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( failingSource ).build() ) ).isInstanceOf( ApplicationBundleException.class );
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( failingSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class );
 
         // schema extraction fails before anything is changed: no node writes, no events, no bundle
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
@@ -1318,7 +1388,9 @@ class ApplicationServiceImplTest
 
         final ByteSource byteSource = createBundleSource( bundleName, false );
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class );
     }
 
     @Test
@@ -1329,7 +1401,9 @@ class ApplicationServiceImplTest
                                                 .addResource( "enonic.yaml", stream( "kind: \"Application\"\nname: \"other.bundle\"\n" ) )
                                                 .build() );
 
-        assertThatThrownBy( () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) ).isInstanceOf( ApplicationBundleException.class );
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class );
 
         verify( this.repoService, never() ).upsertApplicationNode( any(), any() );
         assertNull( this.service.getInstalledApplication( ApplicationKey.from( "my.bundle" ) ) );
@@ -1364,7 +1438,10 @@ class ApplicationServiceImplTest
 
         final ByteSource byteSource = createBundleSource( bundleName );
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class )
+            .hasMessage( "Application my.bundle is not permitted on this instance" );
     }
 
     @Test
@@ -1528,12 +1605,14 @@ class ApplicationServiceImplTest
         when( this.repoService.getApplications() ).thenReturn( Nodes.from( node ) );
         when( this.repoService.getApplicationNode( applicationKey ) ).thenReturn( node );
         when( this.repoService.getApplicationSource( node.id() ) ).thenReturn( createBundleSource( bundleName ) );
+        stubApplicationNode( node );
 
         filteredService.installAllStoredApplications();
 
-        // installed, and kept stopped by the filter whatever the cluster state says
+        // installed, and kept stopped here by the filter: the cluster state it reports is the one of the node
+        final Application excluded = filteredService.getInstalledApplication( applicationKey );
         assertNotNull( registry.get( applicationKey ) );
-        assertFalse( filteredService.getInstalledApplication( applicationKey ).isStarted() );
+        assertTrue( excluded.isStarted() );
         verify( registry, never() ).start( applicationKey );
         verify( this.eventPublisher, never() ).publish( argThat( new ApplicationEventMatcher( ApplicationEvents.started( applicationKey ) ) ) );
     }
@@ -1610,7 +1689,10 @@ class ApplicationServiceImplTest
             throw new UncheckedIOException( e );
         }
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class )
+            .hasMessage( "Cannot install system application globally" );
     }
 
     @Test
@@ -1688,7 +1770,10 @@ class ApplicationServiceImplTest
 
         when( this.repoService.getApplicationNode( application.getKey() ) ).thenReturn( node );
 
-        assertThrows( ApplicationBundleException.class, () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) );
+        assertThatThrownBy(
+            () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
+            .isInstanceOf( ApplicationInstallException.class )
+            .hasMessage( "Local application my.bundle exists on this instance" );
 
         assertTrue( this.service.isLocalApplication( application.getKey() ) );
 

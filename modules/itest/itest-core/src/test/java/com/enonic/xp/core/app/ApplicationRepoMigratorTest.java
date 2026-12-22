@@ -155,6 +155,17 @@ class ApplicationRepoMigratorTest
     }
 
     @Test
+    void migrationIsRecordedOnTheRepository()
+    {
+        assertFalse( repoService.isMigrated() );
+
+        repoService.markMigrated();
+
+        assertTrue( repoService.isMigrated() );
+        assertEquals( 0, repoService.getApplications().getSize() );
+    }
+
+    @Test
     void migratedApplicationIsPersistedLikeAnInstalledOne()
     {
         adminContext().runWith( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( appSource( "installedapp", SCHEMA_RESOURCES ) ).build() ) );

@@ -478,12 +478,14 @@ public final class ApplicationHelper
     }
 
     /**
-     * The times kept on the application node: when the application was last installed or created, and the
-     * {@link #modifiedTime modification time}.
+     * What the application node tells: when the application was last installed or created, the {@link #modifiedTime modification
+     * time}, and whether the application is started in the cluster.
      */
-    static ApplicationTimes times( final Node applicationNode )
+    static ApplicationNodeState nodeState( final Node applicationNode )
     {
-        return new ApplicationTimes( applicationNode.data().getInstant( ApplicationPropertyNames.INSTALLED_TIME ), modifiedTime( applicationNode ) );
+        return new ApplicationNodeState( applicationNode.data().getInstant( ApplicationPropertyNames.INSTALLED_TIME ),
+                                         modifiedTime( applicationNode ),
+                                         Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) ) );
     }
 
     /**
@@ -502,13 +504,24 @@ public final class ApplicationHelper
      * allows it: by default a new installation of the application replaces the schema there. The schema of a codeless
      * application, which has no bundle, is written in every mode.
      *
+     * @param bundle        {@code true} for the schema of an application installed from a bundle, see {@link #hasBundle}
+     * @param allowedInProd {@code true} when the configuration allows writing the schema of such an application in PROD mode
+     */
+    static boolean isSchemaWritable( final boolean bundle, final boolean allowedInProd )
+    {
+        return !bundle || RunMode.isDev() || allowedInProd;
+    }
+
+    /**
+     * Rejects a write to the schema of an application {@link #isSchemaWritable} says is not written.
+     *
      * @param bundle        {@code true} when the schema of an application installed from a bundle is about to be written, see
      *                      {@link #hasBundle}
      * @param allowedInProd {@code true} when the configuration allows writing the schema of such an application in PROD mode
      */
     static void requireSchemaWritable( final ApplicationKey key, final boolean bundle, final boolean allowedInProd )
     {
-        if ( bundle && !RunMode.isDev() && !allowedInProd )
+        if ( !isSchemaWritable( bundle, allowedInProd ) )
         {
             throw new IllegalArgumentException(
                 "Cannot modify schema of application " + key + ": it is installed from a bundle and the server runs in PROD mode" );

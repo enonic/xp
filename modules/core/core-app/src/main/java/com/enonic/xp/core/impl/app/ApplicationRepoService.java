@@ -77,4 +77,15 @@ public interface ApplicationRepoService
     Nodes getApplications();
 
     Node updateStartedState( ApplicationKey applicationKey, boolean started );
+
+    /**
+     * {@code true} once {@link #markMigrated()} was called on this repository: the applications persisted by an earlier version
+     * were moved into it, see {@link ApplicationRepoMigrator}.
+     */
+    boolean isMigrated();
+
+    /**
+     * Records on the repository that the migration from the legacy repository has run.
+     */
+    void markMigrated();
 }

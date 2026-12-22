@@ -25,6 +25,7 @@ assert.assertJsonEquals({
     started: true,
     system: true,
     codeless: false,
-    onThisNode: true
+    onThisNode: true,
+    schemaWritable: false
 }, result);
 

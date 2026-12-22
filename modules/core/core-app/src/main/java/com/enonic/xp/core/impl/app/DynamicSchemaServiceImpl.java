@@ -906,6 +906,28 @@ public class DynamicSchemaServiceImpl
         ApplicationHelper.requireSchemaAdminRole();
     }
 
+    @Override
+    public boolean isSchemaWritable( final ApplicationKey key )
+    {
+        if ( ApplicationHelper.isSystemApplicationKey( key ) )
+        {
+            return false;
+        }
+        final Application application = applicationRegistry.get( key );
+        if ( application != null && ( application.isSystem() || application.isLocal() ) )
+        {
+            return false;
+        }
+        final Node applicationNode =
+            ApplicationHelper.runAsAdmin( () -> nodeService.getByPath( ApplicationRepoServiceImpl.applicationNodePath( key ) ) );
+        if ( application == null && applicationNode == null )
+        {
+            return false;
+        }
+        final boolean bundle = application != null || ApplicationHelper.hasBundle( applicationNode );
+        return ApplicationHelper.isSchemaWritable( bundle, globalApplicationsModifiableInProd );
+    }
+
     /**
      * The schema of a system application is never written, see {@link ApplicationHelper#requireNonSystemApplication}, nor is the
      * schema of a local application. The schema of an application installed from a bundle is written in DEV mode, and in PROD

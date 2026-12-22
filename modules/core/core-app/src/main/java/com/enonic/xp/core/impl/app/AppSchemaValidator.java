@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 
 import com.google.common.io.ByteSource;
 
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.core.impl.schema.YmlParserBase;
 import com.enonic.xp.descriptor.DescriptorKey;
@@ -72,7 +73,7 @@ final class AppSchemaValidator
 
         if ( !errors.isEmpty() )
         {
-            throw new ApplicationBundleException( "Invalid application schema: " + String.join( "; ", errors ) );
+            throw new ApplicationInstallException( "Invalid application schema: " + String.join( "; ", errors ) );
         }
     }
 

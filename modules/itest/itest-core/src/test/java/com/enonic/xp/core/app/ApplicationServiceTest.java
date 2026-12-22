@@ -31,6 +31,7 @@ import com.google.common.io.ByteStreams;
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationRepoConstants;
 import com.enonic.xp.app.ApplicationService;
@@ -806,7 +807,7 @@ class ApplicationServiceTest
                                         "cms/style/style.yaml", CMS_DESCRIPTOR, //
                                         "cms/content-types/newtype.yaml",
                                         "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() ) )
-                .isInstanceOf( ApplicationBundleException.class )
+                .isInstanceOf( ApplicationInstallException.class )
                 .hasMessageContaining( "cms/style/style.yaml: invalid kind \"CMS\", expected \"Style\"" );
 
             // nothing of the rejected version is persisted, the installed version and its schema are untouched
@@ -837,7 +838,7 @@ class ApplicationServiceTest
                                         "cms/cms.yaml", CMS_DESCRIPTOR, //
                                         "cms/content-types/my?type/my?type.yaml",
                                         "kind: \"ContentType\"\nsuperType: \"base:structured\"" ) ) ).build() ) )
-                .isInstanceOf( ApplicationBundleException.class )
+                .isInstanceOf( ApplicationInstallException.class )
                 .hasMessageContaining( "cms/content-types/my?type.yaml: " );
 
             assertEquals( "1.0.0", applicationService.getInstalledApplication( appKey ).getVersion().toString() );

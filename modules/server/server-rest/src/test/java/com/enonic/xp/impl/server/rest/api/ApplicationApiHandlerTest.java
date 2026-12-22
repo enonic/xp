@@ -18,6 +18,7 @@ import com.google.common.net.MediaType;
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationConflictException;
 import com.enonic.xp.app.ApplicationDescriptor;
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.event.Event;
 import com.enonic.xp.icon.Icon;
@@ -162,6 +163,41 @@ class ApplicationApiHandlerTest
 
         assertEquals( HttpStatus.CONFLICT, response.getStatus() );
         assertTrue( response.getBody().toString().contains( "needs force" ) );
+    }
+
+    @Test
+    void handleInstallRefused()
+    {
+        final MultipartForm form = mock( MultipartForm.class );
+        when( multipartService.parse( any() ) ).thenReturn( form );
+        when( applicationResourceService.install( form ) ).thenThrow(
+            new ApplicationInstallException( "Application testapplication is not permitted on this instance" ) );
+
+        final WebRequest request = new WebRequest();
+        request.setMethod( HttpMethod.POST );
+        request.setRawPath( "/_/server:app/install" );
+
+        final WebResponse response = handler.handle( request );
+
+        assertEquals( HttpStatus.BAD_REQUEST, response.getStatus() );
+        assertTrue( response.getBody().toString().contains( "Application testapplication is not permitted on this instance" ) );
+    }
+
+    @Test
+    void handleInstallUrlRefused()
+    {
+        when( applicationResourceService.installUrl( any() ) ).thenThrow(
+            new ApplicationInstallException( "Cannot install system application globally" ) );
+
+        final WebRequest request = new WebRequest();
+        request.setMethod( HttpMethod.POST );
+        request.setRawPath( "/_/server:app/installUrl" );
+        request.setBody( "{\"URL\":\"https://enonic.net\",\"force\":false}" );
+
+        final WebResponse response = handler.handle( request );
+
+        assertEquals( HttpStatus.BAD_REQUEST, response.getStatus() );
+        assertTrue( response.getBody().toString().contains( "Cannot install system application globally" ) );
     }
 
     @Test

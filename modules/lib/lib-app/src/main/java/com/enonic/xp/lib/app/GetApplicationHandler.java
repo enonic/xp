@@ -1,11 +1,12 @@
 package com.enonic.xp.lib.app;
 
-import java.util.Optional;
 import java.util.function.Supplier;
 
+import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.lib.app.mapper.ApplicationMapper;
+import com.enonic.xp.resource.DynamicSchemaService;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 
@@ -16,12 +17,17 @@ public final class GetApplicationHandler
 
     private Supplier<ApplicationService> applicationServiceSupplier;
 
+    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
 
     public ApplicationMapper execute()
     {
-        return Optional.ofNullable( applicationServiceSupplier.get().get( ApplicationKey.from( key ) ) )
-            .map( ApplicationMapper::new )
-            .orElse( null );
+        final ApplicationKey applicationKey = ApplicationKey.from( key );
+        final Application application = applicationServiceSupplier.get().get( applicationKey );
+        if ( application == null )
+        {
+            return null;
+        }
+        return new ApplicationMapper( application, dynamicSchemaServiceSupplier.get().isSchemaWritable( applicationKey ) );
     }
 
     public void setKey( final String key )
@@ -34,5 +40,6 @@ public final class GetApplicationHandler
     public void initialize( final BeanContext context )
     {
         applicationServiceSupplier = context.getService( ApplicationService.class );
+        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
     }
 }

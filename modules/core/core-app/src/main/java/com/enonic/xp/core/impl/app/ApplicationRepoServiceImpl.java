@@ -38,6 +38,8 @@ public class ApplicationRepoServiceImpl
     // the applications are the children of the root of the application repository, see ApplicationRepoConstants
     static final NodePath APPLICATIONS_ROOT = NodePath.ROOT;
 
+    private static final String MIGRATED = "migrated";
+
     private final NodeService nodeService;
 
     public ApplicationRepoServiceImpl( final NodeService nodeService )
@@ -452,6 +454,24 @@ public class ApplicationRepoServiceImpl
                                                                                                        started ) )
                                                           .refresh( RefreshMode.ALL )
                                                          .build() );
+    }
+
+    @Override
+    public boolean isMigrated()
+    {
+        final Node root = ApplicationHelper.runAsAdmin( () -> this.nodeService.getById( NodeId.ROOT ) );
+        return Boolean.TRUE.equals( root.data().getBoolean( MIGRATED ) );
+    }
+
+    @Override
+    public void markMigrated()
+    {
+        final UpdateNodeParams params = UpdateNodeParams.create()
+            .id( NodeId.ROOT )
+            .editor( toBeEdited -> toBeEdited.data.setBoolean( MIGRATED, true ) )
+            .refresh( RefreshMode.ALL )
+            .build();
+        ApplicationHelper.runAsAdmin( () -> this.nodeService.update( params ) );
     }
 
     private Node doGetNodeByName( final String applicationName )

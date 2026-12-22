@@ -185,16 +185,20 @@ class ApplicationHelperTest
     }
 
     @Test
-    void times_from_the_node()
+    void node_state_from_the_node()
     {
         final Instant installed = Instant.parse( "2026-10-12T10:00:00Z" );
         final Instant modified = Instant.parse( "2026-10-13T10:00:00Z" );
         final PropertyTree data = new PropertyTree();
         data.setInstant( ApplicationPropertyNames.INSTALLED_TIME, installed );
         data.setInstant( ApplicationPropertyNames.MODIFIED_TIME, modified );
+        data.setBoolean( ApplicationPropertyNames.STARTED, true );
         final Node node = Node.create().id( new NodeId() ).name( "myapp" ).parentPath( NodePath.ROOT ).data( data ).build();
 
-        assertEquals( new ApplicationTimes( installed, modified ), ApplicationHelper.times( node ) );
+        assertEquals( new ApplicationNodeState( installed, modified, true ), ApplicationHelper.nodeState( node ) );
+
+        data.removeProperties( ApplicationPropertyNames.STARTED );
+        assertFalse( ApplicationHelper.nodeState( node ).started() );
     }
 
     private static ApplicationUrlResolver descriptorResolver( final ApplicationKey key, final String path, final String yaml )

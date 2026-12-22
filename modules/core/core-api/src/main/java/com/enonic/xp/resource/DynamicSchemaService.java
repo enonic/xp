@@ -217,4 +217,16 @@ public interface DynamicSchemaService
     List<Resource> listPhrases( ApplicationKey key );
 
     boolean deletePhrases( DeleteDynamicPhrasesParams params );
+
+    /**
+     * Tells whether the schema of the application can be written through this service, whatever role the caller has: the
+     * schema of a codeless application always, the schema of an application installed from a bundle in DEV mode, and in PROD
+     * mode when {@code globalApplications.allowModificationInProd} of {@code com.enonic.xp.schema.cfg} is {@code true}. The
+     * schema of a system application, of a local application, and of an application unknown to this cluster node is never
+     * written.
+     *
+     * @param key the application
+     * @return {@code true} when a write to the schema of the application is accepted
+     */
+    boolean isSchemaWritable( ApplicationKey key );
 }
