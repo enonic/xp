@@ -7,9 +7,15 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import com.google.common.io.CharStreams;
 
 import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.http.HttpServlet;
@@ -78,12 +84,46 @@ class WebSerializerServiceImplJettyTest
             {
                 final WebRequest webRequest = limited.requestWithBody( req );
                 res.setContentType( "text/plain" );
+                res.setCharacterEncoding( "UTF-8" );
                 res.getWriter().write( describeBody( webRequest::getBody ) + " then " +
                                            describeBody( () -> webRequest.getBody( 11 ).orElse( null ) ) + " then " +
                                            describeBody( webRequest::getBody ) + " then " +
                                            describeBody( () -> webRequest.getBody( 1 ).orElse( null ) ) );
             }
         }, "/limit/*" );
+
+        addServlet( new HttpServlet()
+        {
+            @Override
+            protected void service( final HttpServletRequest req, final HttpServletResponse res )
+                throws IOException
+            {
+                final String body = "/reader".equals( req.getPathInfo() )
+                    ? CharStreams.toString( req.getReader() )
+                    : service.requestWithBody( req ).getBodyAsString();
+                res.setContentType( "text/plain" );
+                res.setCharacterEncoding( "UTF-8" );
+                res.getWriter().write( body );
+            }
+        }, "/decode/*" );
+    }
+
+    private static Stream<Arguments> encodedBodies()
+    {
+        final String text = "H\u00e9\u20ac";
+        return Stream.of( Arguments.of( "text/plain", text.getBytes( StandardCharsets.UTF_8 ) ),
+                          Arguments.of( "text/plain", new byte[]{'H', (byte) 0xE9, (byte) 0x80, (byte) 0xFF} ),
+                          Arguments.of( "text/plain; charset=UTF-8", text.getBytes( StandardCharsets.UTF_8 ) ),
+                          Arguments.of( "text/plain; charset=\"utf-8\"", text.getBytes( StandardCharsets.UTF_8 ) ),
+                          Arguments.of( "text/plain; charset=UTF-8", new byte[]{'H', (byte) 0xFF, (byte) 0xC3} ),
+                          Arguments.of( "text/plain; charset=UTF-16", text.getBytes( StandardCharsets.UTF_16 ) ),
+                          Arguments.of( "text/plain; charset=UTF-16LE", text.getBytes( StandardCharsets.UTF_16LE ) ),
+                          Arguments.of( "text/plain; charset=windows-1252", new byte[]{'H', (byte) 0xE9, (byte) 0x80} ),
+                          Arguments.of( "text/csv", text.getBytes( StandardCharsets.UTF_8 ) ),
+                          Arguments.of( "text/html", text.getBytes( StandardCharsets.UTF_8 ) ),
+                          Arguments.of( "text/xml", text.getBytes( StandardCharsets.UTF_8 ) ),
+                          Arguments.of( "application/json", text.getBytes( StandardCharsets.UTF_8 ) ),
+                          Arguments.of( "application/json; charset=ISO-8859-1", new byte[]{'H', (byte) 0xE9} ) );
     }
 
     private static String describeBody( final Supplier<Object> body )
@@ -246,6 +286,56 @@ class WebSerializerServiceImplJettyTest
                                                                .build() );
 
         assertThat( response.body() ).isEqualTo( "413 then 413 then 413 then 413" );
+    }
+
+    @ParameterizedTest
+    @MethodSource("encodedBodies")
+    void bodyIsDecodedAsTheServletReaderDecodesIt( final String contentType, final byte[] body )
+        throws Exception
+    {
+        final String decodedByTheServletReader = callRequest( post( "/decode/reader", contentType, body ) ).body();
+
+        assertThat( callRequest( post( "/decode/request", contentType, body ) ).body() ).isEqualTo( decodedByTheServletReader );
+    }
+
+    @Test
+    void bodyWithoutACharsetIsDecodedWithTheDefaultOfItsContentType()
+        throws Exception
+    {
+        final byte[] utf8 = "H\u00e9".getBytes( StandardCharsets.UTF_8 );
+
+        assertThat( callRequest( post( "/decode/request", "text/plain", utf8 ) ).body() ).isEqualTo( "H\u00c3\u00a9" );
+        assertThat( callRequest( post( "/decode/request", "application/json", utf8 ) ).body() ).isEqualTo( "H\u00e9" );
+    }
+
+    @Test
+    void limitCountsTheBytesOfASingleByteEncoding()
+        throws Exception
+    {
+        final String fiveBytes = "\u00e9\u00e9\u00e9\u00e9\u00e9";
+
+        final HttpResponse<String> response =
+            callRequest( post( "/limit/x", "text/plain; charset=ISO-8859-1", fiveBytes.getBytes( StandardCharsets.ISO_8859_1 ) ) );
+
+        assertThat( response.body() ).isEqualTo( String.join( " then ", fiveBytes, fiveBytes, fiveBytes, fiveBytes ) );
+    }
+
+    @Test
+    void limitCountsTheBytesOfATwoByteEncoding()
+        throws Exception
+    {
+        final String tenBytes = "\u0000H\u0000e\u0000l\u0000l\u0000o";
+
+        final String response = raw( "POST /limit/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
+                                         "Content-Type: text/plain; charset=UTF-16BE\r\nTransfer-Encoding: chunked\r\n\r\na\r\n" + tenBytes +
+                                         "\r\n0\r\n\r\n" );
+
+        assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "413 then 413 then 413 then 413" );
+    }
+
+    private HttpRequest post( final String path, final String contentType, final byte[] body )
+    {
+        return newRequest( path ).header( "Content-Type", contentType ).POST( HttpRequest.BodyPublishers.ofByteArray( body ) ).build();
     }
 
     private String raw( final String request )

@@ -1,9 +1,9 @@
 package com.enonic.xp.web.impl.serializer;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.StringReader;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.Multimap;
 
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 
@@ -26,6 +27,7 @@ import com.enonic.xp.web.multipart.MultipartForm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -64,7 +66,7 @@ class ServletRequestInputTest
         assertThat( input.body() ).isEmpty();
         assertThat( input.multipartForm().isEmpty() ).isTrue();
         verify( this.request, never() ).getParameterMap();
-        verify( this.request, never() ).getReader();
+        verify( this.request, never() ).getInputStream();
         verify( this.request, never() ).getParts();
     }
 
@@ -455,11 +457,11 @@ class ServletRequestInputTest
         textBody( "Hello" );
 
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
-        verify( this.request, never() ).getReader();
+        verify( this.request, never() ).getInputStream();
 
         assertThat( input.body() ).contains( "Hello" );
         assertThat( input.body() ).contains( "Hello" );
-        verify( this.request, times( 1 ) ).getReader();
+        verify( this.request, times( 1 ) ).getInputStream();
     }
 
     @Test
@@ -472,7 +474,7 @@ class ServletRequestInputTest
         input.discardUnreadBody();
 
         assertThat( input.body() ).isEmpty();
-        verify( this.request, never() ).getReader();
+        verify( this.request, never() ).getInputStream();
     }
 
     @Test
@@ -499,7 +501,7 @@ class ServletRequestInputTest
         assertThatThrownBy( input::body ).isInstanceOfSatisfying( WebException.class, e -> assertThat( e.getStatus() ).isEqualTo(
             HttpStatus.PAYLOAD_TOO_LARGE ) );
         assertThatThrownBy( input::body ).isInstanceOf( WebException.class );
-        verify( this.request, times( 1 ) ).getReader();
+        verify( this.request, times( 1 ) ).getInputStream();
 
         input.discardUnreadBody();
         assertThat( input.body() ).isEmpty();
@@ -515,7 +517,7 @@ class ServletRequestInputTest
 
         assertThat( input.body( 11 ) ).contains( "Hello World" );
         assertThat( input.body() ).contains( "Hello World" );
-        verify( this.request, times( 1 ) ).getReader();
+        verify( this.request, times( 1 ) ).getInputStream();
     }
 
     @Test
@@ -530,7 +532,7 @@ class ServletRequestInputTest
             e.getStatus() ).isEqualTo( HttpStatus.PAYLOAD_TOO_LARGE ) );
         assertThatThrownBy( input::body ).isInstanceOf( WebException.class );
         assertThatThrownBy( () -> input.body( 100 ) ).isInstanceOf( WebException.class );
-        verify( this.request, times( 1 ) ).getReader();
+        verify( this.request, times( 1 ) ).getInputStream();
     }
 
     @Test
@@ -546,7 +548,7 @@ class ServletRequestInputTest
             HttpStatus.PAYLOAD_TOO_LARGE ) );
         assertThatThrownBy( () -> input.body( 10 ) ).isInstanceOf( WebException.class );
         assertThat( input.hasBody() ).isTrue();
-        verify( this.request, never() ).getReader();
+        verify( this.request, never() ).getInputStream();
 
         assertThat( input.body( 11 ) ).contains( "Hello World" );
         assertThat( input.body() ).contains( "Hello World" );
@@ -564,7 +566,7 @@ class ServletRequestInputTest
         assertThat( input.body( 0 ) ).contains( "Hello World" );
         assertThat( input.body( 10 ) ).contains( "Hello World" );
         assertThat( input.body() ).contains( "Hello World" );
-        verify( this.request, times( 1 ) ).getReader();
+        verify( this.request, times( 1 ) ).getInputStream();
     }
 
     @Test
@@ -575,7 +577,7 @@ class ServletRequestInputTest
 
         final ServletRequestInput unread = ServletRequestInput.withBody( this.request, 100 );
         assertThat( unread.hasBody() ).isTrue();
-        verify( this.request, never() ).getReader();
+        verify( this.request, never() ).getInputStream();
 
         unread.discardUnreadBody();
         assertThat( unread.hasBody() ).isFalse();
@@ -599,7 +601,6 @@ class ServletRequestInputTest
         assertThat( input.hasBody() ).isFalse();
         assertThat( input.body() ).isEmpty();
         assertThat( input.body( 0 ) ).isEmpty();
-        verify( this.request, never() ).getReader();
         verify( this.request, never() ).getInputStream();
     }
 
@@ -608,7 +609,7 @@ class ServletRequestInputTest
         throws Exception
     {
         when( this.request.getContentType() ).thenReturn( "text/plain" );
-        when( this.request.getReader() ).thenThrow( new IOException( "connection reset" ) );
+        when( this.request.getInputStream() ).thenThrow( new IOException( "connection reset" ) );
 
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
 
@@ -632,7 +633,8 @@ class ServletRequestInputTest
     {
         when( this.request.getContentType() ).thenReturn( "text/plain" );
         when( this.request.getContentLengthLong() ).thenReturn( -1L );
-        when( this.request.getReader() ).thenReturn( new BufferedReader( new StringReader( text ) ) );
+        when( this.request.getInputStream() ).thenReturn(
+            mock( ServletInputStream.class, delegatesTo( new ByteArrayInputStream( text.getBytes( StandardCharsets.ISO_8859_1 ) ) ) ) );
     }
 
     private static Map<String, String[]> parameters( final Object... namesAndValues )

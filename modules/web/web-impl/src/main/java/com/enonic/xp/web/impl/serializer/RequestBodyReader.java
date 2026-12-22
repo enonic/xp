@@ -1,11 +1,16 @@
 package com.enonic.xp.web.impl.serializer;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.UnsupportedEncodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import com.google.common.io.CountingInputStream;
 import com.google.common.net.MediaType;
 
 import com.enonic.xp.web.HttpStatus;
@@ -32,20 +37,25 @@ public final class RequestBodyReader
 
         requireDeclaredSize( req, maxBytes );
 
+        final Charset charset = charset( req );
+        final CountingInputStream bytes = new CountingInputStream( req.getInputStream() );
+        final Reader reader = new InputStreamReader( bytes, charset );
         final StringBuilder body = new StringBuilder();
         final char[] buffer = new char[BUFFER_SIZE];
-        final Reader reader = req.getReader();
-        long total = 0;
         int read;
-        while ( ( read = reader.read( buffer ) ) != -1 )
+        do
         {
-            total += utf8Length( buffer, read );
-            if ( total > maxBytes )
+            read = reader.read( buffer );
+            if ( bytes.getCount() > maxBytes )
             {
                 throw tooLarge( maxBytes );
             }
-            body.append( buffer, 0, read );
+            if ( read > 0 )
+            {
+                body.append( buffer, 0, read );
+            }
         }
+        while ( read != -1 );
         return body.toString();
     }
 
@@ -84,23 +94,24 @@ public final class RequestBodyReader
         }
     }
 
-    private static long utf8Length( final char[] chars, final int length )
+    private static Charset charset( final HttpServletRequest req )
+        throws UnsupportedEncodingException
     {
-        long bytes = 0;
-        for ( int i = 0; i < length; i++ )
+        final String encoding = req.getCharacterEncoding();
+        if ( encoding == null )
         {
-            bytes += utf8Length( chars[i] );
+            return StandardCharsets.ISO_8859_1;
         }
-        return bytes;
-    }
-
-    private static int utf8Length( final char c )
-    {
-        if ( c < 0x80 )
+        try
         {
-            return 1;
+            return Charset.forName( encoding );
         }
-        return c < 0x800 || Character.isSurrogate( c ) ? 2 : 3;
+        catch ( IllegalArgumentException e )
+        {
+            final UnsupportedEncodingException unsupported = new UnsupportedEncodingException( encoding );
+            unsupported.initCause( e );
+            throw unsupported;
+        }
     }
 
     private static WebException tooLarge( final long maxBytes )

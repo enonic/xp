@@ -339,7 +339,8 @@ public class WebRequest
 
     /**
      * The request body. {@code maxSize} is the size limit for the call that reads the received body from the client.
-     * {@link #getBody()} reads it within the default size limit for request bodies.
+     * {@link #getBody()} reads it within the default size limit for request bodies. The size of a body is the number
+     * of bytes received, counted before they are decoded to text.
      * A body the request was received with is read when it is first asked for. A body of a declared size larger than
      * {@code maxSize} stays unread, and a later call with a larger limit reads it. Reading of a body of an undeclared
      * size stops when the body turns out larger than {@code maxSize}, and that body is lost to later calls.

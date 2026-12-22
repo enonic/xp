@@ -1,8 +1,8 @@
 package com.enonic.xp.web.impl.serializer;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import com.google.common.collect.ImmutableListMultimap;
 
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 
@@ -21,6 +22,7 @@ import com.enonic.xp.web.WebRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -43,7 +45,7 @@ class WebSerializerServiceImplTest
         assertThat( webRequest.getParams() ).isEqualTo( ImmutableListMultimap.of( "a", "1" ) );
         assertThat( webRequest.getBody() ).isNull();
         assertThat( webRequest.getMultipartForm().isEmpty() ).isTrue();
-        verify( request, never() ).getReader();
+        verify( request, never() ).getInputStream();
         verify( request, never() ).getParameterMap();
         verify( request, never() ).getParts();
     }
@@ -85,7 +87,7 @@ class WebSerializerServiceImplTest
 
         final WebRequest webRequest = new WebSerializerServiceImpl().requestWithBody( request );
 
-        verify( request, never() ).getReader();
+        verify( request, never() ).getInputStream();
         verify( request, never() ).getParameterMap();
         assertThat( webRequest.getBody() ).isEqualTo( "Hello" );
         assertThat( new WebRequest( webRequest ).getBodyAsString() ).isEqualTo( "Hello" );
@@ -130,7 +132,7 @@ class WebSerializerServiceImplTest
         new WebRequest( webRequest ).discardUnreadBody();
 
         assertThat( webRequest.getBody() ).isNull();
-        verify( request, never() ).getReader();
+        verify( request, never() ).getInputStream();
     }
 
     @Test
@@ -157,7 +159,8 @@ class WebSerializerServiceImplTest
         final HttpServletRequest req = request();
         when( req.getContentType() ).thenReturn( "text/plain" );
         when( req.getContentLengthLong() ).thenReturn( -1L );
-        when( req.getReader() ).thenReturn( new BufferedReader( new StringReader( text ) ) );
+        when( req.getInputStream() ).thenReturn(
+            mock( ServletInputStream.class, delegatesTo( new ByteArrayInputStream( text.getBytes( StandardCharsets.ISO_8859_1 ) ) ) ) );
         return req;
     }
 
