@@ -2,8 +2,6 @@ package com.enonic.xp.core.impl.app;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.Comparator;
-import java.util.List;
 
 import com.google.common.io.ByteSource;
 
@@ -14,11 +12,8 @@ import com.enonic.xp.icon.Icon;
 import com.enonic.xp.icon.IconUpdate;
 import com.enonic.xp.node.CreateNodeParams;
 import com.enonic.xp.node.DeleteNodeParams;
-import com.enonic.xp.node.ListNodesParams;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeAlreadyExistAtPathException;
-import com.enonic.xp.node.NodeIds;
-import com.enonic.xp.node.NodeListEntry;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.RefreshMode;
@@ -29,9 +24,9 @@ import com.enonic.xp.schema.SchemaNodePropertyNames;
 import com.enonic.xp.util.BinaryReference;
 
 /**
- * Reads and writes the schema of an application as nodes below its {@code cms} node, laid out as {@link SchemaNodeLayout}
- * describes: one node per schema, holding the descriptor as text in the {@code resource} property and the icon as a binary.
- * Every write is a single node operation, so a schema is never seen half written.
+ * Writes the schema of an application as nodes below its {@code cms} node, laid out as {@link SchemaNodeLayout} describes: one
+ * node per schema, holding the descriptor as text in the {@code resource} property and the icon as a binary. Every write is a
+ * single node operation, so a schema is never seen half written. The schema is read through {@link SchemaResourceReader}.
  */
 final class DynamicResourceManager
 {
@@ -162,27 +157,6 @@ final class DynamicResourceManager
             final boolean deleted = nodeService.nodeExists( path ) &&
                 nodeService.delete( DeleteNodeParams.create().nodePath( path ).refresh( RefreshMode.ALL ).build() ).getNodeIds().isNotEmpty();
             return deleted ? changed( applicationKey, true ) : false;
-        } );
-    }
-
-    /**
-     * The nodes of a kind, by name.
-     */
-    List<Node> list( final ApplicationKey applicationKey, final Kind kind )
-    {
-        return ApplicationHelper.runAsAdmin( () -> {
-            final NodePath cmsPath = ApplicationRepoServiceImpl.cmsNodePath( applicationKey );
-            final NodeIds nodeIds = nodeService.list( ListNodesParams.create().parentPath( cmsPath ).build() )
-                .filter( entry -> cmsPath.equals( entry.nodePath().getParentPath() ) )
-                .filter( entry -> {
-                    final SchemaNodeLayout.Location location = SchemaNodeLayout.locate( entry.nodePath().getName() );
-                    return location != null && location.kind() == kind;
-                } )
-                .map( NodeListEntry::nodeId )
-                .collect( NodeIds.collector() );
-            return nodeIds.isEmpty()
-                ? List.of()
-                : nodeService.getByIds( nodeIds ).stream().sorted( Comparator.comparing( node -> node.name().toString() ) ).toList();
         } );
     }
 

@@ -21,9 +21,11 @@ import com.enonic.xp.site.CmsDescriptor;
 import com.enonic.xp.style.StyleDescriptor;
 
 /**
- * The schema of an application persisted in system-repo: content types, form fragments, mixins, parts, layouts, pages, the cms
- * descriptor, styles, macros and i18n phrases. Each kind is created or updated by a single method, which stores the descriptor
- * together with its icon for the kinds that have one.
+ * The schema of an application: content types, form fragments, mixins, parts, layouts, pages, the cms descriptor, styles, macros
+ * and i18n phrases. A read gives the schema the application serves on this cluster node: the schema persisted in the application
+ * repository ({@code system.app}) for a global application, whether it runs or not, the schema shipped in the bundle of a local
+ * or system application. Each kind is created or updated by a single method, which stores the descriptor together with its icon
+ * for the kinds that have one in the application repository.
  * <p>
  * Apart from the cms descriptor, a schema is written for an application owning a schema only, the one whose cms descriptor is
  * persisted: shipped by its bundle on install, or created through {@link #createOrUpdateCms}.

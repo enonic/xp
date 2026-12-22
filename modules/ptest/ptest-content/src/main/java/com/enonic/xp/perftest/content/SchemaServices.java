@@ -25,6 +25,7 @@ final class SchemaServices
                     final EventPublisher eventPublisher )
     {
         this.resourceService = new ResourceServiceImpl( applicationFactoryService );
-        this.dynamicSchemaService = new DynamicSchemaServiceImpl( nodeService, auditLogSupport, eventPublisher, applicationRegistry );
+        this.dynamicSchemaService =
+            new DynamicSchemaServiceImpl( nodeService, resourceService, auditLogSupport, eventPublisher, applicationRegistry );
     }
 }
