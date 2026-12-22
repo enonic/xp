@@ -2,6 +2,8 @@ package com.enonic.xp.portal.impl.filter;
 
 import java.net.URL;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -134,6 +136,24 @@ class FilterScriptImplTest
         this.portalRequest.setMethod( HttpMethod.POST );
         execute( "myapplication:/filter/callnext.js", webHandlerChain );
         assertEquals( HttpStatus.OK, this.portalResponse.getStatus() );
+    }
+
+    @Test
+    void paramsGivenToNextStayOutOfTheParamsOfTheFilter()
+        throws Exception
+    {
+        final WebHandlerChain webHandlerChain = Mockito.mock( WebHandlerChain.class );
+        when( webHandlerChain.handle( Mockito.any(), Mockito.any() ) ).thenReturn( this.portalResponse );
+
+        this.portalRequest.setMethod( HttpMethod.GET );
+        this.portalRequest.getParams().put( "a", "1" );
+        execute( "myapplication:/filter/otherParams.js", webHandlerChain );
+
+        final ArgumentCaptor<PortalRequest> next = ArgumentCaptor.forClass( PortalRequest.class );
+        Mockito.verify( webHandlerChain ).handle( next.capture(), Mockito.any() );
+        assertThat( next.getValue().getParams().asMap() ).containsExactly( Map.entry( "a", List.of( "changed" ) ),
+                                                                         Map.entry( "b", List.of( "added", "twice" ) ) );
+        assertEquals( "{\"a\":\"1\"}", this.portalResponse.getBody() );
     }
 
     @Test

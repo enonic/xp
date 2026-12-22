@@ -1,6 +1,7 @@
 package com.enonic.xp.script.graal.util;
 
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
@@ -12,12 +13,22 @@ public final class GraalJavascriptHelperFactory
     private static final String DEFINE_DATA_PROPERTY =
         "(object, key, value) => { Object.defineProperty(object, key, {value: value, writable: true, enumerable: true, configurable: true}); }";
 
+    private static final String DEFINE_LAZY_PROPERTY =
+        "(function (object, key, loader) { var loaded = false, value; " +
+            "function assign(v) { value = v; loaded = true; loader = null; } " +
+            "Object.defineProperty(object, key, {get: function () { if (!loaded) { assign(loader.get()); } return value; }, " +
+            "set: function (v) { if (this === object) { assign(v); } else { " +
+            "Object.defineProperty(this, key, {value: v, writable: true, enumerable: true, configurable: true}); } }, " +
+            "enumerable: true, configurable: true}); })";
+
     public JavascriptHelper<Value> create( final Context context )
     {
         final Value defineDataProperty;
+        final Value defineLazyProperty;
         synchronized ( context )
         {
             defineDataProperty = context.eval( "js", DEFINE_DATA_PROPERTY );
+            defineLazyProperty = context.eval( "js", DEFINE_LAZY_PROPERTY );
         }
         return new JavascriptHelper<>()
         {
@@ -45,6 +56,15 @@ public final class GraalJavascriptHelperFactory
                 synchronized ( context )
                 {
                     defineDataProperty.execute( object, key, value );
+                }
+            }
+
+            @Override
+            public void defineLazyProperty( final Object object, final String key, final Supplier<Object> value )
+            {
+                synchronized ( context )
+                {
+                    defineLazyProperty.execute( object, key, value );
                 }
             }
 

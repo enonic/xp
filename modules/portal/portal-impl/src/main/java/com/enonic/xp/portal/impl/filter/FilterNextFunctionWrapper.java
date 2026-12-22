@@ -6,6 +6,7 @@ import java.util.function.Function;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalResponse;
 import com.enonic.xp.portal.impl.PortalRequestHelper;
+import com.enonic.xp.portal.impl.mapper.PortalRequestMapper;
 import com.enonic.xp.portal.impl.mapper.PortalResponseMapper;
 import com.enonic.xp.portal.script.PortalScriptService;
 import com.enonic.xp.resource.ResourceKey;
@@ -22,6 +23,8 @@ public final class FilterNextFunctionWrapper
 
     private final PortalRequest request;
 
+    private final PortalRequestMapper requestMapper;
+
     private final WebResponse response;
 
     private final ResourceKey script;
@@ -32,12 +35,14 @@ public final class FilterNextFunctionWrapper
 
     private boolean functionWasCalled;
 
-    public FilterNextFunctionWrapper( WebHandlerChain webHandlerChain, PortalRequest request, WebResponse response, ResourceKey script,
-                                      final PortalScriptService scriptService, final PortalRequestRerouter rerouter )
+    public FilterNextFunctionWrapper( WebHandlerChain webHandlerChain, PortalRequest request, PortalRequestMapper requestMapper,
+                                      WebResponse response, ResourceKey script, final PortalScriptService scriptService,
+                                      final PortalRequestRerouter rerouter )
     {
         this.webHandlerChain = webHandlerChain;
         this.response = response;
         this.request = request;
+        this.requestMapper = requestMapper;
         this.script = script;
         this.scriptService = scriptService;
         this.rerouter = rerouter;
@@ -55,6 +60,7 @@ public final class FilterNextFunctionWrapper
         ScriptValue scriptRequestParam = scriptService.toScriptValue( this.script, scriptRequestObject );
         try
         {
+            requestMapper.captureParams();
             final PortalRequest portalRequest = new PortalRequestSerializer( request, scriptRequestParam ).serialize();
 
             if ( !Objects.equals( portalRequest.getContentPath(), request.getContentPath() ) &&

@@ -51,3 +51,70 @@ exports.testNumber = function (o) {
     assert.assertEquals('9223372036854775807', String(o['bigInteger']));
     assert.assertEquals('1.7976931348623157E+308', String(o['bigDecimal']));
 };
+
+exports.testLazyMap = function (o, loads) {
+    assert.assertEquals('a,lazy,b', Object.keys(o).join(','));
+    assert.assertTrue('lazy' in o);
+    assert.assertTrue(o.hasOwnProperty('lazy'));
+    assert.assertTrue(loads.get() === 0);
+
+    assert.assertEquals('1', o.lazy.x);
+    assert.assertTrue(loads.get() === 1);
+    assert.assertTrue(o.lazy === o.lazy);
+    assert.assertTrue(Object.getPrototypeOf(o.lazy) === Object.prototype);
+    assert.assertTrue(Array.isArray(o.lazy.y));
+    assert.assertEquals('{"a":1,"lazy":{"x":"1","y":["2","3"]},"b":2}', JSON.stringify(o));
+
+    o.lazy.z = 'added';
+    assert.assertEquals('added', o.lazy.z);
+
+    var copy = {};
+    for (var key in o) {
+        copy[key] = o[key];
+    }
+    assert.assertTrue(copy.lazy === o.lazy);
+
+    o.lazy = {replaced: true};
+    assert.assertEquals('{"a":1,"lazy":{"replaced":true},"b":2}', JSON.stringify(o));
+    assert.assertTrue(loads.get() === 1);
+};
+
+exports.testLazyMapNeverRead = function (o) {
+    assert.assertEquals('a,lazy,b', Object.keys(o).join(','));
+
+    o.lazy = 'replaced';
+    assert.assertEquals('replaced', o.lazy);
+    assert.assertEquals('{"a":1,"lazy":"replaced","b":2}', JSON.stringify(o));
+
+    delete o.lazy;
+    assert.assertTrue(o.lazy === undefined);
+    assert.assertEquals('a,b', Object.keys(o).join(','));
+};
+
+exports.testLazyMapFailure = function (o) {
+    return o.lazy;
+};
+
+exports.testLazyMapIsProducedAgainAfterFailure = function (o) {
+    var failed = false;
+    try {
+        o.lazy;
+    } catch (e) {
+        failed = true;
+    }
+    assert.assertTrue(failed);
+    assert.assertEquals('{"lazy":{"x":"1"}}', JSON.stringify(o));
+};
+
+exports.testLazyMapInherited = function (o) {
+    var child = Object.create(o);
+    child.lazy = 'own';
+
+    assert.assertEquals('own', child.lazy);
+    assert.assertEquals('lazy', Object.keys(child).join(','));
+    assert.assertEquals('1', o.lazy.x);
+
+    var reader = Object.create(o);
+    assert.assertTrue(reader.lazy === o.lazy);
+    assert.assertEquals('', Object.keys(reader).join(','));
+};

@@ -1,6 +1,7 @@
 package com.enonic.xp.script.impl.util;
 
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.enonic.xp.script.serializer.MapGeneratorBase;
 
@@ -58,6 +59,12 @@ final class ScriptMapGenerator
     protected void putRawValueInMap( final Object map, final String key, final Object value )
     {
         this.helper.defineDataProperty( map, key, value );
+    }
+
+    @Override
+    protected void putLazyInMap( final Object map, final String key, final Supplier<Object> value )
+    {
+        this.helper.defineLazyProperty( map, key, value );
     }
 
     @Override

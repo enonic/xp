@@ -1,6 +1,8 @@
 package com.enonic.xp.script.impl.util;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javax.script.Bindings;
 import javax.script.ScriptContext;
@@ -16,6 +18,14 @@ public final class JavascriptHelperFactory
 
     private static final String DEFINE_DATA_PROPERTY =
         "(function (object, key, value) { Object.defineProperty(object, key, {value: value, writable: true, enumerable: true, configurable: true}); })";
+
+    private static final String DEFINE_LAZY_PROPERTY =
+        "(function (object, key, loader) { var loaded = false, value; " +
+            "function assign(v) { value = v; loaded = true; loader = null; } " +
+            "Object.defineProperty(object, key, {get: function () { if (!loaded) { loader.accept(assign); } return value; }, " +
+            "set: function (v) { if (this === object) { assign(v); } else { " +
+            "Object.defineProperty(this, key, {value: v, writable: true, enumerable: true, configurable: true}); } }, " +
+            "enumerable: true, configurable: true}); })";
 
     private final ScriptEngine engine;
 
@@ -43,6 +53,7 @@ public final class JavascriptHelperFactory
         final JSObject objectProto = (JSObject) bindings.get( "Object" );
         final JSObject jsonProto = (JSObject) bindings.get( "JSON" );
         final JSObject defineDataProperty = (JSObject) eval( this.engine, DEFINE_DATA_PROPERTY );
+        final JSObject defineLazyProperty = (JSObject) eval( this.engine, DEFINE_LAZY_PROPERTY );
 
         return new JavascriptHelper<>()
         {
@@ -69,6 +80,13 @@ public final class JavascriptHelperFactory
                 {
                     ( (ScriptObjectMirror) object ).put( key, value );
                 }
+            }
+
+            @Override
+            public void defineLazyProperty( final Object object, final String key, final Supplier<Object> value )
+            {
+                final Consumer<JSObject> loader = assign -> assign.call( null, value.get() );
+                defineLazyProperty.call( null, object, key, loader );
             }
 
             @Override

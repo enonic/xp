@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.google.common.collect.Multimap;
 import com.google.common.io.ByteSource;
@@ -77,6 +78,18 @@ public abstract class MapGeneratorBase
     protected abstract void putInMap( Object map, String key, Object value );
 
     protected abstract void putRawValueInMap( Object map, String key, Object value );
+
+    /**
+     * Puts a value into a map. A generator that supports it calls the supplier when the value is first read.
+     *
+     * @param map   the map to put the value into
+     * @param key   the key of the value
+     * @param value produces the value
+     */
+    protected void putLazyInMap( final Object map, final String key, final Supplier<Object> value )
+    {
+        putInMap( map, key, value.get() );
+    }
 
     private Object addToArray( final Object value )
     {
@@ -187,6 +200,14 @@ public abstract class MapGeneratorBase
     public MapGenerator rawValue( final String key, final Object value )
     {
         putRawValueInMap( key, convertRaw( value ) );
+        return this;
+    }
+
+    @Override
+    public final MapGenerator lazyMap( final String key, final MapSerializable value )
+    {
+        checkIfMap();
+        putLazyInMap( this.current, key, () -> convertValue( value ) );
         return this;
     }
 

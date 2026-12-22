@@ -2,6 +2,7 @@ package com.enonic.xp.portal.impl.mapper;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import com.enonic.xp.script.serializer.MapGenerator;
 
@@ -11,6 +12,18 @@ public final class MapperHelper
                                           final Map<String, ? extends Collection<String>> params )
     {
         gen.map( name );
+        serializeEntries( gen, params );
+        gen.end();
+    }
+
+    public static void serializeLazyMultimap( final String name, final MapGenerator gen,
+                                              final Supplier<? extends Map<String, ? extends Collection<String>>> params )
+    {
+        gen.lazyMap( name, lazyGen -> serializeEntries( lazyGen, params.get() ) );
+    }
+
+    private static void serializeEntries( final MapGenerator gen, final Map<String, ? extends Collection<String>> params )
+    {
         params.forEach( ( key, values ) -> {
             if ( values.size() == 1 )
             {
@@ -23,6 +36,5 @@ public final class MapperHelper
                 gen.end();
             }
         } );
-        gen.end();
     }
 }
