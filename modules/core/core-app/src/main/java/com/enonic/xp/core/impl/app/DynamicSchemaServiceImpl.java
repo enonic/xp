@@ -51,6 +51,7 @@ import com.enonic.xp.resource.GetDynamicPhrasesParams;
 import com.enonic.xp.resource.ListDynamicComponentsParams;
 import com.enonic.xp.resource.ListDynamicContentSchemasParams;
 import com.enonic.xp.resource.Resource;
+import com.enonic.xp.resource.ResourceService;
 import com.enonic.xp.resource.UpdateDynamicCmsParams;
 import com.enonic.xp.resource.UpdateDynamicComponentParams;
 import com.enonic.xp.resource.UpdateDynamicContentSchemaParams;
@@ -77,6 +78,8 @@ public class DynamicSchemaServiceImpl
 
     private final DynamicResourceManager dynamicResourceManager;
 
+    private final SchemaResourceReader schemaResourceReader;
+
     private final DynamicResourceParser dynamicResourceParser;
 
     private final DynamicSchemaAuditLogSupport auditLogSupport;
@@ -90,12 +93,13 @@ public class DynamicSchemaServiceImpl
     private volatile boolean globalApplicationsModifiableInProd;
 
     @Activate
-    public DynamicSchemaServiceImpl( @Reference final NodeService nodeService,
+    public DynamicSchemaServiceImpl( @Reference final NodeService nodeService, @Reference final ResourceService resourceService,
                                      @Reference final DynamicSchemaAuditLogSupport auditLogSupport,
                                      @Reference final EventPublisher eventPublisher,
                                      @Reference final ApplicationRegistry applicationRegistry )
     {
         this.dynamicResourceManager = new DynamicResourceManager( nodeService );
+        this.schemaResourceReader = new SchemaResourceReader( resourceService );
         this.dynamicResourceParser = new DynamicResourceParser();
         this.auditLogSupport = auditLogSupport;
         this.eventPublisher = eventPublisher;
@@ -368,15 +372,14 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        final Node node = dynamicResourceManager.get( key.getApplicationKey(), kind( type ), key.getName() );
-        if ( node == null )
+        final Resource resource = schemaResourceReader.find( key.getApplicationKey(), kind( type ), key.getName() );
+        if ( resource == null )
         {
             return null;
         }
-        final Resource resource = DynamicResourceManager.toResource( key.getApplicationKey(), node );
         final ComponentDescriptor descriptor = dynamicResourceParser.parseComponent( key, type, resource.readString() );
-        return new DynamicSchemaResult<>( (T) wrapDescriptor( descriptor, resource.getTimestamp(), dynamicResourceManager.iconOf( node ) ),
-                                          resource );
+        final Icon icon = schemaResourceReader.icon( key.getApplicationKey(), kind( type ), resource );
+        return new DynamicSchemaResult<>( (T) wrapDescriptor( descriptor, resource.getTimestamp(), icon ), resource );
     }
 
     private <T extends ComponentDescriptor> List<DynamicSchemaResult<T>> doListComponents( final ApplicationKey key,
@@ -384,12 +387,11 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        return dynamicResourceManager.list( key, kind( type ) ).stream().map( node -> {
-            final Resource resource = DynamicResourceManager.toResource( key, node );
-            final DescriptorKey descriptorKey = DescriptorKey.from( key, SchemaNodeLayout.locate( node.name() ).name() );
+        return schemaResourceReader.list( key, kind( type ) ).stream().map( resource -> {
+            final DescriptorKey descriptorKey = DescriptorKey.from( key, SchemaResourceReader.nameOf( resource ) );
             final ComponentDescriptor descriptor = dynamicResourceParser.parseComponent( descriptorKey, type, resource.readString() );
-            return new DynamicSchemaResult<>( (T) wrapDescriptor( descriptor, resource.getTimestamp(), dynamicResourceManager.iconOf( node ) ),
-                                              resource );
+            final Icon icon = schemaResourceReader.icon( key, kind( type ), resource );
+            return new DynamicSchemaResult<>( (T) wrapDescriptor( descriptor, resource.getTimestamp(), icon ), resource );
         } ).toList();
     }
 
@@ -441,14 +443,14 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        final Node node = dynamicResourceManager.get( name.getApplicationKey(), kind( type ), name.getLocalName() );
-        if ( node == null )
+        final Resource resource = schemaResourceReader.find( name.getApplicationKey(), kind( type ), name.getLocalName() );
+        if ( resource == null )
         {
             return null;
         }
-        final Resource resource = DynamicResourceManager.toResource( name.getApplicationKey(), node );
         final BaseSchema<?> schema = dynamicResourceParser.parseSchema( name, type, resource.readString() );
-        return new DynamicSchemaResult<>( (T) wrapSchema( schema, resource.getTimestamp(), dynamicResourceManager.iconOf( node ) ), resource );
+        final Icon icon = schemaResourceReader.icon( name.getApplicationKey(), kind( type ), resource );
+        return new DynamicSchemaResult<>( (T) wrapSchema( schema, resource.getTimestamp(), icon ), resource );
     }
 
     private <T extends BaseSchema<?>> List<DynamicSchemaResult<T>> doListSchemas( final ApplicationKey key,
@@ -456,12 +458,11 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        return dynamicResourceManager.list( key, kind( type ) ).stream().map( node -> {
-            final Resource resource = DynamicResourceManager.toResource( key, node );
-            final BaseSchemaName schemaName = getSchemaName( key, type, SchemaNodeLayout.locate( node.name() ).name() );
+        return schemaResourceReader.list( key, kind( type ) ).stream().map( resource -> {
+            final BaseSchemaName schemaName = getSchemaName( key, type, SchemaResourceReader.nameOf( resource ) );
             final BaseSchema<?> schema = dynamicResourceParser.parseSchema( schemaName, type, resource.readString() );
-            return new DynamicSchemaResult<T>( (T) wrapSchema( schema, resource.getTimestamp(), dynamicResourceManager.iconOf( node ) ),
-                                               resource );
+            final Icon icon = schemaResourceReader.icon( key, kind( type ), resource );
+            return new DynamicSchemaResult<T>( (T) wrapSchema( schema, resource.getTimestamp(), icon ), resource );
         } ).toList();
     }
 
@@ -528,12 +529,11 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        final Node node = dynamicResourceManager.get( key, Kind.CMS, null );
-        if ( node == null )
+        final Resource resource = schemaResourceReader.find( key, Kind.CMS, null );
+        if ( resource == null )
         {
             return null;
         }
-        final Resource resource = DynamicResourceManager.toResource( key, node );
         final CmsDescriptor cmsDescriptor = dynamicResourceParser.parseCms( key, resource.readString() );
         return new DynamicSchemaResult<>(
             CmsDescriptor.copyOf( cmsDescriptor ).modifiedTime( Instant.ofEpochMilli( resource.getTimestamp() ) ).build(), resource );
@@ -608,12 +608,11 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        final Node node = dynamicResourceManager.get( key, Kind.STYLE, null );
-        if ( node == null )
+        final Resource resource = schemaResourceReader.find( key, Kind.STYLE, null );
+        if ( resource == null )
         {
             return null;
         }
-        final Resource resource = DynamicResourceManager.toResource( key, node );
         final StyleDescriptor descriptor = dynamicResourceParser.parseStyles( key, resource.readString() );
         return new DynamicSchemaResult<>(
             StyleDescriptor.copyOf( descriptor ).modifiedTime( Instant.ofEpochMilli( resource.getTimestamp() ) ).build(), resource );
@@ -668,14 +667,14 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        final Node node = dynamicResourceManager.get( key.getApplicationKey(), Kind.MACRO, key.getName() );
-        if ( node == null )
+        final Resource resource = schemaResourceReader.find( key.getApplicationKey(), Kind.MACRO, key.getName() );
+        if ( resource == null )
         {
             return null;
         }
-        final Resource resource = DynamicResourceManager.toResource( key.getApplicationKey(), node );
         final MacroDescriptor descriptor = dynamicResourceParser.parseMacro( key, resource.readString() );
-        return new DynamicSchemaResult<>( wrapMacro( descriptor, resource.getTimestamp(), dynamicResourceManager.iconOf( node ) ), resource );
+        final Icon icon = schemaResourceReader.icon( key.getApplicationKey(), Kind.MACRO, resource );
+        return new DynamicSchemaResult<>( wrapMacro( descriptor, resource.getTimestamp(), icon ), resource );
     }
 
     @Override
@@ -683,11 +682,11 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        return dynamicResourceManager.list( key, Kind.MACRO ).stream().map( node -> {
-            final Resource resource = DynamicResourceManager.toResource( key, node );
-            final MacroKey macroKey = MacroKey.from( key, SchemaNodeLayout.locate( node.name() ).name() );
+        return schemaResourceReader.list( key, Kind.MACRO ).stream().map( resource -> {
+            final MacroKey macroKey = MacroKey.from( key, SchemaResourceReader.nameOf( resource ) );
             final MacroDescriptor descriptor = dynamicResourceParser.parseMacro( macroKey, resource.readString() );
-            return new DynamicSchemaResult<>( wrapMacro( descriptor, resource.getTimestamp(), dynamicResourceManager.iconOf( node ) ), resource );
+            final Icon icon = schemaResourceReader.icon( key, Kind.MACRO, resource );
+            return new DynamicSchemaResult<>( wrapMacro( descriptor, resource.getTimestamp(), icon ), resource );
         } ).toList();
     }
 
@@ -738,8 +737,7 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        final Node node = dynamicResourceManager.get( params.getKey(), Kind.PHRASES, phrasesName( params.getName() ) );
-        return node != null ? DynamicResourceManager.toResource( params.getKey(), node ) : null;
+        return schemaResourceReader.find( params.getKey(), Kind.PHRASES, phrasesName( params.getName() ) );
     }
 
     @Override
@@ -747,7 +745,7 @@ public class DynamicSchemaServiceImpl
     {
         requireAdminRole();
 
-        return dynamicResourceManager.list( key, Kind.PHRASES ).stream().map( node -> DynamicResourceManager.toResource( key, node ) ).toList();
+        return schemaResourceReader.list( key, Kind.PHRASES );
     }
 
     @Override

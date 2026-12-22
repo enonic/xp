@@ -33,6 +33,7 @@ import com.enonic.xp.core.impl.app.ApplicationRegistry;
 import com.enonic.xp.core.impl.app.ApplicationRepoInitializer;
 import com.enonic.xp.core.impl.app.DynamicSchemaAuditLogSupportImpl;
 import com.enonic.xp.core.impl.app.DynamicSchemaServiceImpl;
+import com.enonic.xp.core.impl.app.PersistedSchemaResourceService;
 import com.enonic.xp.core.impl.app.SchemaConfig;
 import com.enonic.xp.core.impl.app.event.ApplicationEvents;
 import com.enonic.xp.core.impl.event.EventPublisherImpl;
@@ -294,7 +295,8 @@ class DynamicSchemaServiceImplTest
 
         this.applicationRegistry = mock( ApplicationRegistry.class );
         this.dynamicSchemaService =
-            new DynamicSchemaServiceImpl( nodeService, schemaAuditLogSupport, applicationEventPublisher, applicationRegistry );
+            new DynamicSchemaServiceImpl( nodeService, new PersistedSchemaResourceService( nodeService ), schemaAuditLogSupport,
+                                          applicationEventPublisher, applicationRegistry );
 
         final SecurityConfig securityConfig = mock( SecurityConfig.class, withSettings().stubOnly()
             .defaultAnswer( invocationOnMock -> invocationOnMock.getMethod().getDefaultValue() ) );

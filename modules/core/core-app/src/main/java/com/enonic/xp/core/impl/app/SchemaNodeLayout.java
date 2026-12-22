@@ -111,6 +111,15 @@ public final class SchemaNodeLayout
         }
 
         /**
+         * The folder the kind is shipped in, relative to the application root, with the leading slash: {@code /cms/content-types},
+         * {@code /cms} for the cms descriptor.
+         */
+        public String rootPath()
+        {
+            return "/" + SchemaResourceNames.CMS_ROOT_NAME + ( folder.isEmpty() ? "" : "/" + folder );
+        }
+
+        /**
          * The path the icon is served at: {@code /cms/content-types/<name>.svg}, for the kinds that have one.
          */
         public String iconPath( final String name, final String extension )

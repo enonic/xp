@@ -54,10 +54,13 @@ import com.enonic.xp.core.impl.app.resource.ResourceServiceImpl;
 import com.enonic.xp.core.impl.content.schema.CmsFormFragmentServiceImpl;
 import com.enonic.xp.core.impl.content.schema.ContentTypeServiceImpl;
 import com.enonic.xp.core.impl.event.EventPublisherImpl;
+import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.form.FormItem;
 import com.enonic.xp.resource.CreateOrUpdateContentSchemaParams;
+import com.enonic.xp.resource.DynamicSchemaResult;
 import com.enonic.xp.resource.DynamicSchemaService;
+import com.enonic.xp.resource.GetDynamicPhrasesParams;
 import com.enonic.xp.resource.ResourceService;
 import com.enonic.xp.schema.content.ContentType;
 import com.enonic.xp.schema.content.ContentTypeName;
@@ -74,6 +77,7 @@ import com.enonic.xp.server.RunModeSupport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -87,6 +91,8 @@ class PersistedSchemaLookupTest
     private static final String APP_DESCRIPTOR = "kind: \"Application\"\n";
 
     private static final String CONTENT_TYPE = "kind: \"ContentType\"\nsuperType: \"base:structured\"\ntitle:\n  text: \"My type\"\n";
+
+    private static final String PART = "kind: \"Part\"\ntitle: \"MyPart\"\nform: [ ]\n";
 
     private static final String INVALID_CONTENT_TYPE = "kind: \"ContentType\"\ndisplayName: \"Unknown property\"\n";
 
@@ -161,7 +167,8 @@ class PersistedSchemaLookupTest
         this.schemaAuditLogSupport = new DynamicSchemaAuditLogSupportImpl( mock( AuditLogService.class ) );
         schemaAuditLogSupport.activate( mock( SchemaConfig.class, invocation -> invocation.getMethod().getDefaultValue() ) );
         this.dynamicSchemaService =
-            new DynamicSchemaServiceImpl( nodeService, schemaAuditLogSupport, mock( EventPublisher.class ), applicationRegistry );
+            new DynamicSchemaServiceImpl( nodeService, resourceService, schemaAuditLogSupport, mock( EventPublisher.class ),
+                                              applicationRegistry );
     }
 
     @AfterEach
@@ -372,6 +379,67 @@ class PersistedSchemaLookupTest
         } );
     }
 
+    // the schema service reads what the application serves on this node: the bundle of a local application, which is never
+    // persisted, in the flat and in the legacy folder structure
+    @Test
+    void schema_service_reads_the_bundle_of_a_local_application()
+    {
+        final ApplicationKey appKey = ApplicationKey.from( "localapp" );
+
+        adminContext().runWith( () -> {
+            applicationService.installLocalApplication( createAppSource( "localapp", "1.0.0-SNAPSHOT", Map.of( //
+                "enonic.yaml", APP_DESCRIPTOR, //
+                "cms/cms.yaml", "kind: \"CMS\"", //
+                "cms/content-types/myarticle/myarticle.yml", CONTENT_TYPE, //
+                "cms/content-types/mytype.yaml", CONTENT_TYPE, //
+                "cms/content-types/mytype.svg", "<svg/>", //
+                "cms/parts/mypart.yaml", PART, //
+                "cms/i18n/phrases/phrases.properties", "key=value" ) ) );
+
+            assertEquals( List.of( "localapp:myarticle", "localapp:mytype" ),
+                          dynamicSchemaService.listContentTypes( appKey ).stream().map( r -> r.getSchema().getName().toString() ).toList() );
+
+            final DynamicSchemaResult<ContentType> mytype = dynamicSchemaService.getContentType( ContentTypeName.from( "localapp:mytype" ) );
+            assertEquals( "My type", mytype.getSchema().getTitle() );
+            assertEquals( "image/svg+xml", mytype.getSchema().getIcon().getMimeType() );
+            assertEquals( "localapp:/cms/content-types/mytype.yaml", mytype.getResource().getKey().toString() );
+            final DynamicSchemaResult<ContentType> myarticle =
+                dynamicSchemaService.getContentType( ContentTypeName.from( "localapp:myarticle" ) );
+            assertNull( myarticle.getSchema().getIcon() );
+            assertEquals( "localapp:/cms/content-types/myarticle/myarticle.yml", myarticle.getResource().getKey().toString() );
+
+            assertEquals( List.of( "localapp:mypart" ),
+                          dynamicSchemaService.listParts( appKey ).stream().map( r -> r.getSchema().getKey().toString() ).toList() );
+            assertEquals( "MyPart", dynamicSchemaService.getPart( DescriptorKey.from( "localapp:mypart" ) ).getSchema().getTitle() );
+
+            assertEquals( appKey, dynamicSchemaService.getCmsDescriptor( appKey ).getSchema().getApplicationKey() );
+            assertEquals( List.of( "localapp:/cms/i18n/phrases/phrases.properties" ),
+                          dynamicSchemaService.listPhrases( appKey ).stream().map( r -> r.getKey().toString() ).toList() );
+            assertEquals( "key=value", dynamicSchemaService.getPhrases(
+                GetDynamicPhrasesParams.create().key( appKey ).name( "phrases" ).build() ).readString() );
+        } );
+    }
+
+    // a global application serves its persisted schema whether it runs or not
+    @Test
+    void schema_service_reads_the_nodes_of_a_stopped_global_application()
+    {
+        final ApplicationKey appKey = ApplicationKey.from( "staticapp" );
+
+        adminContext().runWith( () -> {
+            applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createAppSource( "staticapp", "1.0.0", Map.of( //
+                "enonic.yaml", APP_DESCRIPTOR, //
+                "cms/cms.yaml", "kind: \"CMS\"", //
+                "cms/content-types/mytype.yaml", CONTENT_TYPE ) ) ).build() );
+            applicationService.stopApplication( appKey );
+            assertFalse( applicationService.getInstalledApplication( appKey ).isStarted() );
+
+            assertEquals( List.of( "staticapp:mytype" ),
+                          dynamicSchemaService.listContentTypes( appKey ).stream().map( r -> r.getSchema().getName().toString() ).toList() );
+            assertEquals( "My type", dynamicSchemaService.getContentType( ContentTypeName.from( "staticapp:mytype" ) ).getSchema().getTitle() );
+        } );
+    }
+
     // how many times the schema of the application was changed through the schema service since its install
     private long schemaRevision( final String appName )
     {
@@ -425,7 +493,8 @@ class PersistedSchemaLookupTest
             assertEquals( List.of( "street" ), inputNames( thisNode.getByName( GetContentTypeParams.from( typeName ) ) ) );
 
             final DynamicSchemaService otherNode =
-                new DynamicSchemaServiceImpl( nodeService, schemaAuditLogSupport, mock( EventPublisher.class ), applicationRegistry );
+                new DynamicSchemaServiceImpl( nodeService, resourceService, schemaAuditLogSupport, mock( EventPublisher.class ),
+                                              applicationRegistry );
             otherNode.createOrUpdateFormFragment( CreateOrUpdateContentSchemaParams.create()
                                                       .name( FormFragmentName.from( "staticapp:address" ) )
                                                       .resource( FRAGMENT_V2 )
