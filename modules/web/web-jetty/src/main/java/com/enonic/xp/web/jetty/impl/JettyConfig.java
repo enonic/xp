@@ -123,7 +123,8 @@ public @interface JettyConfig
     boolean session_cookieAlwaysSecure() default false;
 
     /**
-     * Multipart store location. Defaults to java temporary directory.
+     * Multipart store location. Defaults to java temporary directory. The multipart options apply to the web and
+     * management endpoints. The statistics endpoint parses no multipart bodies.
      */
     String multipart_store();
 

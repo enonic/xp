@@ -230,7 +230,10 @@ public final class JettyActivator
 
         new SessionConfigurator().configure( config, sessionHandler );
         new GZipConfigurator().configure( config, context );
-        new MultipartConfigurator().configure( config, holder );
+        if ( !DispatchConstants.STATISTICS_CONNECTOR.equals( servlet.getConnector() ) )
+        {
+            new MultipartConfigurator().configure( config, holder );
+        }
 
         return context;
     }
