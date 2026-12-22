@@ -49,7 +49,7 @@ public final class ApplicationFactory
         final ApplicationKey appKey = ApplicationHelper.getApplicationKey( bundle );
         // kept on the application node, read anew on every call: it changes while the bundle stays installed
         return new ApplicationImpl( bundle, createUrlResolver( bundle, null ), null, persisted,
-                                    () -> persisted ? readNode( appKey ).map( ApplicationHelper::times ) : Optional.empty(),
+                                    () -> persisted ? readNode( appKey ).map( ApplicationHelper::nodeState ) : Optional.empty(),
                                     !persisted || appFilterService.accept( appKey ) );
     }
 

@@ -80,7 +80,10 @@ public interface Application
     Set<String> getCapabilities();
 
     /**
-     * Returns whether the application is started: only a started application serves its code and resources.
+     * Returns whether the application is started. Returns the local state if the application runs on this cluster node, or the
+     * cluster-wide state if the application is excluded by this node's application filter (see {@link #isOnThisNode()}).
+     * <p>
+     * A started application serves its code and resources on every node that runs it.
      *
      * @return {@code true} when the application is started
      */

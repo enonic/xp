@@ -9,9 +9,12 @@ public class ApplicationMapper
 {
     private final Application application;
 
-    public ApplicationMapper( final Application application )
+    private final boolean schemaWritable;
+
+    public ApplicationMapper( final Application application, final boolean schemaWritable )
     {
         this.application = application;
+        this.schemaWritable = schemaWritable;
     }
 
     @Override
@@ -28,5 +31,6 @@ public class ApplicationMapper
         gen.value( "system", application.isSystem() );
         gen.value( "codeless", application.isCodeless() );
         gen.value( "onThisNode", application.isOnThisNode() );
+        gen.value( "schemaWritable", schemaWritable );
     }
 }

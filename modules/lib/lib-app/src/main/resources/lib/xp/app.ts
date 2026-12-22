@@ -55,6 +55,12 @@ export interface Application {
      * run here and cannot be started on this node.
      */
     onThisNode: boolean;
+    /**
+     * Whether the schema of the application can be written through the Schema library: always for a codeless application, in
+     * DEV mode for an application installed from a bundle, and in PROD mode for one when `globalApplications.allowModificationInProd`
+     * of `com.enonic.xp.schema.cfg` is `true`. The schema of a system or local application is never written.
+     */
+    schemaWritable: boolean;
 }
 
 export interface GetApplicationParams {

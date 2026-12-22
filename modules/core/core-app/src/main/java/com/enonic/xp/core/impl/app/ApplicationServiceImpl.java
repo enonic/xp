@@ -21,6 +21,7 @@ import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationConflictException;
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationNotFoundException;
 import com.enonic.xp.app.ApplicationService;
@@ -352,8 +353,6 @@ public final class ApplicationServiceImpl
                     key ) );
             }
 
-            this.eventPublisher.publish( ApplicationClusterEvents.uninstall( key ) );
-
             if ( installed )
             {
                 this.registry.uninstall( key );
@@ -362,7 +361,9 @@ public final class ApplicationServiceImpl
             this.repoService.deleteApplicationNode( key );
             this.applicationAuditLogSupport.uninstallApplication( key );
 
-            // published once the nodes are gone: a listener listing the applications on this event no longer finds it
+            // published once the nodes are gone, on every cluster node: a listener listing the applications on this event no
+            // longer finds it
+            this.eventPublisher.publish( ApplicationClusterEvents.uninstall( key ) );
             this.eventPublisher.publish( ApplicationEvents.uninstalled( key ) );
             this.eventPublisher.publish( ApplicationClusterEvents.uninstalled( key ) );
         } );
@@ -388,12 +389,12 @@ public final class ApplicationServiceImpl
         final Application localApp = findLocal( applicationKey );
         if ( localApp != null )
         {
-            throw new ApplicationBundleException( String.format( "Local application %s exists on this instance", applicationKey ) );
+            throw new ApplicationInstallException( String.format( "Local application %s exists on this instance", applicationKey ) );
         }
 
         if ( !appFilterService.accept( applicationKey ) )
         {
-            throw new ApplicationBundleException( String.format( "Application %s is not permitted on this instance", applicationKey ) );
+            throw new ApplicationInstallException( String.format( "Application %s is not permitted on this instance", applicationKey ) );
         }
 
         // an upload and a pull both end here
@@ -690,7 +691,23 @@ public final class ApplicationServiceImpl
                         } );
                         break;
                     case ApplicationClusterEvents.STOP:
-                        handleInstalledEvent( event, this::doStopApplication );
+                        handleInstalledEvent( event, key -> {
+                            if ( startsOnThisNode( key ) )
+                            {
+                                doStopApplication( key );
+                            }
+                        } );
+                        break;
+                    case ApplicationClusterEvents.STATE_CHANGE:
+                        handleInstalledEvent( event, key -> {
+                            if ( !startsOnThisNode( key ) )
+                            {
+                                final boolean started =
+                                    event.getValueAs( Boolean.class, ApplicationClusterEvents.STARTED_PARAM ).orElse( false );
+                                this.eventPublisher.publish(
+                                    started ? ApplicationEvents.started( key ) : ApplicationEvents.stopped( key ) );
+                            }
+                        } );
                         break;
                     default:
                         LOG.debug( "Ignoring {} {}", ApplicationClusterEvents.EVENT_TYPE, eventSubType );

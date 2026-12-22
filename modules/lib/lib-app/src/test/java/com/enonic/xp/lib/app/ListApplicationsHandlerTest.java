@@ -34,6 +34,7 @@ class ListApplicationsHandlerTest
             when( application1.getSystemVersion() ).thenReturn( "1.21.3" );
             when( application1.getInstalledTime() ).thenReturn( Instant.parse( "2020-09-24T10:00:00.00Z" ) );
             when( application1.getModifiedTime() ).thenReturn( Instant.parse( "2020-09-25T10:00:00.00Z" ) );
+            when( dynamicSchemaService.isSchemaWritable( application1.getKey() ) ).thenReturn( true );
 
             when( applicationDescriptorService.get( application1.getKey() ) ).thenAnswer( descParams -> ApplicationDescriptor.create()
                 .key( application1.getKey() )

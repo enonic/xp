@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.ApplicationDescriptor;
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 
 import static com.google.common.base.Strings.isNullOrEmpty;
@@ -31,8 +32,8 @@ record PreparedApplication(AppInfo appInfo, Map<String, ByteSource> schemaResour
     private static final Logger LOG = LoggerFactory.getLogger( PreparedApplication.class );
 
     /**
-     * @throws ApplicationBundleException when the bundle cannot be read, is a system application, or a descriptor it ships is
-     *                                    not of the kind its path reserves
+     * @throws ApplicationInstallException when the bundle cannot be read, is a system application, declares versions other than
+     *                                     its manifest, or ships an invalid schema
      */
     static PreparedApplication prepare( final ByteSource byteSource )
     {
@@ -47,12 +48,12 @@ record PreparedApplication(AppInfo appInfo, Map<String, ByteSource> schemaResour
         }
         catch ( Exception e )
         {
-            throw new ApplicationBundleException( "Cannot install application", e );
+            throw new ApplicationInstallException( "Cannot install application", e );
         }
 
         if ( appInfo.system )
         {
-            throw new ApplicationBundleException( "Cannot install system application globally" );
+            throw new ApplicationInstallException( "Cannot install system application globally" );
         }
 
         // without cms/cms.yaml the bundle does not own a schema: whatever it ships below cms/ is neither persisted nor served
@@ -91,7 +92,7 @@ record PreparedApplication(AppInfo appInfo, Map<String, ByteSource> schemaResour
         }
         catch ( Exception e )
         {
-            throw new ApplicationBundleException( "Cannot install application", e );
+            throw new ApplicationInstallException( "Cannot install application", e );
         }
 
         // what both the descriptor and the manifest declare must be the same: the application is rejected otherwise
@@ -146,7 +147,7 @@ record PreparedApplication(AppInfo appInfo, Map<String, ByteSource> schemaResour
         final String mismatch = ApplicationHelper.versionMismatch( key, field, declared, header, manifestValue );
         if ( mismatch != null )
         {
-            throw new ApplicationBundleException( mismatch );
+            throw new ApplicationInstallException( mismatch );
         }
     }
 

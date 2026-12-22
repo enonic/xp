@@ -31,6 +31,7 @@ import com.enonic.xp.core.impl.content.ContentServiceImpl;
 import com.enonic.xp.core.impl.content.MixinMappingServiceImpl;
 import com.enonic.xp.core.impl.content.SiteConfigServiceImpl;
 import com.enonic.xp.core.impl.app.ApplicationRepoInitializer;
+import com.enonic.xp.core.impl.app.ApplicationRepoServiceImpl;
 import com.enonic.xp.core.impl.content.schema.ContentTypeServiceImpl;
 import com.enonic.xp.core.impl.content.validate.CmsConfigsValidator;
 import com.enonic.xp.core.impl.content.validate.ContentNameValidator;
@@ -197,7 +198,12 @@ public final class Bootstrap
         nodeService = new NodeServiceImpl( indexServiceInternal, storageService, searchService, eventPublisher, binaryService );
 
         // the application repository, where the applications and their schema live
-        ApplicationRepoInitializer.create().setIndexService( indexService ).setRepositoryService( repositoryService ).build().initialize();
+        ApplicationRepoInitializer.create()
+            .setIndexService( indexService )
+            .setRepositoryService( repositoryService )
+            .setRepoService( new ApplicationRepoServiceImpl( nodeService ) )
+            .build()
+            .initialize();
 
         final CmsFormFragmentService formFragmentService = noOp( CmsFormFragmentService.class,
             ( method, args ) -> "inlineFormItems".equals( method.getName() ) && args.length == 1 && args[0] instanceof Form

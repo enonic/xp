@@ -33,7 +33,7 @@ public final class ApplicationImpl
 
     private final boolean persisted;
 
-    private final Supplier<Optional<ApplicationTimes>> persistedTimes;
+    private final Supplier<Optional<ApplicationNodeState>> nodeState;
 
     private final boolean onThisNode;
 
@@ -70,23 +70,24 @@ public final class ApplicationImpl
     }
 
     /**
-     * @param persisted      whether the application has a node in the application repository, holding its descriptor: its
-     *                       versions are then the ones the persisted descriptor declares
-     * @param persistedTimes reads the install and modification times kept on the node of the application, see
-     *                       {@link Application#getInstalledTime()} and {@link Application#getModifiedTime()}; empty when the
-     *                       application has no node, the bundle's own time is reported for both then
-     * @param onThisNode     whether the application runs on this cluster node, see {@link Application#isOnThisNode()}: {@code false}
-     *                       for a global application the application filter of this node excludes
+     * @param persisted  whether the application has a node in the application repository, holding its descriptor: its
+     *                   versions are then the ones the persisted descriptor declares
+     * @param nodeState  reads the node of the application: the install and modification times, see
+     *                   {@link Application#getInstalledTime()} and {@link Application#getModifiedTime()}, and whether the application
+     *                   is started in the cluster, see {@link Application#isStarted()}; empty when the application has no node, the
+     *                   bundle's own time is reported for both times then
+     * @param onThisNode whether the application runs on this cluster node, see {@link Application#isOnThisNode()}: {@code false}
+     *                   for a global application the application filter of this node excludes
      */
     public ApplicationImpl( final Bundle bundle, final ApplicationUrlResolver urlResolver, final ClassLoader classLoader,
-                            final boolean persisted, final Supplier<Optional<ApplicationTimes>> persistedTimes, final boolean onThisNode )
+                            final boolean persisted, final Supplier<Optional<ApplicationNodeState>> nodeState, final boolean onThisNode )
     {
         this.bundle = bundle;
         this.key = ApplicationHelper.getApplicationKey( bundle );
         this.systemVersion = ApplicationHelper.parseVersionRange( getHeader( ApplicationManifestConstants.X_SYSTEM_VERSION, null ) );
         this.urlResolver = urlResolver;
         this.persisted = persisted;
-        this.persistedTimes = persistedTimes;
+        this.nodeState = nodeState;
         this.onThisNode = onThisNode;
         this.classLoader = classLoader != null ? classLoader : new BundleClassLoader( this.bundle );
         this.capabilities = ApplicationHelper.getCapabilities( bundle );
@@ -203,13 +204,13 @@ public final class ApplicationImpl
     @Override
     public Instant getInstalledTime()
     {
-        return this.persistedTimes.get().map( ApplicationTimes::installed ).orElseGet( this::bundleTime );
+        return this.nodeState.get().map( ApplicationNodeState::installed ).orElseGet( this::bundleTime );
     }
 
     @Override
     public Instant getModifiedTime()
     {
-        return this.persistedTimes.get().map( ApplicationTimes::modified ).orElseGet( this::bundleTime );
+        return this.nodeState.get().map( ApplicationNodeState::modified ).orElseGet( this::bundleTime );
     }
 
     private Instant bundleTime()
@@ -220,7 +221,9 @@ public final class ApplicationImpl
     @Override
     public boolean isStarted()
     {
-        return this.bundle.getState() == Bundle.ACTIVE;
+        return this.onThisNode
+            ? this.bundle.getState() == Bundle.ACTIVE
+            : this.nodeState.get().map( ApplicationNodeState::started ).orElse( false );
     }
 
     private String getHeader( final String name, final String defValue )

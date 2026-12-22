@@ -31,6 +31,7 @@ import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.impl.app.ApplicationHelper;
 import com.enonic.xp.core.impl.app.ApplicationRegistry;
 import com.enonic.xp.core.impl.app.ApplicationRepoInitializer;
+import com.enonic.xp.core.impl.app.ApplicationRepoServiceImpl;
 import com.enonic.xp.core.impl.app.DynamicSchemaAuditLogSupportImpl;
 import com.enonic.xp.core.impl.app.DynamicSchemaServiceImpl;
 import com.enonic.xp.core.impl.app.PersistedSchemaResourceService;
@@ -281,7 +282,12 @@ class DynamicSchemaServiceImplTest
 
         nodeService = new NodeServiceImpl( indexServiceInternal, storageService, searchService, eventPublisher, binaryService );
 
-        ApplicationRepoInitializer.create().setIndexService( indexService ).setRepositoryService( repositoryService ).build().initialize();
+        ApplicationRepoInitializer.create()
+            .setIndexService( indexService )
+            .setRepositoryService( repositoryService )
+            .setRepoService( new ApplicationRepoServiceImpl( nodeService ) )
+            .build()
+            .initialize();
 
         final SchemaConfig schemaConfig = mock( SchemaConfig.class, withSettings().stubOnly()
             .defaultAnswer( invocationOnMock -> invocationOnMock.getMethod().getDefaultValue() ) );
@@ -1146,6 +1152,44 @@ class DynamicSchemaServiceImplTest
         dynamicSchemaService.activate( schemaConfig( true ) );
         assertDoesNotThrow( () -> createAdminContext().runWith( write ) );
         assertTrue( appRepoAdminContext().callWith( () -> nodeService.nodeExists( new NodePath( "/" + key + "/cms/contenttype:mytype" ) ) ) );
+    }
+
+    @Test
+    void schemaWritableFollowsTheWriteRule()
+    {
+        final ApplicationKey codeless = ApplicationKey.from( "com.enonic.app.codeless" );
+        createApplicationNode( codeless );
+        final ApplicationKey bundled = ApplicationKey.from( "com.enonic.app.bundled" );
+        createApplicationNodes( bundled );
+        when( applicationRegistry.get( bundled ) ).thenReturn( mock( Application.class ) );
+        final ApplicationKey local = ApplicationKey.from( "com.enonic.app.local" );
+        final Application localApplication = mock( Application.class );
+        when( localApplication.isLocal() ).thenReturn( true );
+        when( applicationRegistry.get( local ) ).thenReturn( localApplication );
+        final ApplicationKey system = ApplicationKey.from( "com.enonic.app.system" );
+        final Application systemApplication = mock( Application.class );
+        when( systemApplication.isSystem() ).thenReturn( true );
+        when( applicationRegistry.get( system ) ).thenReturn( systemApplication );
+
+        RunModeSupport.set( RunMode.PROD );
+        dynamicSchemaService.activate( schemaConfig( false ) );
+        assertTrue( dynamicSchemaService.isSchemaWritable( codeless ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( bundled ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( local ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( system ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( ApplicationKey.SYSTEM ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( ApplicationKey.from( "com.enonic.app.unknown" ) ) );
+
+        dynamicSchemaService.activate( schemaConfig( true ) );
+        assertTrue( dynamicSchemaService.isSchemaWritable( bundled ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( local ) );
+
+        RunModeSupport.set( RunMode.DEV );
+        dynamicSchemaService.activate( schemaConfig( false ) );
+        assertTrue( dynamicSchemaService.isSchemaWritable( codeless ) );
+        assertTrue( dynamicSchemaService.isSchemaWritable( bundled ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( local ) );
+        assertFalse( dynamicSchemaService.isSchemaWritable( system ) );
     }
 
     private static SchemaConfig schemaConfig( final boolean allowModificationInProd )

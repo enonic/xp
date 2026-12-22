@@ -32,7 +32,9 @@ public interface ApplicationService
      * the application descriptor and schema). Installed over an application of the same key, it replaces the persisted descriptor
      * and schema. The installation is refused with {@link ApplicationConflictException} when the application in place is
      * codeless, or when its schema was modified through the schema service after it was installed: the modifications are lost.
-     * With {@link InstallGlobalApplicationParams#isForce()} such an application is installed over all the same.
+     * With {@link InstallGlobalApplicationParams#isForce()} such an application is installed over all the same. The installation is
+     * refused with {@link ApplicationInstallException} when the jar is not an application that can be installed cluster-wide, or
+     * when this cluster node has a local application of the same key or excludes the application by its application filter.
      *
      * @return the installed application
      */

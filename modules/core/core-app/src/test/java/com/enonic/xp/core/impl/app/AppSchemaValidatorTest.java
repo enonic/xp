@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import com.google.common.io.ByteSource;
 
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,7 +39,7 @@ class AppSchemaValidatorTest
             "cms/cms.yaml", "kind: \"CMS\"\n", //
             "cms/content-types/mytype.yaml",
             "kind: \"ContentType\"\nsuperType: \"base:structured\"\nunknownProperty: \"UNKNOWN\"\n" ) ) ) ) //
-            .isInstanceOf( ApplicationBundleException.class )
+            .isInstanceOf( ApplicationInstallException.class )
             .hasMessageStartingWith( "Invalid application schema: cms/content-types/mytype.yaml: " )
             .hasMessageContaining( "unknownProperty" );
     }
@@ -48,7 +49,7 @@ class AppSchemaValidatorTest
     {
         assertThatThrownBy( () -> AppSchemaValidator.validate( APP, resources( Map.of( //
             "cms/content-types/mytype.yaml", "kind: \"ContentType\"\n" ) ) ) ) //
-            .isInstanceOf( ApplicationBundleException.class )
+            .isInstanceOf( ApplicationInstallException.class )
             .hasMessageContaining( "cms/content-types/mytype.yaml: Non-built-in content types must have a super type defined" );
     }
 
@@ -61,7 +62,7 @@ class AppSchemaValidatorTest
             "cms/content-types/mytype.yaml", "kind: \"ContentType\"\n", //
             "cms/parts/mypart.yaml", "title: \"no kind\"\n", //
             "cms/pages/mypage.yaml", "- not: [a descriptor\n" ) ) ) ) //
-            .isInstanceOf( ApplicationBundleException.class )
+            .isInstanceOf( ApplicationInstallException.class )
             .hasMessageContaining( "cms/style/style.yaml: invalid kind \"CMS\", expected \"Style\"" )
             .hasMessageContaining( "cms/content-types/mytype.yaml: Non-built-in content types must have a super type defined" )
             .hasMessageContaining( "cms/parts/mypart.yaml: missing kind" )
@@ -73,7 +74,7 @@ class AppSchemaValidatorTest
     {
         assertThatThrownBy( () -> AppSchemaValidator.validate( APP, resources( Map.of( //
             "enonic.yaml", "kind: \"Application\"\nunknownProperty: \"UNKNOWN\"\n" ) ) ) ) //
-            .isInstanceOf( ApplicationBundleException.class )
+            .isInstanceOf( ApplicationInstallException.class )
             .hasMessageStartingWith( "Invalid application schema: enonic.yaml: " )
             .hasMessageContaining( "unknownProperty" );
 

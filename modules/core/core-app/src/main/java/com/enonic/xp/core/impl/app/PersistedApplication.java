@@ -32,7 +32,7 @@ final class PersistedApplication
 
     private final ApplicationKey key;
 
-    private final ApplicationTimes times;
+    private final ApplicationNodeState nodeState;
 
     private final Version version;
 
@@ -46,8 +46,8 @@ final class PersistedApplication
     {
         this.key = ApplicationKey.from( applicationNode.name().toString() );
         this.codeless = !ApplicationHelper.hasBundle( applicationNode );
-        this.started = this.codeless || Boolean.TRUE.equals( applicationNode.data().getBoolean( ApplicationPropertyNames.STARTED ) );
-        this.times = ApplicationHelper.times( applicationNode );
+        this.nodeState = ApplicationHelper.nodeState( applicationNode );
+        this.started = this.codeless || this.nodeState.started();
 
         final ApplicationDescriptor descriptor = readDescriptor( applicationNode, this.key );
         this.version = descriptor != null
@@ -119,13 +119,13 @@ final class PersistedApplication
     @Override
     public Instant getInstalledTime()
     {
-        return this.times.installed();
+        return this.nodeState.installed();
     }
 
     @Override
     public Instant getModifiedTime()
     {
-        return this.times.modified();
+        return this.nodeState.modified();
     }
 
     @Override

@@ -24,7 +24,8 @@ assert.assertJsonEquals([
         started: true,
         system: false,
         codeless: false,
-        onThisNode: true
+        onThisNode: true,
+        schemaWritable: true
     },
     {
         key: 'app2',
@@ -37,7 +38,8 @@ assert.assertJsonEquals([
         started: false,
         system: true,
         codeless: false,
-        onThisNode: true
+        onThisNode: true,
+        schemaWritable: false
     }
 ], result);
 

@@ -3,6 +3,7 @@ package com.enonic.xp.core.impl.app;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -16,6 +17,7 @@ import com.enonic.xp.resource.Resource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,6 +73,32 @@ class ApplicationImplTest
         assertFalse( new ApplicationImpl( bundle, urlResolver, null, true, Optional::empty, false ).isOnThisNode() );
     }
 
+    // an application this node does not run reports the state of the cluster, kept on its node, whatever its bundle does here
+    @Test
+    void started_is_the_cluster_state_for_an_application_not_on_this_node()
+        throws Exception
+    {
+        final Bundle bundle = deployBundle();
+        final ApplicationUrlResolver urlResolver = Mockito.mock( ApplicationUrlResolver.class );
+        final Instant time = Instant.parse( "2026-10-12T10:00:00Z" );
+        final boolean[] startedInCluster = {true};
+        final Supplier<Optional<ApplicationNodeState>> nodeState =
+            () -> Optional.of( new ApplicationNodeState( time, time, startedInCluster[0] ) );
+
+        final ApplicationImpl excluded = new ApplicationImpl( bundle, urlResolver, null, true, nodeState, false );
+        assertNotEquals( Bundle.ACTIVE, bundle.getState() );
+        assertTrue( excluded.isStarted() );
+
+        startedInCluster[0] = false;
+        assertFalse( excluded.isStarted() );
+
+        final ApplicationImpl onThisNode =
+            new ApplicationImpl( bundle, urlResolver, null, true, () -> Optional.of( new ApplicationNodeState( time, time, true ) ), true );
+        assertFalse( onThisNode.isStarted() );
+        bundle.start();
+        assertTrue( onThisNode.isStarted() );
+    }
+
     @Test
     void times_are_the_ones_of_the_node_when_the_application_has_one()
         throws Exception
@@ -81,7 +109,8 @@ class ApplicationImplTest
         final Instant edited = Instant.parse( "2026-10-13T10:00:00Z" );
 
         final ApplicationImpl persisted =
-            new ApplicationImpl( bundle, urlResolver, null, true, () -> Optional.of( new ApplicationTimes( installed, edited ) ), true );
+            new ApplicationImpl( bundle, urlResolver, null, true, () -> Optional.of( new ApplicationNodeState( installed, edited, true ) ),
+                                 true );
         assertEquals( installed, persisted.getInstalledTime() );
         assertEquals( edited, persisted.getModifiedTime() );
 

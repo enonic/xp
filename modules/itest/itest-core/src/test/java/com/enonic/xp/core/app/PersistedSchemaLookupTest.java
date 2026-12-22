@@ -28,6 +28,7 @@ import com.google.common.io.ByteSource;
 
 import com.enonic.xp.app.Application;
 import com.enonic.xp.app.ApplicationConflictException;
+import com.enonic.xp.app.ApplicationInstallException;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.InstallGlobalApplicationParams;
@@ -40,7 +41,6 @@ import com.enonic.xp.core.AbstractNodeTest;
 import com.enonic.xp.core.impl.app.AppConfig;
 import com.enonic.xp.core.impl.app.AppFilterServiceImpl;
 import com.enonic.xp.core.impl.app.ApplicationAuditLogSupportImpl;
-import com.enonic.xp.core.impl.app.ApplicationBundleException;
 import com.enonic.xp.core.impl.app.ApplicationFactoryServiceImpl;
 import com.enonic.xp.core.impl.app.ApplicationHelper;
 import com.enonic.xp.core.impl.app.ApplicationListenerHub;
@@ -530,7 +530,7 @@ class PersistedSchemaLookupTest
                 "cms/content-types/broken/broken.yaml", INVALID_CONTENT_TYPE ) );
 
             assertThatThrownBy( () -> applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( source ).build() ) )
-                .isInstanceOf( ApplicationBundleException.class )
+                .isInstanceOf( ApplicationInstallException.class )
                 .hasMessageContaining( "cms/content-types/broken.yaml: " )
                 .hasMessageContaining( "displayName" );
 

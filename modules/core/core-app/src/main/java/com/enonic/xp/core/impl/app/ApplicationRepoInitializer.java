@@ -10,12 +10,16 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Creates the application repository ({@link ApplicationRepoConstants#APP_REPO_ID}). The applications are children of its root,
- * nothing else needs to be laid out.
+ * nothing else needs to be laid out. The repository counts as initialized once the master has moved the applications persisted
+ * by an earlier version into it, see {@link ApplicationRepoService#isMigrated()}: the other cluster nodes wait for that before
+ * they install the stored applications.
  */
 public class ApplicationRepoInitializer
     extends ExternalInitializer
 {
     private final InternalRepositoryService repositoryService;
+
+    private final ApplicationRepoService repoService;
 
     private final Context adminContext;
 
@@ -23,6 +27,7 @@ public class ApplicationRepoInitializer
     {
         super( builder );
         this.repositoryService = builder.repositoryService;
+        this.repoService = builder.repoService;
         this.adminContext = ApplicationHelper.createAdminContext();
     }
 
@@ -34,7 +39,8 @@ public class ApplicationRepoInitializer
     @Override
     protected boolean isInitialized()
     {
-        return this.adminContext.callWith( () -> repositoryService.isInitialized( ApplicationRepoConstants.APP_REPO_ID ) );
+        return this.adminContext.callWith( () -> repositoryService.isInitialized( ApplicationRepoConstants.APP_REPO_ID ) ) &&
+            repoService.isMigrated();
     }
 
     @Override
@@ -58,9 +64,17 @@ public class ApplicationRepoInitializer
     {
         private InternalRepositoryService repositoryService;
 
+        private ApplicationRepoService repoService;
+
         public Builder setRepositoryService( final InternalRepositoryService repositoryService )
         {
             this.repositoryService = repositoryService;
+            return this;
+        }
+
+        public Builder setRepoService( final ApplicationRepoService repoService )
+        {
+            this.repoService = repoService;
             return this;
         }
 
@@ -69,6 +83,7 @@ public class ApplicationRepoInitializer
         {
             super.validate();
             requireNonNull( repositoryService );
+            requireNonNull( repoService );
         }
 
         public ApplicationRepoInitializer build()
