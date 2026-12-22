@@ -38,7 +38,8 @@ public interface WebSerializerService
      * {@link WebRequest#getMultipartForm()}. Parsing does not load the parameters. The text fields of the parsed form
      * are included in the parameters from the next access to them.</li>
      * </ul>
-     * A failed read throws a {@link WebException} from the accessing method:
+     * A failed read throws a {@link WebException} from the accessing method, and from every subsequent access until
+     * {@link WebRequest#discardUnreadBody()} is invoked:
      * <ul>
      * <li>status 400 (Bad Request) if the query string or the form fields cannot be parsed;</li>
      * <li>status 400 (Bad Request) if the body cannot be parsed as a multipart form;</li>

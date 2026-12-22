@@ -40,12 +40,13 @@ import com.enonic.xp.web.multipart.MultipartForm;
  * access to them.</li>
  * </ul>
  * {@link #discardUnreadBody()} stops all reading from the servlet request. The text fields of a form parsed before
- * that call remain in the parameters.
+ * that call are included in the parameters.
  * <p>
  * An input created without the body reads the fields of an {@code application/x-www-form-urlencoded} body on
- * creation and never reads from the servlet request afterwards. Its query string is parsed on first access to the
- * parameters, and parameters that cannot be parsed are omitted. A failure to read the parameters of a servlet
- * request is stored with that request and is reported by the input created with the body.
+ * creation and never reads from the servlet request afterwards. Its query string is parsed together with those
+ * fields, or on first access to the parameters if the request has no such body. Parameters that cannot be parsed
+ * are omitted. A failure to read the parameters of a servlet request is stored with that request and is reported
+ * by the input created with the body.
  */
 @NullMarked
 public final class ServletRequestInput
@@ -133,6 +134,7 @@ public final class ServletRequestInput
      * @param request the servlet request
      * @return the parsed form; an empty form if the request has no {@code multipart/form-data} body
      * @throws WebException with status 400 (Bad Request) if the body cannot be parsed as a multipart form
+     * @throws UncheckedIOException if an I/O error occurs while the body is read
      */
     public static MultipartForm multipartForm( final HttpServletRequest request )
     {

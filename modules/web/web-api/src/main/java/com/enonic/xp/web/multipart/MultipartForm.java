@@ -1,8 +1,8 @@
 package com.enonic.xp.web.multipart;
 
 /**
- * Represents the items of a {@code multipart/form-data} request body. Iteration returns the items in the order they
- * were received.
+ * Represents the items of a {@code multipart/form-data} request body. Iteration returns every item of the form.
+ * Items with the same name keep the order in which they were received.
  */
 public interface MultipartForm
     extends Iterable<MultipartItem>

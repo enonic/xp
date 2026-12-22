@@ -22,7 +22,8 @@ public interface WebRequestInput
      * Returns the request parameters.
      * <p>
      * Every invocation returns the same mutable multimap. Its content may be loaded lazily, on first access to the
-     * multimap. A failed load throws a {@link WebException} with status 400 (Bad Request) from the accessing method.
+     * multimap. A failed load makes every access to the multimap throw a {@link WebException} with status 400
+     * (Bad Request) until {@link #discardUnreadBody()} is invoked.
      *
      * @return the request parameters
      */
@@ -76,7 +77,7 @@ public interface WebRequestInput
      * <p>
      * An implementation may parse the form lazily, on first invocation, and cache it. Parsing does not load
      * {@link #params()}. The text fields of a parsed form are included in the parameters from the next access to
-     * them.
+     * them. A failure persists until {@link #discardUnreadBody()} is invoked.
      *
      * @return the form; an empty form if the request has no multipart form
      * @throws WebException with status 400 (Bad Request) if the body cannot be parsed as a multipart form

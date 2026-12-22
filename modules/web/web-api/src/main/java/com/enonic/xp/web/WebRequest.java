@@ -142,8 +142,8 @@ public class WebRequest
      * Returns the request parameters: the query string parameters and the fields of a submitted form.
      * <p>
      * The returned multimap is mutable and is shared by this request and all its copies. Its content may be loaded
-     * lazily, on first access to the multimap. A failed load throws a {@link WebException} with status 400
-     * (Bad Request) from the accessing method.
+     * lazily, on first access to the multimap. A failed load makes every access to the multimap throw a
+     * {@link WebException} with status 400 (Bad Request) until {@link #discardUnreadBody()} is invoked.
      *
      * @return the request parameters
      */
@@ -385,8 +385,8 @@ public class WebRequest
      * Returns whether this request has a body. Does not read the body.
      * <p>
      * If a body was set with {@link #setBody(Object)}, the result is {@code true} if that body is non-null.
-     * Otherwise the result is {@code true} if the request was received with a text or JSON content type, unless its
-     * unread body was discarded with {@link #discardUnreadBody()}.
+     * Otherwise the result is {@code true} if a text or JSON body received with the request is available: already
+     * read, or still unread and not discarded with {@link #discardUnreadBody()}.
      *
      * @return {@code true} if this request has a body
      */
@@ -428,7 +428,8 @@ public class WebRequest
      * A form set with {@link #setMultipartForm(MultipartForm)} is returned as is. A {@code multipart/form-data} body
      * received with the request is parsed lazily, on the first invocation on this request or on any of its copies,
      * and the parsed form is cached. Parsing does not load the parameters returned by {@link #getParams()}. The text
-     * fields of the parsed form are included in the parameters from the next access to them.
+     * fields of the parsed form are included in the parameters from the next access to them. A failure persists
+     * until {@link #discardUnreadBody()} is invoked.
      *
      * @return the form; an empty form if the request has no multipart form
      * @throws WebException with status 400 (Bad Request) if the received body cannot be parsed as a multipart form
