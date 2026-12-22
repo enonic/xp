@@ -26,11 +26,11 @@ public interface ScriptValue
     ScriptValue getMember( String key );
 
     /**
-     * Tells if a member is a lazy value that is still unread: its value is produced when it is first read, and it has
-     * been neither read nor assigned. Asking leaves the member unread.
+     * Returns whether the member with the given key is a lazy value that has not been evaluated, that is, a lazy value
+     * that has been neither read nor assigned. Does not evaluate the member.
      *
      * @param key the key of the member
-     * @return true if the member is a lazy value that is still unread
+     * @return {@code true} if the member is an unevaluated lazy value
      */
     default boolean hasUnreadMember( final String key )
     {

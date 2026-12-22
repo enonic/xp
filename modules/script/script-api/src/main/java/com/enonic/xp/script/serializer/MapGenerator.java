@@ -21,12 +21,17 @@ public interface MapGenerator
     MapGenerator rawValue( String key, Object value );
 
     /**
-     * Adds a value that is produced when it is first read. The supplier returns anything
-     * {@link #value(String, Object)} accepts, and a value of null reads as a missing value. A generator may also
-     * produce the value right away.
+     * Adds a lazily evaluated value under the given key.
+     * <p>
+     * The supplier is invoked when the value is first read, and its result is cached. A value that is assigned before
+     * it is read never invokes the supplier. If the supplier throws, the exception propagates to the reader, and the
+     * next read invokes the supplier again. The supplier may return any value accepted by
+     * {@link #value(String, Object)}; a {@code null} result reads as a missing value.
+     * <p>
+     * A generator without support for lazy values invokes the supplier immediately.
      *
      * @param key   the key of the value
-     * @param value produces the value
+     * @param value the supplier of the value
      * @return this generator
      */
     default MapGenerator lazyValue( final String key, final Supplier<?> value )

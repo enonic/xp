@@ -2,6 +2,7 @@ package com.enonic.xp.web.multipart;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import com.enonic.xp.web.WebException;
 import com.enonic.xp.web.WebRequest;
 
 /**
@@ -13,10 +14,11 @@ import com.enonic.xp.web.WebRequest;
 public interface MultipartService
 {
     /**
-     * Parses the {@code multipart/form-data} body of the request.
+     * Parses the {@code multipart/form-data} body of the given servlet request.
      *
      * @param req the servlet request
-     * @return the form, empty if the request has no {@code multipart/form-data} body
+     * @return the parsed form; an empty form if the request has no {@code multipart/form-data} body
+     * @throws WebException with status 400 (Bad Request) if the body cannot be parsed as a multipart form
      */
     MultipartForm parse( HttpServletRequest req );
 }

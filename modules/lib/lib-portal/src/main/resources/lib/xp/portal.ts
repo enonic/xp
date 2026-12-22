@@ -1028,22 +1028,25 @@ interface RequestBodyHandler {
 }
 
 /**
- * This function returns the body of the current request as text, the same value as `request.body`. A request has a body
- * when its content type is text or JSON. The body is read when it is first asked for, by this function or by `request.body`.
+ * This function returns the body of the current request as a string, the same value as `request.body`.
+ * Only requests with a text or JSON content type have a body.
  *
- * The first one to ask for the body sets its size limit for the whole request: `maxSize` when it is this function,
- * the `http.maxRequestBodySize` setting when it is `request.body`. A body within that limit is read, and every later
- * call returns it, whatever `maxSize` is given. A larger body fails the first call and every later one, whatever
- * `maxSize` is given, and the request is answered with status 413 (Payload Too Large). To accept a body larger than
- * the setting, call this function before `request.body` is read.
+ * The body is read lazily, on the first access by this function or by `request.body`, and is cached for the request.
+ * The size limit is fixed by that first access: `maxSize` for this function, the `http.maxRequestBodySize` setting
+ * for `request.body`. Subsequent calls return the cached body and ignore `maxSize`.
  *
- * When the content type of the request names a charset that is not supported, every call for the body fails, and
- * the request is answered with status 415 (Unsupported Media Type).
+ * If the body exceeds the limit, the first access and every subsequent access throw an error with HTTP status
+ * 413 (Payload Too Large), regardless of `maxSize`. If the `Content-Type` of the request specifies an unsupported
+ * charset, every access throws an error with HTTP status 415 (Unsupported Media Type). An uncaught error produces
+ * a response with that status.
+ *
+ * To accept a body larger than `http.maxRequestBodySize`, call this function with `maxSize` before `request.body`
+ * is accessed.
  *
  * @example-ref examples/portal/getBody.js
  *
- * @param {object} [params] JSON with the parameters.
- * @param {number} [params.maxSize] Largest size of the body in bytes, applied when this call is the first to ask for the body. The default is the `http.maxRequestBodySize` setting.
+ * @param {object} [params] Input parameters as JSON.
+ * @param {number} [params.maxSize] Maximum body size in bytes. Effective only if this call is the first access to the body. Defaults to the `http.maxRequestBodySize` setting.
  *
  * @returns {string|null} The request body, or `null` if the request has no body.
  */

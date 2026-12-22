@@ -7,7 +7,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A form that has no items.
+ * A {@link MultipartForm} that contains no items.
  */
 @NullMarked
 final class EmptyMultipartForm

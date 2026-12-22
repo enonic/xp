@@ -407,9 +407,12 @@ export interface IdProviderSettings {
 
 export interface RequestConstructorParams {
     /**
-     * The text or JSON body of the request. It is read from the client when it is first asked for: within the
-     * `http.maxRequestBodySize` setting when this property is read first, within the limit given to `getBody` of
-     * `/lib/xp/portal` when that function is called first.
+     * Request body as a string. Present only for requests with a text or JSON content type.
+     *
+     * The body is read lazily, on the first access to this property or the first call to `getBody` of
+     * `/lib/xp/portal`. The size limit is fixed by that first access: the `http.maxRequestBodySize` setting for
+     * this property, `maxSize` for `getBody`. An access throws an error with HTTP status 413 if the body exceeds
+     * the limit, and with HTTP status 415 if the `Content-Type` of the request specifies an unsupported charset.
      */
     body?: string;
     branch?: LiteralUnion<RequestBranch>;
@@ -427,7 +430,10 @@ export interface RequestConstructorParams {
     host: string;
     method: LiteralUnion<RequestMethod>;
     mode: LiteralUnion<RequestMode>;
-    /** The query and form parameters of the request. They are read when they are first accessed. */
+    /**
+     * Query string parameters and form fields of the request. Loaded lazily, on the first access to this property.
+     * The access throws an error with HTTP status 400 if the query string or the form cannot be parsed.
+     */
     params: RequestParams;
     path: string;
     port: number;

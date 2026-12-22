@@ -11,7 +11,8 @@ import com.google.common.net.HttpHeaders;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * The content type of a servlet request as the client sent it, also when it names a charset that is not supported.
+ * Reads the {@code Content-Type} of a servlet request as received, including a value that specifies an unsupported
+ * charset.
  */
 @NullMarked
 final class RequestContentType

@@ -26,22 +26,26 @@ import com.enonic.xp.web.impl.multipart.MultipartFormImpl;
 import com.enonic.xp.web.multipart.MultipartForm;
 
 /**
- * Parameters, body and multipart form of a servlet request.
+ * A {@link WebRequestInput} backed by a servlet request.
  * <p>
- * An input that offers the body reads each of them when it is first asked for. The first use of the parameters parses
- * the query string and reads the fields of an {@code application/x-www-form-urlencoded} body. The first request for
- * the body reads a text or JSON body within the size limit of that request. Later requests for the body repeat its
- * outcome, the body that was read or the failure of a body that is larger than that limit or in a charset that is not
- * supported, until the unread body is discarded.
- * The first request for the multipart form parses a {@code multipart/form-data} body and leaves the parameters unread.
- * The text fields of a parsed form are among the parameters from the next use of the parameters. The input stops
- * reading the servlet request when its unread body is discarded, and the text fields of a form parsed by then stay
- * among the parameters.
+ * An input created with the body reads the servlet request lazily:
+ * <ul>
+ * <li>Parameters: the first access parses the query string and reads the fields of an
+ * {@code application/x-www-form-urlencoded} body.</li>
+ * <li>Body: the first invocation of {@link #body()} or {@link #body(long)} reads a text or JSON body within the
+ * size limit of that invocation. Subsequent invocations repeat its outcome, the cached body or the failure, until
+ * the unread body is discarded.</li>
+ * <li>Multipart form: the first invocation of {@link #multipartForm()} parses a {@code multipart/form-data} body
+ * without loading the parameters. The text fields of the parsed form are included in the parameters from the next
+ * access to them.</li>
+ * </ul>
+ * {@link #discardUnreadBody()} stops all reading from the servlet request. The text fields of a form parsed before
+ * that call remain in the parameters.
  * <p>
- * An input without the body takes the fields of an {@code application/x-www-form-urlencoded} body when it is created
- * and leaves the servlet request alone from then on. Its query string is parsed on first use of the parameters, and
- * parameters that can not be read are left out of it. A failure to read the parameters of a servlet request is kept
- * with that request and reported by the input that offers its body.
+ * An input created without the body reads the fields of an {@code application/x-www-form-urlencoded} body on
+ * creation and never reads from the servlet request afterwards. Its query string is parsed on first access to the
+ * parameters, and parameters that cannot be parsed are omitted. A failure to read the parameters of a servlet
+ * request is stored with that request and is reported by the input created with the body.
  */
 @NullMarked
 public final class ServletRequestInput
@@ -123,8 +127,12 @@ public final class ServletRequestInput
     }
 
     /**
-     * Parses the multipart form of a servlet request. The text fields of the form join the parameters of the input
-     * that offers the body of the same request.
+     * Parses the multipart form of a servlet request. The text fields of the parsed form are included in the
+     * parameters of the input created with the body of the same request.
+     *
+     * @param request the servlet request
+     * @return the parsed form; an empty form if the request has no {@code multipart/form-data} body
+     * @throws WebException with status 400 (Bad Request) if the body cannot be parsed as a multipart form
      */
     public static MultipartForm multipartForm( final HttpServletRequest request )
     {

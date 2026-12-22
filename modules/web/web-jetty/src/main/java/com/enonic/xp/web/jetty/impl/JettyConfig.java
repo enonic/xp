@@ -124,7 +124,7 @@ public @interface JettyConfig
 
     /**
      * Multipart store location. Defaults to java temporary directory. The multipart options apply to the web and
-     * management endpoints. The statistics endpoint parses no multipart bodies.
+     * management connectors. The statistics connector does not parse multipart bodies.
      */
     String multipart_store();
 

@@ -80,11 +80,14 @@ public abstract class MapGeneratorBase
     protected abstract void putRawValueInMap( Object map, String key, Object value );
 
     /**
-     * Puts a value into a map. A generator that supports it calls the supplier when the value is first read.
+     * Puts a lazily evaluated value into the given map.
+     * <p>
+     * A generator with support for lazy values overrides this method to defer the invocation of the supplier until the
+     * value is first read. This implementation invokes the supplier immediately.
      *
      * @param map   the map to put the value into
      * @param key   the key of the value
-     * @param value produces the value
+     * @param value the supplier of the value
      */
     protected void putLazyInMap( final Object map, final String key, final Supplier<Object> value )
     {

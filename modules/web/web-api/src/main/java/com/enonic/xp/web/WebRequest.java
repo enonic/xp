@@ -1,5 +1,6 @@
 package com.enonic.xp.web;
 
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -82,9 +83,10 @@ public class WebRequest
     }
 
     /**
-     * Creates a request that takes its parameters, its body and its multipart form from the given input.
+     * Creates a request backed by the given input, which supplies its parameters, body and multipart form.
      *
      * @param input the source of the parameters, the body and the multipart form
+     * @throws NullPointerException if {@code input} is {@code null}
      */
     public WebRequest( final WebRequestInput input )
     {
@@ -137,11 +139,13 @@ public class WebRequest
     }
 
     /**
-     * The request parameters: the parameters of the query string and the fields of a submitted form.
-     * They may be produced as late as the first use of the returned multimap. A request and its copies share
-     * one multimap.
+     * Returns the request parameters: the query string parameters and the fields of a submitted form.
+     * <p>
+     * The returned multimap is mutable and is shared by this request and all its copies. Its content may be loaded
+     * lazily, on first access to the multimap. A failed load throws a {@link WebException} with status 400
+     * (Bad Request) from the accessing method.
      *
-     * @return the parameters of the request
+     * @return the request parameters
      */
     public Multimap<String, String> getParams()
     {
@@ -326,13 +330,16 @@ public class WebRequest
     }
 
     /**
-     * The request body. A body the request was received with is read when it is first asked for. This method asks for
-     * it within the default size limit for request bodies, and {@link #getBody(long)} tells how the first call for
-     * the body decides for the calls that follow. A value given to {@link #setBody(Object)} takes its place.
+     * Returns the request body, applying the default size limit for request bodies.
+     * <p>
+     * A body set with {@link #setBody(Object)} is returned as is. A body received with the request is read lazily,
+     * with the read and caching semantics specified by {@link #getBody(long)}.
      *
-     * @return the body, or null if the request has none
-     * @throws WebException with status 413 if the received body is larger than the size limit of the first call for it,
-     * or with status 415 if the content type of the request names a charset that is not supported
+     * @return the body, or {@code null} if the request has no body
+     * @throws WebException with status 413 (Payload Too Large) if the received body exceeds the size limit in effect,
+     * or with status 415 (Unsupported Media Type) if the {@code Content-Type} of the request specifies an unsupported
+     * charset
+     * @throws UncheckedIOException if an I/O error occurs while the body is read
      */
     public Object getBody()
     {
@@ -340,21 +347,30 @@ public class WebRequest
     }
 
     /**
-     * The request body. A body the request was received with is read when it is first asked for, and the first call
-     * for it, on this request or on a copy of it, decides for every later call. The size limit of that first call
-     * applies: {@code maxSize} of this method, the default size limit for request bodies of {@link #getBody()}.
-     * The size of a body is the number of bytes received, counted before they are decoded to text.
-     * A body within the limit of the first call is read, and every later call returns it as it is, whatever limit
-     * the later call gives. A body larger than the limit of the first call fails that call and every later call,
-     * whatever limit the later call gives, until {@link #discardUnreadBody()} ends reading.
-     * A received body whose charset, named by the content type of the request, is not supported is left unread and
-     * fails every call until {@link #discardUnreadBody()} ends reading.
-     * A value given to {@link #setBody(Object)} takes the place of the received body and is returned as it is.
+     * Returns the request body, applying the given size limit.
+     * <p>
+     * A body set with {@link #setBody(Object)} is returned as is. A text or JSON body received with the request is
+     * read lazily and at most once. The size limit is fixed by the first invocation of {@link #getBody()} or
+     * {@code getBody(long)} on this request or on any of its copies: {@code maxSize} for this method, the default
+     * size limit for request bodies for {@link #getBody()}. The size of a body is its length in bytes as received,
+     * before charset decoding.
+     * <ul>
+     * <li>A body within the limit is read and cached. Every subsequent invocation returns the cached body,
+     * regardless of its own limit.</li>
+     * <li>A body exceeding the limit makes that invocation and every subsequent invocation throw a
+     * {@link WebException} with status 413 (Payload Too Large), regardless of their own limit.</li>
+     * <li>A body in an unsupported charset, as specified by the {@code Content-Type} of the request, is not read.
+     * Every invocation throws a {@link WebException} with status 415 (Unsupported Media Type).</li>
+     * </ul>
+     * A failure persists until {@link #discardUnreadBody()} is invoked.
      *
-     * @param maxSize the largest size in bytes of the received body, applied when this call is the first for the body
-     * @return the body, or empty if the request has none
-     * @throws WebException with status 413 if the received body is larger than the size limit of the first call for it,
-     * or with status 415 if the content type of the request names a charset that is not supported
+     * @param maxSize the maximum body size in bytes; effective only if this invocation is the first to read the body
+     * @return the body, or an empty {@code Optional} if the request has no body
+     * @throws IllegalArgumentException if {@code maxSize} is negative
+     * @throws WebException with status 413 (Payload Too Large) if the received body exceeds the size limit in effect,
+     * or with status 415 (Unsupported Media Type) if the {@code Content-Type} of the request specifies an unsupported
+     * charset
+     * @throws UncheckedIOException if an I/O error occurs while the body is read
      */
     public Optional<Object> getBody( final long maxSize )
     {
@@ -366,10 +382,13 @@ public class WebRequest
     }
 
     /**
-     * Tells if this request has a body: a value given to {@link #setBody(Object)}, or a text or JSON body the
-     * request was received with. Asking reads nothing of the received body.
+     * Returns whether this request has a body. Does not read the body.
+     * <p>
+     * If a body was set with {@link #setBody(Object)}, the result is {@code true} if that body is non-null.
+     * Otherwise the result is {@code true} if the request was received with a text or JSON content type, unless its
+     * unread body was discarded with {@link #discardUnreadBody()}.
      *
-     * @return true if the request has a body
+     * @return {@code true} if this request has a body
      */
     public boolean hasBody()
     {
@@ -377,9 +396,12 @@ public class WebRequest
     }
 
     /**
-     * Sets the body of this request. Copies made earlier keep their own body.
+     * Sets the body of this request, overriding a body received with the request.
+     * <p>
+     * The body set is returned as is by {@link #getBody()} and {@link #getBody(long)}, without size checks. Copies
+     * created from this request afterwards inherit it; copies created earlier are unaffected.
      *
-     * @param body the body, or null for a request without one
+     * @param body the body, or {@code null} for a request without a body
      */
     public void setBody( final Object body )
     {
@@ -388,9 +410,11 @@ public class WebRequest
     }
 
     /**
-     * The request body as text.
+     * Returns the request body converted to a string with {@link Object#toString()}.
      *
-     * @return the string form of {@link #getBody()}, or null if the request has no body
+     * @return the body as a string, or {@code null} if the request has no body
+     * @throws WebException under the conditions specified by {@link #getBody()}
+     * @throws UncheckedIOException under the conditions specified by {@link #getBody()}
      */
     public String getBodyAsString()
     {
@@ -399,12 +423,16 @@ public class WebRequest
     }
 
     /**
-     * The multipart form of the request. A {@code multipart/form-data} body the request was received with
-     * is parsed when the form is first asked for. Parsing it leaves {@link #getParams()} unread, and the text fields
-     * of the parsed form are among the parameters from their next use.
-     * A form given to {@link #setMultipartForm(MultipartForm)} takes its place.
+     * Returns the multipart form of this request.
+     * <p>
+     * A form set with {@link #setMultipartForm(MultipartForm)} is returned as is. A {@code multipart/form-data} body
+     * received with the request is parsed lazily, on the first invocation on this request or on any of its copies,
+     * and the parsed form is cached. Parsing does not load the parameters returned by {@link #getParams()}. The text
+     * fields of the parsed form are included in the parameters from the next access to them.
      *
-     * @return the form, empty if the request has no multipart form
+     * @return the form; an empty form if the request has no multipart form
+     * @throws WebException with status 400 (Bad Request) if the received body cannot be parsed as a multipart form
+     * @throws UncheckedIOException if an I/O error occurs while the body is read
      */
     public MultipartForm getMultipartForm()
     {
@@ -412,9 +440,12 @@ public class WebRequest
     }
 
     /**
-     * Sets the multipart form of this request. Copies made earlier keep their own form.
+     * Sets the multipart form of this request, overriding a form received with the request.
+     * <p>
+     * Copies created from this request afterwards inherit it; copies created earlier are unaffected.
      *
      * @param multipartForm the form
+     * @throws NullPointerException if {@code multipartForm} is {@code null}
      */
     public void setMultipartForm( final MultipartForm multipartForm )
     {
@@ -422,9 +453,11 @@ public class WebRequest
     }
 
     /**
-     * Ends reading of the body the request was received with. Parameters, body and multipart form that are
-     * already read stay available. Form fields, a body and a multipart form that are still unread are never
-     * read, also for copies of this request.
+     * Stops reading the body received with the request. Applies to this request and all its copies.
+     * <p>
+     * Parameters, body and multipart form that are already read remain available. Form fields, a body and a
+     * multipart form that are still unread are discarded and never read, and failures of earlier reads are cleared.
+     * This method is idempotent.
      */
     public void discardUnreadBody()
     {

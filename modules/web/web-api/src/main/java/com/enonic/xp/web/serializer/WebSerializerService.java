@@ -10,14 +10,17 @@ import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 
 /**
- * Converts between servlet requests and responses and their web counterparts.
+ * Converts servlet requests to {@link WebRequest} instances and writes {@link WebResponse} instances to servlet
+ * responses.
  */
 public interface WebSerializerService
 {
     /**
-     * Creates a web request without a body and without a multipart form. Its parameters are the parameters of the
-     * query string and the fields of an {@code application/x-www-form-urlencoded} body. Parameters that can not be read
-     * are left out. Any other body of the servlet request is left unread.
+     * Creates a web request without a body and without a multipart form.
+     * <p>
+     * The parameters consist of the query string parameters and the fields of an
+     * {@code application/x-www-form-urlencoded} body. The form fields are read during this call. A request body of any
+     * other content type is never read through the returned request. Parameters that cannot be parsed are omitted.
      *
      * @param httpRequest the servlet request
      * @return the web request
@@ -25,18 +28,25 @@ public interface WebSerializerService
     WebRequest request( HttpServletRequest httpRequest );
 
     /**
-     * Creates a web request that reads the body of the servlet request when it is asked for.
-     * The fields of an {@code application/x-www-form-urlencoded} body are read when the parameters are first used,
-     * a text or JSON body is read when the body is first requested, and a {@code multipart/form-data} body is parsed
-     * when the multipart form is first requested. Parsing the form leaves the parameters unread, and the text fields
-     * of a parsed form are among the parameters from the next use of the parameters.
-     * <p>
-     * A query string or form fields that can not be read fail the use of the parameters with a {@link WebException}
-     * of status 400. A multipart form that can not be parsed fails the request for the form with status 400.
-     * A text or JSON body fails the request for the body with status 413 when it is larger than its size limit, and
-     * with status 415 when the content type of the servlet request names a charset that is not supported.
-     * <p>
-     * Call {@link WebRequest#discardUnreadBody()} before the servlet request completes.
+     * Creates a web request that reads the body of the servlet request lazily.
+     * <ul>
+     * <li>The query string is parsed and the fields of an {@code application/x-www-form-urlencoded} body are read on
+     * first access to the multimap returned by {@link WebRequest#getParams()}.</li>
+     * <li>A text or JSON body is read on the first invocation of {@link WebRequest#getBody()} or
+     * {@link WebRequest#getBody(long)}.</li>
+     * <li>A {@code multipart/form-data} body is parsed on the first invocation of
+     * {@link WebRequest#getMultipartForm()}. Parsing does not load the parameters. The text fields of the parsed form
+     * are included in the parameters from the next access to them.</li>
+     * </ul>
+     * A failed read throws a {@link WebException} from the accessing method:
+     * <ul>
+     * <li>status 400 (Bad Request) if the query string or the form fields cannot be parsed;</li>
+     * <li>status 400 (Bad Request) if the body cannot be parsed as a multipart form;</li>
+     * <li>status 413 (Payload Too Large) if a text or JSON body exceeds its size limit;</li>
+     * <li>status 415 (Unsupported Media Type) if the {@code Content-Type} of the servlet request specifies an
+     * unsupported charset for a text or JSON body.</li>
+     * </ul>
+     * The caller must invoke {@link WebRequest#discardUnreadBody()} before the servlet request completes.
      *
      * @param httpRequest the servlet request
      * @return the web request
@@ -46,10 +56,10 @@ public interface WebSerializerService
     /**
      * Writes a web response to a servlet response.
      *
-     * @param webRequest the request the response answers
+     * @param webRequest the request being answered
      * @param webResponse the response to write
      * @param httpResponse the servlet response to write to
-     * @throws IOException if the response can not be written
+     * @throws IOException if an I/O error occurs while the response is written
      */
     void response( WebRequest webRequest, WebResponse webResponse, HttpServletResponse httpResponse )
         throws IOException;
