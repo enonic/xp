@@ -80,7 +80,8 @@ class WebSerializerServiceImplJettyTest
                 res.setContentType( "text/plain" );
                 res.getWriter().write( describeBody( webRequest::getBody ) + " then " +
                                            describeBody( () -> webRequest.getBody( 11 ).orElse( null ) ) + " then " +
-                                           describeBody( webRequest::getBody ) );
+                                           describeBody( webRequest::getBody ) + " then " +
+                                           describeBody( () -> webRequest.getBody( 1 ).orElse( null ) ) );
             }
         }, "/limit/*" );
     }
@@ -212,7 +213,7 @@ class WebSerializerServiceImplJettyTest
         final HttpResponse<String> response = callRequest(
             newRequest( "/limit/x" ).header( "Content-Type", "text/plain" ).POST( HttpRequest.BodyPublishers.ofString( "Hello" ) ).build() );
 
-        assertThat( response.body() ).isEqualTo( "Hello then Hello then Hello" );
+        assertThat( response.body() ).isEqualTo( "Hello then Hello then Hello then Hello" );
     }
 
     @Test
@@ -223,7 +224,7 @@ class WebSerializerServiceImplJettyTest
                                                                .POST( HttpRequest.BodyPublishers.ofString( "Hello World" ) )
                                                                .build() );
 
-        assertThat( response.body() ).isEqualTo( "413 then Hello World then Hello World" );
+        assertThat( response.body() ).isEqualTo( "413 then Hello World then Hello World then Hello World" );
     }
 
     @Test
@@ -233,7 +234,7 @@ class WebSerializerServiceImplJettyTest
         final String response = raw( "POST /limit/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
                                          "Content-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\nb\r\nHello World\r\n0\r\n\r\n" );
 
-        assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "413 then 413 then 413" );
+        assertThat( response ).startsWith( "HTTP/1.1 200 " ).endsWith( "413 then 413 then 413 then 413" );
     }
 
     @Test
@@ -244,7 +245,7 @@ class WebSerializerServiceImplJettyTest
                                                                .POST( HttpRequest.BodyPublishers.ofString( "Hello World!" ) )
                                                                .build() );
 
-        assertThat( response.body() ).isEqualTo( "413 then 413 then 413" );
+        assertThat( response.body() ).isEqualTo( "413 then 413 then 413 then 413" );
     }
 
     private String raw( final String request )

@@ -338,17 +338,17 @@ public class WebRequest
     }
 
     /**
-     * The request body, read within a size limit given by the caller. The default size limit for request bodies
-     * applies to {@link #getBody()}.
+     * The request body. {@code maxSize} is the size limit for the call that reads the received body from the client.
+     * {@link #getBody()} reads it within the default size limit for request bodies.
      * A body the request was received with is read when it is first asked for. A body of a declared size larger than
      * {@code maxSize} stays unread, and a later call with a larger limit reads it. Reading of a body of an undeclared
      * size stops when the body turns out larger than {@code maxSize}, and that body is lost to later calls.
-     * A body that an earlier call has read is returned when it fits within {@code maxSize}.
+     * A body that an earlier call has read is returned as it is, whatever the {@code maxSize} of this call.
      * A value given to {@link #setBody(Object)} takes the place of the received body and is returned as it is.
      *
-     * @param maxSize the largest size of the received body, in bytes
+     * @param maxSize the largest size in bytes of a received body that this call reads
      * @return the body, or empty if the request has none
-     * @throws WebException with status 413 if the received body is larger than {@code maxSize}
+     * @throws WebException with status 413 if the received body is read by this call and is larger than {@code maxSize}
      */
     public Optional<Object> getBody( final long maxSize )
     {

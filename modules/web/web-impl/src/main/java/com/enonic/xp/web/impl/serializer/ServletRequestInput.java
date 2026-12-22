@@ -30,7 +30,8 @@ import com.enonic.xp.web.multipart.MultipartForm;
  * <p>
  * An input that offers the body reads each of them when it is first asked for. The first use of the parameters parses
  * the query string and reads the fields of an {@code application/x-www-form-urlencoded} body. The first request for
- * the body reads a text or JSON body. The first request for the multipart form parses a {@code multipart/form-data}
+ * the body reads a text or JSON body within the size limit of that request, and later requests return the body that
+ * was read. The first request for the multipart form parses a {@code multipart/form-data}
  * body, and the text fields of the form join the parameters at that moment. The input stops reading the servlet request
  * when its unread body is discarded.
  * <p>
@@ -142,13 +143,9 @@ public final class ServletRequestInput
     }
 
     @Override
-    public synchronized Optional<Object> body()
+    public Optional<Object> body()
     {
-        if ( readsBody() )
-        {
-            readBody( this.maxBodySize );
-        }
-        return Optional.<Object>ofNullable( this.body );
+        return body( this.maxBodySize );
     }
 
     @Override
@@ -157,10 +154,6 @@ public final class ServletRequestInput
         if ( readsBody() )
         {
             readBody( maxSize );
-        }
-        else if ( this.body != null )
-        {
-            RequestBodyReader.requireSize( this.body, maxSize );
         }
         return Optional.<Object>ofNullable( this.body );
     }

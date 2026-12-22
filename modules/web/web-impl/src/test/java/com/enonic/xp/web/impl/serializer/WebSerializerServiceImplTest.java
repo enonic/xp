@@ -109,6 +109,18 @@ class WebSerializerServiceImplTest
     }
 
     @Test
+    void bodyThatIsAlreadyReadIsReturnedByTheRequestAndByACopyThatCarriesIt()
+        throws Exception
+    {
+        final WebRequest webRequest = new WebSerializerServiceImpl().requestWithBody( textRequest( "Hello" ) );
+        final WebRequest forwarded = new WebRequest( webRequest );
+        forwarded.setBody( webRequest.getBody() );
+
+        assertThat( webRequest.getBody( 1 ) ).contains( "Hello" );
+        assertThat( forwarded.getBody( 1 ) ).contains( "Hello" );
+    }
+
+    @Test
     void discardedBodyIsNotRead()
         throws Exception
     {

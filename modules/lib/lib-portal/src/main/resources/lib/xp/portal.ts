@@ -1031,14 +1031,15 @@ interface RequestBodyHandler {
  * This function returns the body of the current request as text, the same value as `request.body`. A request has a body
  * when its content type is text or JSON. The body is read when it is first asked for, by this function or by `request.body`.
  *
- * The `http.maxRequestBodySize` setting limits the size of a request body. `maxSize` sets the limit for this call.
- * A larger body fails the call, and the request is answered with status 413 (Payload Too Large).
- * To accept a body larger than the setting, call this function before `request.body` is read.
+ * The size limit applies to the call that reads the body from the client: `maxSize` when this function reads it,
+ * the `http.maxRequestBodySize` setting when `request.body` reads it. A larger body fails that call, and the request
+ * is answered with status 413 (Payload Too Large). A body that is already read is returned as it is, whatever
+ * `maxSize` is given. To accept a body larger than the setting, call this function before `request.body` is read.
  *
  * @example-ref examples/portal/getBody.js
  *
  * @param {object} [params] JSON with the parameters.
- * @param {number} [params.maxSize] Largest size of the request body, in bytes. The default is the `http.maxRequestBodySize` setting.
+ * @param {number} [params.maxSize] Largest size in bytes of a body that this call reads. The default is the `http.maxRequestBodySize` setting.
  *
  * @returns {string|null} The request body, or `null` if the request has no body.
  */

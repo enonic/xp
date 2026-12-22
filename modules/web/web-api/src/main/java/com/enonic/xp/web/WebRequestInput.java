@@ -30,11 +30,12 @@ public interface WebRequestInput
     Optional<Object> body();
 
     /**
-     * The request body, at most {@code maxSize} bytes large. A body that is still unread is read within that limit.
+     * The request body. {@code maxSize} is the size limit for the call that reads the body: a body that is still unread
+     * is read within it, and a body that is already read is returned whatever its size.
      *
-     * @param maxSize the largest size of the body, in bytes
+     * @param maxSize the largest size in bytes of a body that this call reads
      * @return the body, or empty when the request has no body to offer
-     * @throws WebException with status 413 if the body is larger than {@code maxSize}
+     * @throws WebException with status 413 if the body is read by this call and is larger than {@code maxSize}
      */
     Optional<Object> body( long maxSize );
 

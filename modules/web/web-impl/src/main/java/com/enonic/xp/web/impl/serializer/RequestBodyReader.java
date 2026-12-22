@@ -68,19 +68,6 @@ public final class RequestBodyReader
         }
     }
 
-    static void requireSize( final String body, final long maxBytes )
-    {
-        long bytes = 0;
-        for ( int i = 0; i < body.length(); i++ )
-        {
-            bytes += utf8Length( body.charAt( i ) );
-            if ( bytes > maxBytes )
-            {
-                throw tooLarge( maxBytes );
-            }
-        }
-    }
-
     private static MediaType parseOrNull( final String contentType )
     {
         if ( contentType == null )

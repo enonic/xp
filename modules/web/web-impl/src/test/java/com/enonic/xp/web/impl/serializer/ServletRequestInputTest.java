@@ -553,18 +553,17 @@ class ServletRequestInputTest
     }
 
     @Test
-    void bodyThatIsAlreadyReadIsHeldAgainstTheLimitOfTheCall()
+    void bodyThatIsAlreadyReadIsReturnedWhateverTheLimitOfTheCall()
         throws Exception
     {
-        textBody( "\u20ac\u20ac\u20ac" );
+        textBody( "Hello World" );
 
         final ServletRequestInput input = ServletRequestInput.withBody( this.request, 100 );
         input.body();
 
-        assertThatThrownBy( () -> input.body( 8 ) ).isInstanceOfSatisfying( WebException.class, e -> assertThat(
-            e.getStatus() ).isEqualTo( HttpStatus.PAYLOAD_TOO_LARGE ) );
-        assertThat( input.body( 9 ) ).contains( "\u20ac\u20ac\u20ac" );
-        assertThat( input.body() ).contains( "\u20ac\u20ac\u20ac" );
+        assertThat( input.body( 0 ) ).contains( "Hello World" );
+        assertThat( input.body( 10 ) ).contains( "Hello World" );
+        assertThat( input.body() ).contains( "Hello World" );
         verify( this.request, times( 1 ) ).getReader();
     }
 
