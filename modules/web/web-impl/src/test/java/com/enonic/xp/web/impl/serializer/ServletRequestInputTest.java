@@ -639,7 +639,7 @@ class ServletRequestInputTest
     private static Map<String, String[]> parameters( final Object... namesAndValues )
     {
         final Map<String, String[]> parameters = new LinkedHashMap<>();
-        for ( int i = 0; i < namesAndValues.length; i += 2 )
+        for ( int i = 0; i + 1 < namesAndValues.length; i += 2 )
         {
             parameters.put( (String) namesAndValues[i], (String[]) namesAndValues[i + 1] );
         }
