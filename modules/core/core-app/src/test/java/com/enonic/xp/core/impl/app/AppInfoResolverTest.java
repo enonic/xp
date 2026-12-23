@@ -214,8 +214,8 @@ class AppInfoResolverTest
     void codeless_jar_without_cms_descriptor()
         throws Exception
     {
-        final AppInfo appInfo = AppInfoResolver.resolve(
-            zipWithoutManifest( Map.of( "enonic.yaml", "kind: \"Application\"\nname: \"myCodeless\"\nversion: \"1.0.0\"\n" ) ) );
+        final AppInfo appInfo = AppInfoResolver.resolve( zipWithoutManifest(
+            Map.of( "enonic.yaml", "kind: \"Application\"\nname: \"myCodeless\"\nversion: \"1.0.0\"\nminSystemVersion: \"8.0.0\"\n" ) ) );
 
         assertTrue( appInfo.codeless );
         assertFalse( appInfo.hasCmsDescriptor );
@@ -249,10 +249,20 @@ class AppInfoResolverTest
     }
 
     @Test
+    void codeless_jar_without_min_system_version_is_invalid()
+    {
+        final ByteSource source =
+            zipWithoutManifest( Map.of( "enonic.yaml", "kind: \"Application\"\nname: \"myCodeless\"\nversion: \"1.0.0\"\n" ) );
+
+        assertThatThrownBy( () -> AppInfoResolver.resolve( source ) ).isInstanceOf( ApplicationInvalidException.class )
+            .hasMessageContaining( "declares no minSystemVersion" );
+    }
+
+    @Test
     void codeless_jar_shipping_code_is_invalid()
     {
         final ByteSource source = zipWithoutManifest( Map.of( //
-            "enonic.yaml", "kind: \"Application\"\nname: \"myCodeless\"\nversion: \"1.0.0\"\n", //
+            "enonic.yaml", "kind: \"Application\"\nname: \"myCodeless\"\nversion: \"1.0.0\"\nminSystemVersion: \"8.0.0\"\n", //
             "cms/cms.yaml", "kind: \"CMS\"", //
             "lib/util.js", "exports.util = function() {}", //
             "com/example/Code.class", "code" ) );

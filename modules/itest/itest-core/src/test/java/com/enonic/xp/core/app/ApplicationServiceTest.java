@@ -463,7 +463,8 @@ class ApplicationServiceTest
             // a codeless application: the descriptor of an application installed from a bundle is never edited
             final Instant before = Instant.now();
             applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createCodelessAppSource( Map.of( //
-                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\ntitle: \"Shipped\"\ndescription: \"Persisted\"\n", //
+                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\nminSystemVersion: \"8.0.0\"\n"
+                    + "title: \"Shipped\"\ndescription: \"Persisted\"\n", //
                 "enonic.svg", "<svg>app</svg>" ) ) ).build() );
 
             assertEquals( 0, schemaRevision( "staticapp" ) );
@@ -549,7 +550,8 @@ class ApplicationServiceTest
 
         adminContext().runWith( () -> {
             applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createCodelessAppSource( Map.of( //
-                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\ntitle: \"Shipped\"\n", //
+                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\nminSystemVersion: \"8.0.0\"\n"
+                    + "title: \"Shipped\"\n", //
                 "enonic.svg", "<svg>app</svg>" ) ) ).build() );
 
             final ResourceService otherNode = new ResourceServiceImpl( applicationFactoryService );
@@ -592,7 +594,8 @@ class ApplicationServiceTest
 
         adminContext().runWith( () -> {
             applicationService.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( createCodelessAppSource( Map.of(
-                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\ntitle: \"Shipped\"\n" ) ) ).build() );
+                "enonic.yaml", "kind: \"Application\"\nname: \"staticapp\"\nversion: \"1.0.0\"\nminSystemVersion: \"8.0.0\"\n"
+                    + "title: \"Shipped\"\n" ) ) ).build() );
 
             final ApplicationDescriptorServiceImpl otherNodeDescriptors =
                 new ApplicationDescriptorServiceImpl( felix.getBundleContext(), new ResourceServiceImpl( applicationFactoryService ), applicationFactoryService,
@@ -643,7 +646,8 @@ class ApplicationServiceTest
     {
         final ApplicationKey appKey = ApplicationKey.from( "codelessapp" );
         final ByteSource codeless = createCodelessAppSource( Map.of( //
-            "enonic.yaml", "kind: \"Application\"\nname: \"codelessapp\"\nversion: \"1.0.0-SNAPSHOT\"\ntitle: \"Codeless\"\n", //
+            "enonic.yaml", "kind: \"Application\"\nname: \"codelessapp\"\nversion: \"1.0.0-SNAPSHOT\"\nminSystemVersion: \"8.0.0\"\n"
+                + "title: \"Codeless\"\n", //
             "enonic.svg", "<svg>codeless</svg>", //
             "cms/cms.yaml", "kind: \"CMS\"", //
             "cms/content-types/mytype.yaml", "kind: \"ContentType\"\nsuperType: \"base:structured\"\ntitle: \"My type\"\n" ) );

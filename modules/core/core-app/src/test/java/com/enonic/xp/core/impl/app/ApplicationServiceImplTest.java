@@ -1990,7 +1990,8 @@ class ApplicationServiceImplTest
 
     private static final String APP_DESCRIPTOR_WITH_VERSION = "kind: \"Application\"\nname: \"my.bundle\"\nversion: \"1.0.0\"\n";
 
-    private static final String CODELESS_DESCRIPTOR = "kind: \"Application\"\nname: \"my.codeless\"\nversion: \"1.2.3\"\n";
+    private static final String CODELESS_DESCRIPTOR =
+        "kind: \"Application\"\nname: \"my.codeless\"\nversion: \"1.2.3\"\nminSystemVersion: \"8.0.0\"\n";
 
     private static final String CMS_DESCRIPTOR = "kind: \"CMS\"\n";
 

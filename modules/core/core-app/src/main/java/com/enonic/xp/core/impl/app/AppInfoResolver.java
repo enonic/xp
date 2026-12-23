@@ -95,6 +95,11 @@ class AppInfoResolver
         {
             throw new ApplicationInvalidException( "Not a valid codeless application. The application descriptor declares no version" );
         }
+        if ( isNullOrEmpty( descriptor.getMinSystemVersion() ) )
+        {
+            throw new ApplicationInvalidException(
+                "Not a valid codeless application. The application descriptor declares no minSystemVersion" );
+        }
 
         final AppInfo appInfo = new AppInfo();
         appInfo.codeless = true;
