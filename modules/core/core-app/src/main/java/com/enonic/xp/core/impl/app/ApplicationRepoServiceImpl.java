@@ -464,11 +464,11 @@ public class ApplicationRepoServiceImpl
     }
 
     @Override
-    public void markMigrated()
+    public void markMigrated( final boolean migrated )
     {
         final UpdateNodeParams params = UpdateNodeParams.create()
             .id( NodeId.ROOT )
-            .editor( toBeEdited -> toBeEdited.data.setBoolean( MIGRATED, true ) )
+            .editor( toBeEdited -> toBeEdited.data.setBoolean( MIGRATED, migrated ) )
             .refresh( RefreshMode.ALL )
             .build();
         ApplicationHelper.runAsAdmin( () -> this.nodeService.update( params ) );

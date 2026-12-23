@@ -48,7 +48,7 @@ record PreparedApplication(AppInfo appInfo, Map<String, ByteSource> schemaResour
         }
         catch ( Exception e )
         {
-            throw new ApplicationInstallException( "Cannot install application", e );
+            throw new ApplicationInstallException( "Cannot install application: " + ApplicationHelper.rootMessage( e ), e );
         }
 
         if ( appInfo.system )
@@ -92,7 +92,7 @@ record PreparedApplication(AppInfo appInfo, Map<String, ByteSource> schemaResour
         }
         catch ( Exception e )
         {
-            throw new ApplicationInstallException( "Cannot install application", e );
+            throw new ApplicationInstallException( "Cannot install application: " + ApplicationHelper.rootMessage( e ), e );
         }
 
         // what both the descriptor and the manifest declare must be the same: the application is rejected otherwise

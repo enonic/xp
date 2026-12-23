@@ -38,6 +38,10 @@ import com.enonic.xp.util.BinaryReference;
  * <p>
  * An application whose bundle cannot be prepared, or whose nodes cannot be written, is logged and left in system-repo for the next
  * run; nothing of it stays in the application repository. The {@code /applications} node is removed once it has no children left.
+ * <p>
+ * A run is recorded on the application repository, see {@link ApplicationRepoService#markMigrated}: cleared while the run moves
+ * applications, set once it is over, whether every application made it or not. The other cluster nodes wait for the record
+ * before they install the stored applications, see {@link ApplicationRepoInitializer}.
  */
 public final class ApplicationRepoMigrator
 {
@@ -63,12 +67,29 @@ public final class ApplicationRepoMigrator
         final Nodes legacyNodes = legacyContext().callWith( this::findLegacyApplicationNodes );
         if ( legacyNodes == null )
         {
+            if ( !repoService.isMigrated() )
+            {
+                repoService.markMigrated( true );
+            }
             return;
         }
 
         LOG.info( "Migrating [{}] applications from {} in {} to {}", legacyNodes.getSize(), LEGACY_APPLICATIONS_PATH,
                   SystemConstants.SYSTEM_REPO_ID, ApplicationRepoConstants.APP_REPO_ID );
 
+        repoService.markMigrated( false );
+        try
+        {
+            migrate( legacyNodes );
+        }
+        finally
+        {
+            repoService.markMigrated( true );
+        }
+    }
+
+    private void migrate( final Nodes legacyNodes )
+    {
         final List<ApplicationKey> failed = new ArrayList<>();
         for ( final Node legacyNode : legacyNodes )
         {

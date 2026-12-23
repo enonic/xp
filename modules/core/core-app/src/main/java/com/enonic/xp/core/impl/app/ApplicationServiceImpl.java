@@ -272,11 +272,16 @@ public final class ApplicationServiceImpl
                 this.eventPublisher.publish( ApplicationClusterEvents.stop( key ) );
             }
 
-            doStopApplication( key );
+            this.registry.stop( key );
 
             if ( global )
             {
                 this.repoService.updateStartedState( key, false );
+            }
+            this.eventPublisher.publish( ApplicationEvents.stopped( key ) );
+
+            if ( global )
+            {
                 this.eventPublisher.publish( ApplicationClusterEvents.stopped( key ) );
                 this.applicationAuditLogSupport.stopApplication( key );
             }

@@ -40,8 +40,8 @@ public class ApplicationRepoServiceActivator
      * The application repository is created, the applications persisted in system-repo by an earlier version are moved into it,
      * and only then is the repository service published: the application service, which installs the stored applications, finds
      * them all in the repository. The migration runs on the master every time, so that it picks up what was loaded from an older dump
-     * (the framework restarts after a load) and retries what failed before. Its first run is recorded on the repository, see
-     * {@link ApplicationRepoService#markMigrated()}: the other cluster nodes wait for it in {@link ApplicationRepoInitializer}, so
+     * (the framework restarts after a load) and retries what failed before. Each run is recorded on the repository, see
+     * {@link ApplicationRepoService#markMigrated}: the other cluster nodes wait for it in {@link ApplicationRepoInitializer}, so
      * that none of them installs the stored applications while the master is still moving them.
      */
     @Activate
@@ -57,10 +57,6 @@ public class ApplicationRepoServiceActivator
         if ( indexService.isMaster() )
         {
             new ApplicationRepoMigrator( nodeService, applicationRepoService, eventPublisher ).migrate();
-            if ( !applicationRepoService.isMigrated() )
-            {
-                applicationRepoService.markMigrated();
-            }
         }
         service = context.registerService( ApplicationRepoService.class, applicationRepoService, null );
     }

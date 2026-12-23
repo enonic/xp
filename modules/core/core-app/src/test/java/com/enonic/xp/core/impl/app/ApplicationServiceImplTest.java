@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -314,11 +315,20 @@ class ApplicationServiceImplTest
         // started before the filter excluded it: stopped cluster-wide from this node, and not started here again
         when( appFilterService.accept( applicationKey ) ).thenReturn( false );
         assertTrue( this.service.getInstalledApplication( applicationKey ).isStarted() );
+        final List<Boolean> startedWhenStoppedEventPublished = new ArrayList<>();
+        doAnswer( invocation -> {
+            if ( new ApplicationEventMatcher( ApplicationEvents.stopped( applicationKey ) ).matches( invocation.getArgument( 0 ) ) )
+            {
+                startedWhenStoppedEventPublished.add( this.service.getInstalledApplication( applicationKey ).isStarted() );
+            }
+            return null;
+        } ).when( this.eventPublisher ).publish( any() );
 
         this.service.stopApplication( applicationKey );
 
         assertNotEquals( Bundle.ACTIVE, bundle.getState() );
         assertFalse( this.service.getInstalledApplication( applicationKey ).isStarted() );
+        assertEquals( List.of( false ), startedWhenStoppedEventPublished );
         verify( this.repoService ).updateStartedState( applicationKey, false );
         verify( this.eventPublisher ).publish( argThat( new ApplicationEventMatcher( ApplicationClusterEvents.stop( applicationKey ) ) ) );
         assertThatThrownBy( () -> this.service.startApplication( applicationKey ) ).isInstanceOf( ApplicationBundleException.class );
@@ -1390,7 +1400,8 @@ class ApplicationServiceImplTest
 
         assertThatThrownBy(
             () -> this.service.installGlobalApplication( InstallGlobalApplicationParams.create().byteSource( byteSource ).build() ) )
-            .isInstanceOf( ApplicationInstallException.class );
+            .isInstanceOf( ApplicationInstallException.class )
+            .hasMessage( "Cannot install application: Not a valid application." );
     }
 
     @Test

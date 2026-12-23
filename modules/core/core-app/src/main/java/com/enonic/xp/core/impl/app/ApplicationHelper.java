@@ -468,6 +468,20 @@ public final class ApplicationHelper
     }
 
     /**
+     * The message of the innermost cause of a failure, or the name of its class when it has none: what tells a user what went wrong.
+     */
+    static String rootMessage( final Throwable e )
+    {
+        Throwable cause = e;
+        while ( cause.getCause() != null )
+        {
+            cause = cause.getCause();
+        }
+        final String message = cause.getMessage();
+        return message != null ? message : cause.getClass().getSimpleName();
+    }
+
+    /**
      * The time the application was last installed or created, or its schema, descriptor or icon last changed, whichever is
      * later: kept on the application node, the node's own timestamp standing in for a node written without it.
      */

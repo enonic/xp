@@ -159,10 +159,12 @@ class ApplicationRepoMigratorTest
     {
         assertFalse( repoService.isMigrated() );
 
-        repoService.markMigrated();
-
+        repoService.markMigrated( true );
         assertTrue( repoService.isMigrated() );
         assertEquals( 0, repoService.getApplications().getSize() );
+
+        repoService.markMigrated( false );
+        assertFalse( repoService.isMigrated() );
     }
 
     @Test
@@ -248,6 +250,7 @@ class ApplicationRepoMigratorTest
 
         assertEquals( List.of( "install", "start" ), eventSubTypes( "goodapp" ) );
         assertTrue( eventSubTypes( "wrongkindapp" ).isEmpty() );
+        assertTrue( repoService.isMigrated() );
     }
 
     // left by a run that failed after writing the new nodes: replaced as a whole on the next run
@@ -288,6 +291,7 @@ class ApplicationRepoMigratorTest
         assertTrue( ctxAppRepo().callWith(
             () -> nodeService.findByParent( FindNodesByParentParams.create().parentPath( NodePath.ROOT ).build() ).getNodeIds().isEmpty() ) );
         assertTrue( publishedEvents.isEmpty() );
+        assertTrue( repoService.isMigrated() );
     }
 
     /**

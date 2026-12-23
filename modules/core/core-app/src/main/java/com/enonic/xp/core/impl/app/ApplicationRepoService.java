@@ -79,13 +79,14 @@ public interface ApplicationRepoService
     Node updateStartedState( ApplicationKey applicationKey, boolean started );
 
     /**
-     * {@code true} once {@link #markMigrated()} was called on this repository: the applications persisted by an earlier version
-     * were moved into it, see {@link ApplicationRepoMigrator}.
+     * {@code true} when no migration from the legacy repository is under way: the applications persisted by an earlier version were
+     * moved into this repository, see {@link ApplicationRepoMigrator}. {@code false} on a repository no migration has run on, and
+     * while one runs.
      */
     boolean isMigrated();
 
     /**
-     * Records on the repository that the migration from the legacy repository has run.
+     * Records on the repository whether the migration from the legacy repository is done, see {@link #isMigrated()}.
      */
-    void markMigrated();
+    void markMigrated( boolean migrated );
 }

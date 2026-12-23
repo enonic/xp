@@ -67,7 +67,7 @@ final class AppSchemaValidator
             }
             catch ( Exception e )
             {
-                errors.add( String.format( "%s: %s", path, rootMessage( e ) ) );
+                errors.add( String.format( "%s: %s", path, ApplicationHelper.rootMessage( e ) ) );
             }
         } );
 
@@ -136,17 +136,5 @@ final class AppSchemaValidator
         {
             throw new UncheckedIOException( e );
         }
-    }
-
-    // the parsers wrap the cause of a failure, whose message names the property or value at fault
-    private static String rootMessage( final Throwable e )
-    {
-        Throwable cause = e;
-        while ( cause.getCause() != null )
-        {
-            cause = cause.getCause();
-        }
-        final String message = cause.getMessage();
-        return message != null ? message : cause.getClass().getSimpleName();
     }
 }
