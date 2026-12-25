@@ -160,17 +160,21 @@ public class ScriptRuntimeImpl
         {
             LOG.warn( "Error while running disposers for {}", key, e );
         }
-        if ( removed.executor instanceof Closeable )
+        close( key, removed.executor );
+        close( key, removed.executor.getServiceRegistry() );
+    }
+
+    private static void close( final ApplicationKey key, final Object resource )
+    {
+        if ( resource instanceof Closeable closeable )
         {
             try
             {
-                ( (Closeable) removed.executor ).close();
+                closeable.close();
             }
             catch ( Exception e )
             {
-                // teardown must finish even if a context refuses to close — an escaping exception
-                // here would abort the OSGi service-tracker callback that drives app stop
-                LOG.warn( "Could not close Script Executor for {}", key, e );
+                LOG.warn( "Could not close {} for {}", resource.getClass().getName(), key, e );
             }
         }
     }

@@ -27,6 +27,7 @@ import com.enonic.xp.resource.ResourceNotFoundException;
 import com.enonic.xp.resource.ResourceService;
 import com.enonic.xp.script.impl.AppNotRegisteredException;
 import com.enonic.xp.script.impl.executor.ScriptExecutor;
+import com.enonic.xp.script.impl.service.ServiceRegistry;
 import com.enonic.xp.script.runtime.BootstrapParams;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -321,11 +322,13 @@ class ScriptRuntimeImplTest
     }
 
     @Test
-    void invalidate_runsDisposersBeforeClosingTheExecutor()
+    void invalidate_runsDisposersThenClosesTheExecutorAndItsServices()
         throws Exception
     {
         final ScriptExecutor closeableExecutor =
             mock( ScriptExecutor.class, withSettings().extraInterfaces( Closeable.class ) );
+        final ServiceRegistry services = mock( ServiceRegistry.class, withSettings().extraInterfaces( Closeable.class ) );
+        when( closeableExecutor.getServiceRegistry() ).thenReturn( services );
         when( scriptExecutorFactory.apply( APP ) ).thenReturn( closeableExecutor );
 
         final ScriptRuntimeImpl runtime = new ScriptRuntimeImpl( scriptExecutorFactory, key -> incarnation );
@@ -333,9 +336,10 @@ class ScriptRuntimeImplTest
 
         runtime.invalidate( APP );
 
-        final InOrder inOrder = Mockito.inOrder( closeableExecutor );
+        final InOrder inOrder = Mockito.inOrder( closeableExecutor, services );
         inOrder.verify( closeableExecutor ).runDisposers();
         inOrder.verify( (Closeable) closeableExecutor ).close();
+        inOrder.verify( (Closeable) services ).close();
     }
 
     @Test
