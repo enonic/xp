@@ -78,7 +78,8 @@ public class ImportHandler
         {
             paramsBuilder.versionAttributesResolver( VersionAttributesResolver.of( toAttributes( versionAttributes.getMap() ) ) );
         }
-        final NodeImportResult nodeImportResult = this.context.getService( ExportService.class ).get().importNodes( paramsBuilder.build() );
+        final NodeImportResult nodeImportResult =
+            context.withService( ExportService.class, service -> service.importNodes( paramsBuilder.build() ) );
         return new NodeImportResultMapper( nodeImportResult );
     }
 
@@ -147,7 +148,7 @@ public class ImportHandler
 
     private VirtualFile toVirtualFile( final ResourceKey resourceKey )
     {
-        return context.getService( ResourceService.class ).get().getVirtualFile( resourceKey );
+        return context.withService( ResourceService.class, service -> service.getVirtualFile( resourceKey ) );
     }
 
     @Override

@@ -15,13 +15,18 @@ import com.enonic.xp.util.BinaryReferences;
 public final class RemoveAttachmentHandler
     implements ScriptBean
 {
-    private ContentService contentService;
+    private BeanContext beanContext;
 
     private String key;
 
     private String[] names;
 
     public void execute()
+    {
+        beanContext.withService( ContentService.class, this::doExecute );
+    }
+
+    private Content doExecute( final ContentService contentService )
     {
         UpdateContentParams updateContent = new UpdateContentParams();
         if ( !this.key.startsWith( "/" ) )
@@ -30,13 +35,13 @@ public final class RemoveAttachmentHandler
         }
         else
         {
-            final Content contentByPath = this.contentService.getByPath( ContentPath.from( key ) );
+            final Content contentByPath = contentService.getByPath( ContentPath.from( key ) );
             updateContent.contentId( contentByPath.getId() );
         }
 
         BinaryReferences binaryRefs = Arrays.stream( this.names ).map( BinaryReference::from ).collect( BinaryReferences.collector() );
         updateContent.removeAttachments( binaryRefs );
-        contentService.update( updateContent );
+        return contentService.update( updateContent );
     }
 
     public void setKey( final String key )
@@ -52,7 +57,7 @@ public final class RemoveAttachmentHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
+        this.beanContext = context;
     }
 
 }

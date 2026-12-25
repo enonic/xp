@@ -12,7 +12,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class ImageUrlHandler
     implements ScriptBean
 {
-    private PortalUrlService urlService;
+    private BeanContext beanContext;
 
     private String id;
 
@@ -41,7 +41,7 @@ public final class ImageUrlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlService = context.getService( PortalUrlService.class ).get();
+        this.beanContext = context;
     }
 
     public void setId( final String id )
@@ -127,6 +127,6 @@ public final class ImageUrlHandler
             this.queryParams.forEach( params::param );
         }
 
-        return this.urlService.imageUrl( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.imageUrl( params ) );
     }
 }

@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.app;
 
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
@@ -14,14 +13,13 @@ public final class GetApplicationHandler
 {
     private String key;
 
-    private Supplier<ApplicationService> applicationServiceSupplier;
-
+    private BeanContext beanContext;
 
     public ApplicationMapper execute()
     {
-        return Optional.ofNullable( applicationServiceSupplier.get().get( ApplicationKey.from( key ) ) )
-            .map( ApplicationMapper::new )
-            .orElse( null );
+        final var application =
+            beanContext.withService( ApplicationService.class, service -> service.get( ApplicationKey.from( key ) ) );
+        return Optional.ofNullable( application ).map( ApplicationMapper::new ).orElse( null );
     }
 
     public void setKey( final String key )
@@ -29,10 +27,9 @@ public final class GetApplicationHandler
         this.key = key;
     }
 
-
     @Override
     public void initialize( final BeanContext context )
     {
-        applicationServiceSupplier = context.getService( ApplicationService.class );
+        this.beanContext = context;
     }
 }

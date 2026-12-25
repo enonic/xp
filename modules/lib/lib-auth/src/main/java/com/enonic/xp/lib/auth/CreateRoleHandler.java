@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.lib.common.PrincipalMapper;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
@@ -13,7 +11,7 @@ import com.enonic.xp.security.SecurityService;
 public final class CreateRoleHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private String name;
 
@@ -38,17 +36,18 @@ public final class CreateRoleHandler
 
     public PrincipalMapper createRole()
     {
-        final Role role = this.securityService.get().createRole( CreateRoleParams.create().
+        final CreateRoleParams params = CreateRoleParams.create().
             roleKey( PrincipalKey.ofRole( name ) ).
             displayName( this.displayName != null ? this.displayName : this.name ).
             description( this.description ).
-            build() );
+            build();
+        final Role role = beanContext.withService( SecurityService.class, service -> service.createRole( params ) );
         return new PrincipalMapper( role );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

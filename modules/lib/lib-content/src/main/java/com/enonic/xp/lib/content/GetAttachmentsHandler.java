@@ -4,6 +4,7 @@ import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentNotFoundException;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.lib.content.mapper.AttachmentsMapper;
 
 public final class GetAttachmentsHandler
@@ -12,7 +13,7 @@ public final class GetAttachmentsHandler
     private String key;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         if ( this.key == null || this.key.isEmpty() )
         {
@@ -20,19 +21,19 @@ public final class GetAttachmentsHandler
         }
         if ( this.key.startsWith( "/" ) )
         {
-            return getByPath( ContentPath.from( this.key ) );
+            return getByPath( contentService, ContentPath.from( this.key ) );
         }
         else
         {
-            return getById( ContentId.from( this.key ) );
+            return getById( contentService, ContentId.from( this.key ) );
         }
     }
 
-    private AttachmentsMapper getByPath( final ContentPath key )
+    private AttachmentsMapper getByPath( final ContentService contentService, final ContentPath key )
     {
         try
         {
-            return convert( this.contentService.getByPath( key ) );
+            return convert( contentService.getByPath( key ) );
         }
         catch ( final ContentNotFoundException e )
         {
@@ -40,11 +41,11 @@ public final class GetAttachmentsHandler
         }
     }
 
-    private AttachmentsMapper getById( final ContentId key )
+    private AttachmentsMapper getById( final ContentService contentService, final ContentId key )
     {
         try
         {
-            return convert( this.contentService.getById( key ) );
+            return convert( contentService.getById( key ) );
         }
         catch ( final ContentNotFoundException e )
         {

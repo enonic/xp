@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.app;
 
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.app.ApplicationDescriptorService;
 import com.enonic.xp.app.ApplicationKey;
@@ -14,14 +13,13 @@ public final class GetApplicationDescriptorHandler
 {
     private String key;
 
-    private Supplier<ApplicationDescriptorService> applicationDescriptorServiceSupplier;
-
+    private BeanContext beanContext;
 
     public ApplicationDescriptorMapper execute()
     {
-        return Optional.ofNullable( applicationDescriptorServiceSupplier.get().get( ApplicationKey.from( key ) ) )
-            .map( ApplicationDescriptorMapper::new )
-            .orElse( null );
+        final var descriptor =
+            beanContext.withService( ApplicationDescriptorService.class, service -> service.get( ApplicationKey.from( key ) ) );
+        return Optional.ofNullable( descriptor ).map( ApplicationDescriptorMapper::new ).orElse( null );
     }
 
     public void setKey( final String key )
@@ -29,10 +27,9 @@ public final class GetApplicationDescriptorHandler
         this.key = key;
     }
 
-
     @Override
     public void initialize( final BeanContext context )
     {
-        applicationDescriptorServiceSupplier = context.getService( ApplicationDescriptorService.class );
+        this.beanContext = context;
     }
 }

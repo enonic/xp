@@ -4,6 +4,7 @@ import java.time.Instant;
 
 import com.enonic.xp.audit.AuditLogId;
 import com.enonic.xp.audit.AuditLogIds;
+import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.audit.AuditLogUri;
 import com.enonic.xp.audit.AuditLogUris;
 import com.enonic.xp.audit.FindAuditLogParams;
@@ -36,7 +37,7 @@ public class FindAuditLogHandler
     private AuditLogUris objectUris;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final AuditLogService auditLogService )
     {
         final FindAuditLogParams params = FindAuditLogParams.
             create().

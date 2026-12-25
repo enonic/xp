@@ -21,7 +21,6 @@ import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskProgressReporterContext;
-import com.enonic.xp.task.TaskService;
 
 public class SnapshotTaskHandler
     implements ScriptBean
@@ -33,9 +32,7 @@ public class SnapshotTaskHandler
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
         DateTimeFormatter.ofPattern( "yyyy-MM-dd'T'HH-mm-ss.SSS'z'" ).withZone( ZoneOffset.UTC );
 
-    private SnapshotService snapshotService;
-
-    private TaskService taskService;
+    private BeanContext beanContext;
 
     private String snapshotName;
 
@@ -60,7 +57,7 @@ public class SnapshotTaskHandler
 
     public void execute()
     {
-        TaskUtils.checkAlreadySubmitted( taskService.getTaskInfo( taskId ), taskService.getAllTasks() );
+        TaskUtils.checkAlreadySubmitted( beanContext, taskId );
 
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
 
@@ -71,7 +68,8 @@ public class SnapshotTaskHandler
 
         LOG.info( "Creating snapshot: {}", resolvedName );
 
-        final SnapshotResult result = snapshotService.snapshot( snapshotParams );
+        final SnapshotResult result =
+            beanContext.withService( SnapshotService.class, service -> service.snapshot( snapshotParams ) );
 
         LOG.info( "Snapshot completed with state: {}", result.getState() );
 
@@ -93,7 +91,6 @@ public class SnapshotTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.snapshotService = context.getService( SnapshotService.class ).get();
-        this.taskService = context.getService( TaskService.class ).get();
+        this.beanContext = context;
     }
 }

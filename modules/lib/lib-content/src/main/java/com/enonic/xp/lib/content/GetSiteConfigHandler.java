@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
@@ -25,7 +26,7 @@ public final class GetSiteConfigHandler
     private String applicationKey;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         validate();
         final Supplier<Site> siteSupplier;

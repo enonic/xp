@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.repo;
 
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.enonic.xp.index.ChildOrder;
@@ -30,7 +29,7 @@ public class CreateRepositoryHandler
 
     private boolean transientFlag;
 
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public void setRepositoryId( final String repositoryId )
     {
@@ -76,9 +75,8 @@ public class CreateRepositoryHandler
             transientFlag( transientFlag ).
             build();
 
-        final Repository repository = repositoryServiceSupplier.
-            get().
-            createRepository( createRepositoryParams );
+        final Repository repository =
+            beanContext.withService( RepositoryService.class, service -> service.createRepository( createRepositoryParams ) );
 
         return new RepositoryMapper( repository );
     }
@@ -113,6 +111,6 @@ public class CreateRepositoryHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

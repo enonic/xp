@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.portal.url;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import com.enonic.xp.portal.url.PortalScope;
 import com.enonic.xp.portal.url.PortalUrlService;
@@ -16,7 +15,7 @@ import com.enonic.xp.script.serializer.MapSerializable;
 public final class ProcessHtmlPartsHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String value;
 
@@ -31,7 +30,7 @@ public final class ProcessHtmlPartsHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public void setValue( final String value )
@@ -61,13 +60,13 @@ public final class ProcessHtmlPartsHandler
 
     public MapSerializable process()
     {
-        return new ProcessedHtmlMapper( urlServiceSupplier.get()
-                                            .processHtmlParts( ProcessHtmlPartsParams.create()
-                                                                   .value( this.value )
-                                                                   .scope( this.scope )
-                                                                   .imageSrcWidth( this.imageSrcWidth )
-                                                                   .imageWidths( this.imageWidths )
-                                                                   .imageSizes( this.imageSizes )
-                                                                   .build() ) );
+        final ProcessHtmlPartsParams params = ProcessHtmlPartsParams.create()
+                                                  .value( this.value )
+                                                  .scope( this.scope )
+                                                  .imageSrcWidth( this.imageSrcWidth )
+                                                  .imageWidths( this.imageWidths )
+                                                  .imageSizes( this.imageSizes )
+                                                  .build();
+        return new ProcessedHtmlMapper( beanContext.withService( PortalUrlService.class, service -> service.processHtmlParts( params ) ) );
     }
 }

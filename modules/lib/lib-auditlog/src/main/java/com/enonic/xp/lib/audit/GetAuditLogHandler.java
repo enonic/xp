@@ -2,6 +2,7 @@ package com.enonic.xp.lib.audit;
 
 import com.enonic.xp.audit.AuditLog;
 import com.enonic.xp.audit.AuditLogId;
+import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.lib.audit.mapper.AuditLogMapper;
 
 public class GetAuditLogHandler
@@ -10,9 +11,9 @@ public class GetAuditLogHandler
     private AuditLogId id;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final AuditLogService auditLogService )
     {
-        final AuditLog auditLog = this.auditLogService.get( id );
+        final AuditLog auditLog = auditLogService.get( id );
         return auditLog == null ? null : new AuditLogMapper( auditLog );
     }
 

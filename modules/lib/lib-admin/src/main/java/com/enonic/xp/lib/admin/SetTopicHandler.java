@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.admin;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import com.enonic.xp.admin.event.AdminEventHub;
 import com.enonic.xp.admin.event.SetTopicParams;
@@ -15,7 +14,7 @@ import com.enonic.xp.security.PrincipalKeys;
 public final class SetTopicHandler
     implements ScriptBean
 {
-    private Supplier<AdminEventHub> adminEventHub;
+    private BeanContext beanContext;
 
     private ApplicationKey applicationKey;
 
@@ -35,12 +34,12 @@ public final class SetTopicHandler
 
     public String execute()
     {
-        return this.adminEventHub.get()
-            .setTopic( SetTopicParams.create()
-                           .owner( this.applicationKey )
-                           .name( this.name )
-                           .allow( PrincipalKeys.from( this.allow.stream().map( PrincipalKey::from ).toList() ) )
-                           .build() );
+        final SetTopicParams params = SetTopicParams.create()
+                                          .owner( this.applicationKey )
+                                          .name( this.name )
+                                          .allow( PrincipalKeys.from( this.allow.stream().map( PrincipalKey::from ).toList() ) )
+                                          .build();
+        return beanContext.withService( AdminEventHub.class, service -> service.setTopic( params ) );
     }
 
     @Override
@@ -49,6 +48,6 @@ public final class SetTopicHandler
         // the owner half of the canonical topic name comes from the bean context, never from
         // script input: an application cannot register, or later address, another's topic
         this.applicationKey = context.getApplicationKey();
-        this.adminEventHub = context.getService( AdminEventHub.class );
+        this.beanContext = context;
     }
 }

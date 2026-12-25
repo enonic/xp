@@ -1,6 +1,7 @@
 package com.enonic.xp.lib.project;
 
 import com.enonic.xp.project.ProjectName;
+import com.enonic.xp.project.ProjectService;
 
 public final class DeleteProjectHandler
     extends BaseProjectHandler
@@ -8,9 +9,9 @@ public final class DeleteProjectHandler
     private ProjectName id;
 
     @Override
-    protected Boolean doExecute()
+    protected Boolean doExecute( final ProjectService projectService )
     {
-        return this.projectService.get().delete( this.id );
+        return projectService.delete( this.id );
     }
 
     public void setId( final String value )

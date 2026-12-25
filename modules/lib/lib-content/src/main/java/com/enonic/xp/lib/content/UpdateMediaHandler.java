@@ -6,6 +6,7 @@ import java.util.List;
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.content.Content;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.UpdateMediaParams;
 import com.enonic.xp.image.FocalPoint;
 import com.enonic.xp.lib.content.mapper.ContentMapper;
@@ -32,10 +33,10 @@ public class UpdateMediaHandler
     private List<String> tags;
 
     @Override
-    protected ContentMapper doExecute()
+    protected ContentMapper doExecute( final ContentService contentService )
     {
         final UpdateMediaParams params = new UpdateMediaParams();
-        params.content( getContentId( this.key ) );
+        params.content( getContentId( contentService, this.key ) );
         params.name( name );
         params.byteSource( data );
         if ( focalX != null || focalY != null )
@@ -48,7 +49,7 @@ public class UpdateMediaHandler
         params.copyright( copyright );
         params.tags( tags );
 
-        final Content result = this.contentService.update( params );
+        final Content result = contentService.update( params );
         return new ContentMapper( result );
     }
 

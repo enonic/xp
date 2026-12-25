@@ -3,6 +3,7 @@ package com.enonic.xp.lib.scheduler;
 import com.google.common.base.Preconditions;
 
 import com.enonic.xp.scheduler.ScheduledJobName;
+import com.enonic.xp.scheduler.SchedulerService;
 
 public final class DeleteScheduledJobHandler
     extends BaseSchedulerHandler
@@ -10,9 +11,9 @@ public final class DeleteScheduledJobHandler
     private ScheduledJobName name;
 
     @Override
-    protected Boolean doExecute()
+    protected Boolean doExecute( final SchedulerService schedulerService )
     {
-        return this.schedulerService.get().delete( name );
+        return schedulerService.delete( name );
     }
 
     @Override

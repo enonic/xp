@@ -29,7 +29,7 @@ public final class ContextHandlerBean
 
     private Supplier<Context> context;
 
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     public Object run( final ContextRunParams params )
     {
@@ -101,10 +101,9 @@ public final class ContextHandlerBean
         AuthenticationInfo authInfo = this.context.get().getAuthInfo();
         if ( username != null )
         {
-            authInfo = runAsAuthenticated( () -> this.securityService.get()
-                .authenticate(
-                    new VerifiedUsernameAuthToken( idProvider == null ? IdProviderKey.system() : IdProviderKey.from( idProvider ),
-                                                   username ) ) );
+            final VerifiedUsernameAuthToken token =
+                new VerifiedUsernameAuthToken( idProvider == null ? IdProviderKey.system() : IdProviderKey.from( idProvider ), username );
+            authInfo = runAsAuthenticated( () -> beanContext.withService( SecurityService.class, service -> service.authenticate( token ) ) );
         }
         if ( principals != null )
         {
@@ -149,6 +148,6 @@ public final class ContextHandlerBean
     public void initialize( final BeanContext context )
     {
         this.context = context.getBinding( Context.class );
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

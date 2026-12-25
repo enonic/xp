@@ -1,6 +1,10 @@
 package com.enonic.xp.script.impl.bean;
 
+import java.util.function.Function;
 import java.util.function.Supplier;
+
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.resource.ResourceKey;
@@ -30,6 +34,13 @@ public final class BeanContextImpl
     public <T> Supplier<T> getService( final Class<T> type )
     {
         return this.executor.getServiceRegistry().getService( type );
+    }
+
+    @Override
+    @NullMarked
+    public <T, R extends @Nullable Object> R withService( final Class<T> type, final Function<? super T, ? extends R> action )
+    {
+        return this.executor.getServiceRegistry().getService( type ).withService( action );
     }
 
     @Override

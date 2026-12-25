@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.security.IdProviderKey;
@@ -13,7 +11,7 @@ import com.enonic.xp.security.SecurityService;
 public final class FindPrincipalsHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private PrincipalType type;
 
@@ -102,7 +100,8 @@ public final class FindPrincipalsHandler
         query.size( this.count );
         query.searchText( this.searchText );
 
-        final PrincipalQueryResult result = this.securityService.get().query( query.build() );
+        final PrincipalQueryResult result =
+            beanContext.withService( SecurityService.class, service -> service.query( query.build() ) );
 
         return new PrincipalsResultMapper( result.getPrincipals(), result.getTotalSize() );
     }
@@ -110,6 +109,6 @@ public final class FindPrincipalsHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

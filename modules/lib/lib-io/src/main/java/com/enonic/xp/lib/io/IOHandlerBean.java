@@ -84,8 +84,7 @@ public final class IOHandlerBean
     public ResourceMapper getResource( final Object key )
     {
         final ResourceKey resourceKey = toResourceKey( key );
-        final ResourceService service = this.context.getService( ResourceService.class ).get();
-        return new ResourceMapper( service.getResource( resourceKey ) );
+        return new ResourceMapper( context.withService( ResourceService.class, service -> service.getResource( resourceKey ) ) );
     }
 
     private CharSource toCharSource( final Object value )

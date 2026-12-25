@@ -12,6 +12,7 @@ import com.enonic.xp.project.CreateProjectParams;
 import com.enonic.xp.project.Project;
 import com.enonic.xp.project.ProjectName;
 import com.enonic.xp.project.ProjectPermissions;
+import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.script.ScriptValue;
 import com.enonic.xp.site.SiteConfig;
 import com.enonic.xp.site.SiteConfigs;
@@ -39,13 +40,13 @@ public final class CreateProjectHandler
     private boolean publicRead;
 
     @Override
-    protected ProjectMapper doExecute()
+    protected ProjectMapper doExecute( final ProjectService projectService )
     {
         final CreateProjectParams params = createProjectParams();
-        final Project project = this.projectService.get().create( params );
+        final Project project = projectService.create( params );
 
         final ProjectPermissions modifiedPermissions = this.permissions != null
-            ? this.projectService.get().modifyPermissions( this.id, this.permissions )
+            ? projectService.modifyPermissions( this.id, this.permissions )
             : ProjectPermissions.create().build();
 
         return ProjectMapper.create()

@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import org.jspecify.annotations.NullMarked;
 
 import com.enonic.xp.app.ApplicationKey;
@@ -13,7 +11,7 @@ import com.enonic.xp.security.token.ScopeService;
 public final class HasScopeHandler
     implements ScriptBean
 {
-    private Supplier<ScopeService> scopeService;
+    private BeanContext beanContext;
 
     private ApplicationKey application;
 
@@ -26,18 +24,18 @@ public final class HasScopeHandler
 
     public boolean hasScope()
     {
-        return this.scopeService.get().hasScope( this.application, this.scope );
+        return beanContext.withService( ScopeService.class, service -> service.hasScope( this.application, this.scope ) );
     }
 
     public String insufficientScopeChallenge()
     {
-        return this.scopeService.get().insufficientScopeChallenge( this.scope );
+        return beanContext.withService( ScopeService.class, service -> service.insufficientScopeChallenge( this.scope ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.scopeService = context.getService( ScopeService.class );
+        this.beanContext = context;
         this.application = context.getApplicationKey();
     }
 }

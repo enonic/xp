@@ -95,5 +95,7 @@ public abstract class AbstractNodeHandler
             nodeService = val;
             return (B) this;
         }
+
+        public abstract AbstractNodeHandler build();
     }
 }

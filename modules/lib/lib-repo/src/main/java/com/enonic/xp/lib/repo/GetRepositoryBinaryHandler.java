@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.repo;
 
-import java.util.function.Supplier;
-
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.repository.RepositoryId;
@@ -18,7 +16,7 @@ public class GetRepositoryBinaryHandler
 
     private BinaryReference binaryReference;
 
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public void setRepositoryId( final String repositoryId )
     {
@@ -32,14 +30,12 @@ public class GetRepositoryBinaryHandler
 
     public ByteSource execute()
     {
-        final RepositoryService repositoryService = repositoryServiceSupplier.get();
-
-        return repositoryService.getBinary( repositoryId, binaryReference );
+        return beanContext.withService( RepositoryService.class, service -> service.getBinary( repositoryId, binaryReference ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

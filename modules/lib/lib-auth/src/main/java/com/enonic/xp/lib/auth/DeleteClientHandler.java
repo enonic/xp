@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import org.jspecify.annotations.NullMarked;
 
 import com.enonic.xp.script.bean.BeanContext;
@@ -13,7 +11,7 @@ import com.enonic.xp.security.SecurityService;
 public final class DeleteClientHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private String idProvider;
 
@@ -31,12 +29,12 @@ public final class DeleteClientHandler
 
     public boolean deleteClient()
     {
-        return securityService.get().deleteClient( IdProviderKey.from( idProvider ), id );
+        return beanContext.withService( SecurityService.class, service -> service.deleteClient( IdProviderKey.from( idProvider ), id ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

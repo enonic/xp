@@ -8,19 +8,40 @@ import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentNotFoundException;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.ContentVersionId;
 import com.enonic.xp.content.ValidationError;
 import com.enonic.xp.content.ValidationErrorCode;
 import com.enonic.xp.content.ValidationErrors;
 import com.enonic.xp.data.PropertyPath;
+import com.enonic.xp.lib.content.mapper.ContentMapper;
+import com.enonic.xp.resource.ResourceKey;
 import com.enonic.xp.script.ScriptValue;
+import com.enonic.xp.testing.mock.MockBeanContext;
 import com.enonic.xp.util.BinaryReference;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.when;
 
 class GetContentHandlerTest
     extends BaseContentHandlerTest
 {
+    @Test
+    void serviceCanBeRegisteredAfterInitialization()
+    {
+        final var context = new MockBeanContext( ResourceKey.from( "myapp:/test" ) );
+        final var handler = new GetContentHandler();
+        handler.initialize( context );
+
+        final Content content = TestDataFixtures.newContent();
+        when( contentService.getById( content.getId() ) ).thenReturn( content );
+        context.addService( ContentService.class, contentService );
+        handler.setKey( content.getId().toString() );
+
+        assertThat( handler.execute() ).isInstanceOf( ContentMapper.class );
+    }
+
     @Test
     void testExample()
     {

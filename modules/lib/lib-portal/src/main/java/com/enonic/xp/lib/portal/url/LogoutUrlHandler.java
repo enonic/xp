@@ -2,7 +2,6 @@ package com.enonic.xp.lib.portal.url;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.portal.url.IdentityUrlParams;
@@ -16,7 +15,7 @@ import com.enonic.xp.security.auth.AuthenticationInfo;
 public final class LogoutUrlHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String redirect;
 
@@ -27,7 +26,7 @@ public final class LogoutUrlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public LogoutUrlHandler setRedirect( final String redirect )
@@ -59,7 +58,7 @@ public final class LogoutUrlHandler
             this.queryParams.forEach( params::param );
         }
 
-        return this.urlServiceSupplier.get().identityUrl( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.identityUrl( params ) );
     }
 
     private IdProviderKey retrieveIdProviderKey()

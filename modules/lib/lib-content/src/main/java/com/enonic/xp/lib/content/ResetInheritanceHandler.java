@@ -1,34 +1,24 @@
 package com.enonic.xp.lib.content;
 
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.enonic.xp.content.ContentInheritType;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.ResetContentInheritParams;
 import com.enonic.xp.content.SyncContentService;
 import com.enonic.xp.project.ProjectName;
-import com.enonic.xp.script.bean.BeanContext;
 
 import static java.util.Objects.requireNonNull;
 
 public class ResetInheritanceHandler
     extends BaseContextHandler
 {
-    private Supplier<SyncContentService> syncContentService;
-
     private String key;
 
     private String projectName;
 
     private List<String> inherit;
-
-    @Override
-    public void initialize( final BeanContext context )
-    {
-        super.initialize( context );
-        this.syncContentService = context.getService( SyncContentService.class );
-    }
 
     public void setKey( final String key )
     {
@@ -46,18 +36,20 @@ public class ResetInheritanceHandler
     }
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         validate();
 
-        syncContentService.get()
-            .resetInheritance( ResetContentInheritParams.create()
-                                   .contentId( getContentId( this.key ) )
-                                   .projectName( ProjectName.from( projectName ) )
-                                   .inherit( inherit.stream().map( ContentInheritType::valueOf ).collect( Collectors.toSet() ) )
-                                   .build() );
+        final ResetContentInheritParams params = ResetContentInheritParams.create()
+            .contentId( getContentId( contentService, this.key ) )
+            .projectName( ProjectName.from( projectName ) )
+            .inherit( inherit.stream().map( ContentInheritType::valueOf ).collect( Collectors.toSet() ) )
+            .build();
 
-        return null;
+        return beanContext.withService( SyncContentService.class, service -> {
+            service.resetInheritance( params );
+            return null;
+        } );
     }
 
     private void validate()

@@ -12,6 +12,7 @@ import com.enonic.xp.scheduler.CreateScheduledJobParams;
 import com.enonic.xp.scheduler.ScheduleCalendar;
 import com.enonic.xp.scheduler.ScheduledJob;
 import com.enonic.xp.scheduler.ScheduledJobName;
+import com.enonic.xp.scheduler.SchedulerService;
 import com.enonic.xp.script.ScriptValue;
 import com.enonic.xp.security.PrincipalKey;
 
@@ -33,10 +34,10 @@ public final class CreateScheduledJobHandler
     private PrincipalKey user;
 
     @Override
-    protected ScheduledJobMapper doExecute()
+    protected ScheduledJobMapper doExecute( final SchedulerService schedulerService )
     {
         final CreateScheduledJobParams params = createParams();
-        final ScheduledJob scheduledJob = this.schedulerService.get().create( params );
+        final ScheduledJob scheduledJob = schedulerService.create( params );
 
         return ScheduledJobMapper.from( scheduledJob );
     }

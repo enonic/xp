@@ -15,7 +15,6 @@ import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskProgressReporterContext;
-import com.enonic.xp.task.TaskService;
 
 /**
  * The {@code com.enonic.xp.app.system:dump} task: dumps all or the named repositories to {@code $XP_HOME/data/dump/<name>}.
@@ -24,9 +23,7 @@ import com.enonic.xp.task.TaskService;
 public class DumpTaskHandler
     implements ScriptBean
 {
-    private DumpService dumpService;
-
-    private TaskService taskService;
+    private BeanContext beanContext;
 
     private String name;
 
@@ -72,18 +69,19 @@ public class DumpTaskHandler
 
     public void execute()
     {
-        TaskUtils.checkAlreadySubmitted( taskService.getTaskInfo( taskId ), taskService.getAllTasks() );
+        TaskUtils.checkAlreadySubmitted( beanContext, taskId );
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
 
-        final SystemDumpResult result = dumpService.dump( SystemDumpParams.create()
-                                                              .dumpName( name )
-                                                              .includeBinaries( true )
-                                                              .includeVersions( includeVersions )
-                                                              .maxAge( maxAge )
-                                                              .maxVersions( maxVersions )
-                                                              .repositories( repositoryIds( repositories ) )
-                                                              .listener( new SystemDumpListenerImpl( progressReporter ) )
-                                                              .build() );
+        final SystemDumpParams params = SystemDumpParams.create()
+                                            .dumpName( name )
+                                            .includeBinaries( true )
+                                            .includeVersions( includeVersions )
+                                            .maxAge( maxAge )
+                                            .maxVersions( maxVersions )
+                                            .repositories( repositoryIds( repositories ) )
+                                            .listener( new SystemDumpListenerImpl( progressReporter ) )
+                                            .build();
+        final SystemDumpResult result = beanContext.withService( DumpService.class, service -> service.dump( params ) );
 
         progressReporter.progress( ProgressReportParams.create( SystemDumpResultJson.from( result ).toString() ).build() );
     }
@@ -98,7 +96,6 @@ public class DumpTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.dumpService = context.getService( DumpService.class ).get();
-        this.taskService = context.getService( TaskService.class ).get();
+        this.beanContext = context;
     }
 }

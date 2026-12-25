@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.repo;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
@@ -19,7 +17,7 @@ public class DeleteBranchHandler
 
     private String repoId;
 
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public void setRepoId( final String repoId )
     {
@@ -39,9 +37,8 @@ public class DeleteBranchHandler
     private BranchMapper doDeleteBranch()
     {
         final DeleteBranchParams deleteBranchParams = DeleteBranchParams.from( branchId );
-        final Branch deletedBranch = repositoryServiceSupplier.
-            get().
-            deleteBranch( deleteBranchParams );
+        final Branch deletedBranch =
+            beanContext.withService( RepositoryService.class, service -> service.deleteBranch( deleteBranchParams ) );
 
         return new BranchMapper( deletedBranch );
     }
@@ -61,6 +58,6 @@ public class DeleteBranchHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

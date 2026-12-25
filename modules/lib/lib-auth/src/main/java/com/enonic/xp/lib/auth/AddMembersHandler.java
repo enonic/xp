@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.auth;
 
 import java.util.Objects;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import com.enonic.xp.script.bean.BeanContext;
@@ -15,7 +14,7 @@ public final class AddMembersHandler
 {
     private PrincipalKey principalKey;
 
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private PrincipalKey[] members;
 
@@ -31,15 +30,22 @@ public final class AddMembersHandler
 
     public void addMembers()
     {
-        for ( final PrincipalKey key : this.members )
+        if ( this.members.length == 0 )
         {
-            this.securityService.get().addRelationship( PrincipalRelationship.from( this.principalKey ).to( key ) );
+            return;
         }
+        beanContext.withService( SecurityService.class, service -> {
+            for ( final PrincipalKey key : this.members )
+            {
+                service.addRelationship( PrincipalRelationship.from( this.principalKey ).to( key ) );
+            }
+            return null;
+        } );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

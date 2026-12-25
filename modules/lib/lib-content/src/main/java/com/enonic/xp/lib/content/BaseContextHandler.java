@@ -10,16 +10,16 @@ import com.enonic.xp.script.bean.ScriptBean;
 public abstract class BaseContextHandler
     implements ScriptBean
 {
-    protected ContentService contentService;
+    protected BeanContext beanContext;
 
     public final Object execute()
     {
-        return this.doExecute();
+        return beanContext.withService( ContentService.class, this::doExecute );
     }
 
-    protected abstract Object doExecute();
+    protected abstract Object doExecute( ContentService contentService );
 
-    protected ContentId getContentId( final String key )
+    protected ContentId getContentId( final ContentService contentService, final String key )
     {
         if ( key == null || key.isEmpty() )
         {
@@ -41,6 +41,6 @@ public abstract class BaseContextHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
+        this.beanContext = context;
     }
 }

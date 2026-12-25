@@ -2,7 +2,6 @@ package com.enonic.xp.lib.auth;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.convert.Converters;
 import com.enonic.xp.lib.common.PrincipalMapper;
@@ -18,7 +17,7 @@ import com.enonic.xp.security.UpdateGroupParams;
 public final class ModifyGroupHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private ScriptValue editor;
 
@@ -43,7 +42,12 @@ public final class ModifyGroupHandler
 
     public PrincipalMapper modifyGroup()
     {
-        final Optional<Group> existingGroup = this.securityService.get().getGroup( principalKey );
+        return beanContext.withService( SecurityService.class, this::doModifyGroup );
+    }
+
+    private PrincipalMapper doModifyGroup( final SecurityService securityService )
+    {
+        final Optional<Group> existingGroup = securityService.getGroup( principalKey );
 
         if ( existingGroup.isPresent() )
         {
@@ -52,7 +56,7 @@ public final class ModifyGroupHandler
                 editor( this::newGroupEditor ).
                 build();
 
-            return new PrincipalMapper( this.securityService.get().updateGroup( params ) );
+            return new PrincipalMapper( securityService.updateGroup( params ) );
         }
         return null;
     }
@@ -84,6 +88,6 @@ public final class ModifyGroupHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

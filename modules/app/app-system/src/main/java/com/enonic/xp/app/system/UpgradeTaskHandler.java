@@ -17,7 +17,7 @@ import com.enonic.xp.task.TaskProgressReporterContext;
 public class UpgradeTaskHandler
     implements ScriptBean
 {
-    private DumpService dumpService;
+    private BeanContext beanContext;
 
     private String name;
 
@@ -31,8 +31,8 @@ public class UpgradeTaskHandler
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
         final UpgradeListenerImpl listener = new UpgradeListenerImpl( progressReporter );
 
-        final DumpUpgradeResult result =
-            dumpService.upgrade( SystemDumpUpgradeParams.create().dumpName( name ).upgradeListener( listener ).build() );
+        final SystemDumpUpgradeParams params = SystemDumpUpgradeParams.create().dumpName( name ).upgradeListener( listener ).build();
+        final DumpUpgradeResult result = beanContext.withService( DumpService.class, service -> service.upgrade( params ) );
         listener.finished();
 
         progressReporter.progress( ProgressReportParams.create( SystemDumpUpgradeResultJson.from( result ).toString() ).build() );
@@ -41,6 +41,6 @@ public class UpgradeTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.dumpService = context.getService( DumpService.class ).get();
+        this.beanContext = context;
     }
 }

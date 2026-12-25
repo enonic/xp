@@ -1,5 +1,6 @@
 package com.enonic.xp.lib.content;
 
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.GetContentVersionsParams;
 import com.enonic.xp.content.GetContentVersionsResult;
 import com.enonic.xp.lib.content.mapper.ContentVersionsMapper;
@@ -14,9 +15,10 @@ public final class GetVersionsHandler
     private String cursor;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
-        final GetContentVersionsParams.Builder paramsBuilder = GetContentVersionsParams.create().contentId( getContentId( this.key ) );
+        final GetContentVersionsParams.Builder paramsBuilder =
+            GetContentVersionsParams.create().contentId( getContentId( contentService, this.key ) );
 
         if ( count != null )
         {

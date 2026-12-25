@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.auth;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import com.enonic.xp.query.expr.ConstraintExpr;
 import com.enonic.xp.query.expr.OrderExpr;
@@ -16,7 +15,7 @@ import com.enonic.xp.security.UserQueryResult;
 public final class FindUsersHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private int start = 0;
 
@@ -71,8 +70,7 @@ public final class FindUsersHandler
             queryExpr( queryExpr ).
             build();
 
-        final UserQueryResult result = this.securityService.get().
-            query( userQuery );
+        final UserQueryResult result = beanContext.withService( SecurityService.class, service -> service.query( userQuery ) );
 
         return new PrincipalsResultMapper( result.getUsers(), result.getTotalSize(), this.includeProfile );
     }
@@ -80,6 +78,6 @@ public final class FindUsersHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

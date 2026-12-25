@@ -11,6 +11,7 @@ import com.google.common.io.Files;
 import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentAlreadyExistsException;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.CreateMediaParams;
 import com.enonic.xp.image.FocalPoint;
 import com.enonic.xp.lib.content.mapper.ContentMapper;
@@ -41,7 +42,7 @@ public final class CreateMediaHandler
     private Supplier<String> idGenerator = () -> Long.toString( ThreadLocalRandom.current().nextLong( Long.MAX_VALUE ) );
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         String name = this.name;
         Content result = null;
@@ -52,11 +53,11 @@ public final class CreateMediaHandler
             final CreateMediaParams params = createParams( name );
             try
             {
-                result = this.contentService.create( params );
+                result = contentService.create( params );
             }
             catch ( ContentAlreadyExistsException e )
             {
-                name = generateUniqueContentName( this.idGenerator, parent, this.name );
+                name = generateUniqueContentName( contentService, parent, this.name );
             }
         }
         return new ContentMapper( result );
@@ -154,10 +155,10 @@ public final class CreateMediaHandler
         return params;
     }
 
-    protected String generateUniqueContentName( final Supplier<String> idGenerator, final ContentPath parent, final String baseName )
+    protected String generateUniqueContentName( final ContentService contentService, final ContentPath parent, final String baseName )
     {
         String name = baseName;
-        while ( this.contentService.contentExists( ContentPath.from( parent, name ) ) )
+        while ( contentService.contentExists( ContentPath.from( parent, name ) ) )
         {
             final String randomId = idGenerator.get();
             if ( baseName.contains( "." ) )

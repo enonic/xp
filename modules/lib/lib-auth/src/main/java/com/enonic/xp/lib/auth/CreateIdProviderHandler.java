@@ -3,7 +3,6 @@ package com.enonic.xp.lib.auth;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertyTree;
@@ -24,7 +23,7 @@ import com.enonic.xp.security.acl.IdProviderAccessControlList;
 public final class CreateIdProviderHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private String key;
 
@@ -71,7 +70,8 @@ public final class CreateIdProviderHandler
             .permissions( buildPermissions() )
             .build();
 
-        final IdProvider idProvider = this.securityService.get().createIdProvider( params );
+        final IdProvider idProvider =
+            beanContext.withService( SecurityService.class, service -> service.createIdProvider( params ) );
         return new IdProviderMapper( idProvider );
     }
 
@@ -121,6 +121,6 @@ public final class CreateIdProviderHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

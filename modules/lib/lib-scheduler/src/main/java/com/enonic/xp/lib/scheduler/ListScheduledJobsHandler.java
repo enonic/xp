@@ -5,14 +5,15 @@ import java.util.stream.Collectors;
 
 import com.enonic.xp.lib.scheduler.mapper.ScheduledJobMapper;
 import com.enonic.xp.scheduler.ScheduledJob;
+import com.enonic.xp.scheduler.SchedulerService;
 
 public final class ListScheduledJobsHandler
     extends BaseSchedulerHandler
 {
     @Override
-    protected List<ScheduledJobMapper> doExecute()
+    protected List<ScheduledJobMapper> doExecute( final SchedulerService schedulerService )
     {
-        final List<ScheduledJob> scheduledJobs = this.schedulerService.get().list();
+        final List<ScheduledJob> scheduledJobs = schedulerService.list();
 
         return scheduledJobs.stream().
             map( ScheduledJobMapper::from ).

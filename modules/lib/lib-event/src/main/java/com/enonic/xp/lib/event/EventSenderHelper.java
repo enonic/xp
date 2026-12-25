@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.event;
 
 import java.util.Map;
-import java.util.function.Supplier;
 
 import com.enonic.xp.event.Event;
 import com.enonic.xp.event.EventPublisher;
@@ -14,7 +13,7 @@ public final class EventSenderHelper
 {
     private static final String CUSTOM_PREFIX = "custom.";
 
-    private Supplier<EventPublisher> publisher;
+    private BeanContext beanContext;
 
     private String type;
 
@@ -25,7 +24,7 @@ public final class EventSenderHelper
     @Override
     public void initialize( final BeanContext context )
     {
-        this.publisher = context.getService( EventPublisher.class );
+        this.beanContext = context;
         this.distributed = false;
     }
 
@@ -60,6 +59,9 @@ public final class EventSenderHelper
             }
         }
 
-        this.publisher.get().publish( builder.build() );
+        beanContext.withService( EventPublisher.class, publisher -> {
+            publisher.publish( builder.build() );
+            return null;
+        } );
     }
 }

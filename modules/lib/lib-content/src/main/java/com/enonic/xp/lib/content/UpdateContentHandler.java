@@ -5,6 +5,7 @@ import java.util.Map;
 
 import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentEditor;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.EditableContent;
 import com.enonic.xp.content.UpdateContentParams;
 import com.enonic.xp.convert.Converters;
@@ -23,14 +24,14 @@ public final class UpdateContentHandler
     private boolean requireValid = true;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         final UpdateContentParams params = new UpdateContentParams();
-        params.contentId( getContentId( this.key ) );
+        params.contentId( getContentId( contentService, this.key ) );
         params.editor( newContentEditor() );
         params.requireValid( this.requireValid );
 
-        final Content result = this.contentService.update( params );
+        final Content result = contentService.update( params );
         return new ContentMapper( result );
     }
 

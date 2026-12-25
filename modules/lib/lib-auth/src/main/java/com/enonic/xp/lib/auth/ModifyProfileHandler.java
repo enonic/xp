@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.auth;
 
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.data.PropertySet;
 import com.enonic.xp.data.PropertyTree;
@@ -20,7 +19,7 @@ import com.enonic.xp.security.User;
 public final class ModifyProfileHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private PrincipalKey key;
 
@@ -45,8 +44,12 @@ public final class ModifyProfileHandler
 
     public PropertyTreeMapper execute()
     {
-        final Optional<User> user = this.securityService.get().
-            getUser( this.key );
+        return beanContext.withService( SecurityService.class, this::doModifyProfile );
+    }
+
+    private PropertyTreeMapper doModifyProfile( final SecurityService securityService )
+    {
+        final Optional<User> user = securityService.getUser( this.key );
 
         if ( user.isPresent() )
         {
@@ -55,7 +58,7 @@ public final class ModifyProfileHandler
                 editor( this::newProfileEditor ).
                 build();
 
-            final User updatedUser = this.securityService.get().updateUser( params );
+            final User updatedUser = securityService.updateUser( params );
             final PropertyTree updatedProfile = updatedUser.getProfile();
             return createPropertyTreeMapper( updatedProfile, false );
         }
@@ -116,6 +119,6 @@ public final class ModifyProfileHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

@@ -22,7 +22,6 @@ import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskProgressReporterContext;
-import com.enonic.xp.task.TaskService;
 
 /**
  * The {@code com.enonic.xp.app.system:reindex} task: rebuilds the search index of a repository from storage. Runs as a
@@ -33,11 +32,7 @@ public class ReindexTaskHandler
 {
     private static final ObjectMapper MAPPER = ObjectMapperHelper.create();
 
-    private IndexService indexService;
-
-    private RepositoryService repositoryService;
-
-    private TaskService taskService;
+    private BeanContext beanContext;
 
     private String repository;
 
@@ -69,13 +64,13 @@ public class ReindexTaskHandler
 
     public void execute()
     {
-        TaskUtils.checkAlreadySubmitted( taskService.getTaskInfo( taskId ), taskService.getAllTasks() );
+        TaskUtils.checkAlreadySubmitted( beanContext, taskId );
 
         final RepositoryId repositoryId = RepositoryId.from( repository );
         final Branches reindexBranches;
         if ( branches == null || branches.isEmpty() )
         {
-            final Repository repo = repositoryService.get( repositoryId );
+            final Repository repo = beanContext.withService( RepositoryService.class, service -> service.get( repositoryId ) );
             if ( repo == null )
             {
                 throw new IllegalArgumentException( "Repository [" + repositoryId + "] not found" );
@@ -88,12 +83,13 @@ public class ReindexTaskHandler
         }
 
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
-        final ReindexResult result = indexService.reindex( ReindexParams.create()
-                                                               .repositoryId( repositoryId )
-                                                               .setBranches( reindexBranches )
-                                                               .initialize( initialize )
-                                                               .listener( new ReindexListenerImpl( progressReporter ) )
-                                                               .build() );
+        final ReindexParams params = ReindexParams.create()
+                                         .repositoryId( repositoryId )
+                                         .setBranches( reindexBranches )
+                                         .initialize( initialize )
+                                         .listener( new ReindexListenerImpl( progressReporter ) )
+                                         .build();
+        final ReindexResult result = beanContext.withService( IndexService.class, service -> service.reindex( params ) );
 
         final ObjectNode json = MAPPER.createObjectNode();
         json.put( "repositoryId", result.getRepositoryId().toString() );
@@ -115,8 +111,6 @@ public class ReindexTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.indexService = context.getService( IndexService.class ).get();
-        this.repositoryService = context.getService( RepositoryService.class ).get();
-        this.taskService = context.getService( TaskService.class ).get();
+        this.beanContext = context;
     }
 }

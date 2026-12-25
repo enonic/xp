@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.auth;
 
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.lib.common.PrincipalMapper;
 import com.enonic.xp.script.bean.BeanContext;
@@ -15,7 +14,7 @@ public final class GetPrincipalHandler
 {
     private PrincipalKey principalKey;
 
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     public void setPrincipalKey( final String principalKey )
     {
@@ -24,7 +23,8 @@ public final class GetPrincipalHandler
 
     public PrincipalMapper getPrincipal()
     {
-        final Optional<? extends Principal> principal = this.securityService.get().getPrincipal( this.principalKey );
+        final Optional<? extends Principal> principal =
+            beanContext.withService( SecurityService.class, service -> service.getPrincipal( this.principalKey ) );
         if ( principal.isPresent() )
         {
             return new PrincipalMapper( principal.get() );
@@ -35,6 +35,6 @@ public final class GetPrincipalHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

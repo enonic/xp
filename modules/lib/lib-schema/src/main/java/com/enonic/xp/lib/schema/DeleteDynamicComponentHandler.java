@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.schema;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.resource.DeleteDynamicComponentParams;
 import com.enonic.xp.resource.DynamicComponentType;
@@ -16,7 +14,7 @@ public final class DeleteDynamicComponentHandler
 
     private String type;
 
-    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
+    private BeanContext beanContext;
 
     public void setKey( final String key )
     {
@@ -36,12 +34,12 @@ public final class DeleteDynamicComponentHandler
         final DeleteDynamicComponentParams params =
             DeleteDynamicComponentParams.create().descriptorKey( descriptorKey ).type( dynamicComponentType ).build();
 
-        return dynamicSchemaServiceSupplier.get().deleteComponent( params );
+        return beanContext.withService( DynamicSchemaService.class, service -> service.deleteComponent( params ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
+        this.beanContext = context;
     }
 }

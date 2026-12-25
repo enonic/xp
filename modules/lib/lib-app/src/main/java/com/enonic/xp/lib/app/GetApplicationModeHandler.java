@@ -2,7 +2,6 @@ package com.enonic.xp.lib.app;
 
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
@@ -14,12 +13,13 @@ public final class GetApplicationModeHandler
 {
     private String key;
 
-    private Supplier<ApplicationService> applicationServiceSupplier;
-
+    private BeanContext beanContext;
 
     public String execute()
     {
-        return Optional.ofNullable( applicationServiceSupplier.get().getApplicationMode( ApplicationKey.from( key ) ) )
+        final var mode =
+            beanContext.withService( ApplicationService.class, service -> service.getApplicationMode( ApplicationKey.from( key ) ) );
+        return Optional.ofNullable( mode )
             .map( applicationMode -> applicationMode.toString().toLowerCase( Locale.ROOT ) )
             .orElse( null );
     }
@@ -29,10 +29,9 @@ public final class GetApplicationModeHandler
         this.key = key;
     }
 
-
     @Override
     public void initialize( final BeanContext context )
     {
-        applicationServiceSupplier = context.getService( ApplicationService.class );
+        this.beanContext = context;
     }
 }

@@ -35,7 +35,8 @@ public class ExportHandler
         {
             paramsBuilder.batchSize( batchSize );
         }
-        final NodeExportResult nodeImportResult = this.context.getService( ExportService.class ).get().exportNodes( paramsBuilder.build() );
+        final NodeExportResult nodeImportResult =
+            context.withService( ExportService.class, service -> service.exportNodes( paramsBuilder.build() ) );
         return new NodeExportResultMapper( nodeImportResult );
     }
 

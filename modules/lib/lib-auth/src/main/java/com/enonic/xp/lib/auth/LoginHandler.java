@@ -57,7 +57,7 @@ public final class LoginHandler
 
     private Set<String> tokenAudience = Set.of();
 
-    private Supplier<SecurityService> securityServiceSupplier;
+    private BeanContext beanContext;
 
     private Supplier<Context> context;
 
@@ -146,7 +146,8 @@ public final class LoginHandler
                 .build();
         }
 
-        AuthenticationInfo authInfo = authenticate( idp, restriction );
+        AuthenticationInfo authInfo =
+            beanContext.withService( SecurityService.class, service -> authenticate( service, idp, restriction ) );
 
         if ( authInfo.isAuthenticated() )
         {
@@ -210,7 +211,8 @@ public final class LoginHandler
         }
     }
 
-    private AuthenticationInfo authenticate( final IdProviderKey idp, final RoleRestriction restriction )
+    private AuthenticationInfo authenticate( final SecurityService securityService, final IdProviderKey idp,
+                                             final RoleRestriction restriction )
     {
         AuthenticationInfo authInfo = AuthenticationInfo.unAuthenticated();
 
@@ -219,7 +221,7 @@ public final class LoginHandler
             final AuthenticationToken authToken = this.skipAuth
                 ? new VerifiedEmailAuthToken( idp, this.user, restriction )
                 : new EmailPasswordAuthToken( idp, this.user, this.password, restriction );
-            authInfo = this.securityServiceSupplier.get().authenticate( authToken );
+            authInfo = securityService.authenticate( authToken );
         }
 
         if ( !authInfo.isAuthenticated() )
@@ -233,7 +235,7 @@ public final class LoginHandler
             {
                 authToken = new UsernamePasswordAuthToken( idp, this.user, this.password, restriction );
             }
-            authInfo = this.securityServiceSupplier.get().authenticate( authToken );
+            authInfo = securityService.authenticate( authToken );
         }
 
         return authInfo;
@@ -275,7 +277,7 @@ public final class LoginHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityServiceSupplier = context.getService( SecurityService.class );
+        this.beanContext = context;
         this.context = context.getBinding( Context.class );
         this.portalRequestSupplier = context.getBinding( PortalRequest.class );
     }

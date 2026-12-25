@@ -4,6 +4,7 @@ import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentNotFoundException;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.DeleteContentParams;
 
 public final class DeleteContentHandler
@@ -12,24 +13,24 @@ public final class DeleteContentHandler
     private String key;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         if ( this.key.startsWith( "/" ) )
         {
-            return deleteByPath( ContentPath.from( this.key ) );
+            return deleteByPath( contentService, ContentPath.from( this.key ) );
         }
         else
         {
-            return deleteById( ContentId.from( this.key ) );
+            return deleteById( contentService, ContentId.from( this.key ) );
         }
     }
 
-    private boolean deleteById( final ContentId id )
+    private boolean deleteById( final ContentService contentService, final ContentId id )
     {
         try
         {
-            final Content content = this.contentService.getById( id );
-            return deleteByPath( content.getPath() );
+            final Content content = contentService.getById( id );
+            return deleteByPath( contentService, content.getPath() );
         }
         catch ( final ContentNotFoundException e )
         {
@@ -37,19 +38,19 @@ public final class DeleteContentHandler
         }
     }
 
-    private boolean deleteByPath( final ContentPath path )
+    private boolean deleteByPath( final ContentService contentService, final ContentPath path )
     {
         final DeleteContentParams params = DeleteContentParams.create().
             contentPath( path ).
             build();
-        return doDelete( params );
+        return doDelete( contentService, params );
     }
 
-    private boolean doDelete( final DeleteContentParams params )
+    private boolean doDelete( final ContentService contentService, final DeleteContentParams params )
     {
         try
         {
-            return this.contentService.delete( params ) != null;
+            return contentService.delete( params ) != null;
         }
         catch ( final ContentNotFoundException e )
         {

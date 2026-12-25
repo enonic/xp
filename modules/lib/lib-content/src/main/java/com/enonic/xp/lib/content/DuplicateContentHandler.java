@@ -4,6 +4,7 @@ import java.util.Map;
 
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.DuplicateContentParams;
 import com.enonic.xp.lib.content.mapper.DuplicateContentsResultMapper;
 import com.enonic.xp.script.ScriptValue;
@@ -24,7 +25,7 @@ public class DuplicateContentHandler
     private String parentPath;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         return new DuplicateContentsResultMapper( contentService.duplicate( createDuplicateParams() ) );
     }

@@ -16,6 +16,7 @@ import com.enonic.xp.project.Project;
 import com.enonic.xp.project.ProjectEditor;
 import com.enonic.xp.project.ProjectName;
 import com.enonic.xp.project.ProjectPermissions;
+import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.script.ScriptValue;
 import com.enonic.xp.site.SiteConfig;
 import com.enonic.xp.site.SiteConfigs;
@@ -30,15 +31,15 @@ public final class ModifyProjectHandler
     private ScriptValue editor;
 
     @Override
-    protected ProjectMapper doExecute()
+    protected ProjectMapper doExecute( final ProjectService projectService )
     {
         final ModifyProjectParams params = ModifyProjectParams.create().name( this.id ).editor( newProjectEditor() ).build();
 
-        final Project project = this.projectService.get().modify( params );
+        final Project project = projectService.modify( params );
 
-        final boolean publicRead = this.projectService.get().getPublicRead( this.id );
+        final boolean publicRead = projectService.getPublicRead( this.id );
 
-        final ProjectPermissions projectPermissions = this.projectService.get().getPermissions( this.id );
+        final ProjectPermissions projectPermissions = projectService.getPermissions( this.id );
 
         return ProjectMapper.create().setProject( project ).setProjectPermissions( projectPermissions ).setPublicRead( publicRead ).build();
     }

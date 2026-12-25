@@ -4,6 +4,7 @@ import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentNotFoundException;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.lib.content.mapper.PermissionsMapper;
 
 public class GetPermissionsHandler
@@ -18,9 +19,9 @@ public class GetPermissionsHandler
     }
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
-        final Content content = getContent();
+        final Content content = getContent( contentService );
         if ( content != null )
         {
             return new PermissionsMapper( content.getPermissions() );
@@ -28,17 +29,17 @@ public class GetPermissionsHandler
         return null;
     }
 
-    private Content getContent()
+    private Content getContent( final ContentService contentService )
     {
         try
         {
             if ( this.key.startsWith( "/" ) )
             {
-                return this.contentService.getByPath( ContentPath.from( key ) );
+                return contentService.getByPath( ContentPath.from( key ) );
             }
             else
             {
-                return this.contentService.getById( ContentId.from( key ) );
+                return contentService.getById( ContentId.from( key ) );
             }
         }
         catch ( final ContentNotFoundException e )

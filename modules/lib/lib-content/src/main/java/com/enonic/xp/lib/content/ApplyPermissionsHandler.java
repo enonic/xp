@@ -29,9 +29,7 @@ public final class ApplyPermissionsHandler
 {
     private static final Logger LOG = LoggerFactory.getLogger( ApplyPermissionsHandler.class );
 
-    private ContentService contentService;
-
-    private SecurityService securityService;
+    private BeanContext beanContext;
 
     private String key;
 
@@ -100,17 +98,17 @@ public final class ApplyPermissionsHandler
 
     public ApplyPermissionsResultMapper execute()
     {
-        return doExecute();
-    }
-
-    private ApplyPermissionsResultMapper doExecute()
-    {
-        if ( !validPrincipals() )
+        if ( !beanContext.withService( SecurityService.class, this::validPrincipals ) )
         {
             throw new IllegalArgumentException( "Invalid principals" );
         }
 
-        final ContentId contentId = getContentId();
+        return beanContext.withService( ContentService.class, this::doExecute );
+    }
+
+    private ApplyPermissionsResultMapper doExecute( final ContentService contentService )
+    {
+        final ContentId contentId = getContentId( contentService );
 
         if ( contentId == null )
         {
@@ -125,13 +123,13 @@ public final class ApplyPermissionsHandler
                                                                                       .build() ) );
     }
 
-    private ContentId getContentId()
+    private ContentId getContentId( final ContentService contentService )
     {
         try
         {
             if ( this.key.startsWith( "/" ) )
             {
-                final Content content = this.contentService.getByPath( ContentPath.from( this.key ) );
+                final Content content = contentService.getByPath( ContentPath.from( this.key ) );
                 if ( content != null )
                 {
                     return content.getId();
@@ -150,12 +148,12 @@ public final class ApplyPermissionsHandler
         return null;
     }
 
-    private boolean validPrincipals()
+    private boolean validPrincipals( final SecurityService securityService )
     {
         boolean valid = true;
         for ( PrincipalKey principal : permissions.getAllPrincipals() )
         {
-            if ( !principalExists( principal ) )
+            if ( securityService.getPrincipal( principal ).isEmpty() )
             {
                 LOG.warn( "Principal not found: " + principal );
                 valid = false;
@@ -164,15 +162,9 @@ public final class ApplyPermissionsHandler
         return valid;
     }
 
-    private boolean principalExists( final PrincipalKey principal )
-    {
-        return securityService.getPrincipal( principal ).isPresent();
-    }
-
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
-        this.securityService = context.getService( SecurityService.class ).get();
+        this.beanContext = context;
     }
 }

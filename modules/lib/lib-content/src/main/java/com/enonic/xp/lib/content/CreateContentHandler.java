@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 
 import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.CreateContentParams;
 import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.lib.content.mapper.ContentMapper;
@@ -46,11 +47,11 @@ public final class CreateContentHandler
     private Map<String, Object> workflow;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         if ( nullToEmpty( this.name ).isBlank() && !nullToEmpty( this.displayName ).isBlank() && !nullToEmpty( this.parentPath ).isBlank() )
         {
-            this.name = generateUniqueContentName( ContentPath.from( this.parentPath ), this.displayName );
+            this.name = generateUniqueContentName( contentService, ContentPath.from( this.parentPath ), this.displayName );
         }
         if ( nullToEmpty( this.displayName ).isBlank() && !nullToEmpty( this.name ).isBlank() )
         {
@@ -58,7 +59,7 @@ public final class CreateContentHandler
         }
 
         final CreateContentParams params = createParams();
-        final Content result = this.contentService.create( params );
+        final Content result = contentService.create( params );
         return new ContentMapper( result );
     }
 
@@ -92,12 +93,12 @@ public final class CreateContentHandler
         return value != null ? ContentTypeName.from( value ) : null;
     }
 
-    private String generateUniqueContentName( final ContentPath parent, final String displayName )
+    private String generateUniqueContentName( final ContentService contentService, final ContentPath parent, final String displayName )
     {
         final String baseName = NamePrettyfier.create( displayName );
 
         String name = baseName;
-        while ( this.contentService.contentExists( ContentPath.from( parent, name ) ) )
+        while ( contentService.contentExists( ContentPath.from( parent, name ) ) )
         {
             final String randomId = this.idGenerator.get();
             name = NamePrettyfier.create( baseName + "-" + randomId );

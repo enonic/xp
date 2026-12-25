@@ -15,7 +15,7 @@ public final class GetAttachmentStreamHandler
     implements ScriptBean
 
 {
-    private ContentService contentService;
+    private BeanContext beanContext;
 
     private String key;
 
@@ -23,48 +23,28 @@ public final class GetAttachmentStreamHandler
 
     public ByteSource getStream()
     {
-        if ( this.key.startsWith( "/" ) )
-        {
-            return getByPath( ContentPath.from( this.key ) );
-        }
-        else
-        {
-            return getById( ContentId.from( this.key ) );
-        }
+        return beanContext.withService( ContentService.class, this::getAttachment );
     }
 
-    private ByteSource getByPath( final ContentPath key )
+    private ByteSource getAttachment( final ContentService contentService )
     {
         try
         {
-            return getAttachment( this.contentService.getByPath( key ), this.name );
+            final Content content = this.key.startsWith( "/" )
+                ? contentService.getByPath( ContentPath.from( key ) )
+                : contentService.getById( ContentId.from( key ) );
+
+            final Attachment attachment = content.getAttachments().byName( name );
+            if ( attachment == null )
+            {
+                return null;
+            }
+            return contentService.getBinary( content.getId(), attachment.getBinaryReference() );
         }
         catch ( final ContentNotFoundException e )
         {
             return null;
         }
-    }
-
-    private ByteSource getById( final ContentId key )
-    {
-        try
-        {
-            return getAttachment( this.contentService.getById( key ), this.name );
-        }
-        catch ( final ContentNotFoundException e )
-        {
-            return null;
-        }
-    }
-
-    private ByteSource getAttachment( final Content content, final String attachmentName )
-    {
-        final Attachment attachment = content.getAttachments().byName( attachmentName );
-        if ( attachment == null )
-        {
-            return null;
-        }
-        return this.contentService.getBinary( content.getId(), attachment.getBinaryReference() );
     }
 
     public void setKey( final String key )
@@ -80,7 +60,7 @@ public final class GetAttachmentStreamHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
+        this.beanContext = context;
     }
 
 }

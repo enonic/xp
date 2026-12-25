@@ -13,7 +13,6 @@ import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskProgressReporterContext;
-import com.enonic.xp.task.TaskService;
 
 /**
  * The {@code com.enonic.xp.app.system:load} task: loads a dump from {@code $XP_HOME/data/dump/<name>}, replacing the
@@ -22,9 +21,7 @@ import com.enonic.xp.task.TaskService;
 public class LoadTaskHandler
     implements ScriptBean
 {
-    private DumpService dumpService;
-
-    private TaskService taskService;
+    private BeanContext beanContext;
 
     private String name;
 
@@ -56,16 +53,17 @@ public class LoadTaskHandler
 
     public void execute()
     {
-        TaskUtils.checkAlreadySubmitted( taskService.getTaskInfo( taskId ), taskService.getAllTasks() );
+        TaskUtils.checkAlreadySubmitted( beanContext, taskId );
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
 
-        final SystemLoadResult result = dumpService.load( SystemLoadParams.create()
-                                                              .dumpName( name )
-                                                              .upgrade( upgrade )
-                                                              .repositories( DumpTaskHandler.repositoryIds( repositories ) )
-                                                              .includeVersions( true )
-                                                              .listener( new SystemLoadListenerImpl( progressReporter ) )
-                                                              .build() );
+        final SystemLoadParams params = SystemLoadParams.create()
+                                            .dumpName( name )
+                                            .upgrade( upgrade )
+                                            .repositories( DumpTaskHandler.repositoryIds( repositories ) )
+                                            .includeVersions( true )
+                                            .listener( new SystemLoadListenerImpl( progressReporter ) )
+                                            .build();
+        final SystemLoadResult result = beanContext.withService( DumpService.class, service -> service.load( params ) );
 
         progressReporter.progress( ProgressReportParams.create( SystemLoadResultJson.from( result ).toString() ).build() );
     }
@@ -73,7 +71,6 @@ public class LoadTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.dumpService = context.getService( DumpService.class ).get();
-        this.taskService = context.getService( TaskService.class ).get();
+        this.beanContext = context;
     }
 }

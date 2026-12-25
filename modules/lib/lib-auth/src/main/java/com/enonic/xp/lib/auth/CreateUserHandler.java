@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.lib.common.PrincipalMapper;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
@@ -14,7 +12,7 @@ import com.enonic.xp.security.User;
 public final class CreateUserHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private IdProviderKey idProviderKey;
 
@@ -53,19 +51,20 @@ public final class CreateUserHandler
 
     public PrincipalMapper createUser()
     {
-        final User user = this.securityService.get().createUser( CreateUserParams.create().
+        final CreateUserParams params = CreateUserParams.create().
             displayName( this.displayName != null ? this.displayName : this.name ).
             email( this.email ).
             login( this.name ).
             disabled( this.disabled ).
             userKey( PrincipalKey.ofUser( this.idProviderKey, this.name ) ).
-            build() );
+            build();
+        final User user = beanContext.withService( SecurityService.class, service -> service.createUser( params ) );
         return new PrincipalMapper( user );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

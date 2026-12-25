@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.portal.url;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import com.enonic.xp.portal.url.PortalUrlService;
 import com.enonic.xp.portal.url.ProcessHtmlParams;
@@ -11,7 +10,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class ProcessHtmlHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String urlType;
 
@@ -26,7 +25,7 @@ public final class ProcessHtmlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public ProcessHtmlHandler setUrlType( final String urlType )
@@ -67,6 +66,6 @@ public final class ProcessHtmlHandler
             .imageWidths( this.imageWidths )
             .imageSizes( this.imageSizes );
 
-        return this.urlServiceSupplier.get().processHtml( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.processHtml( params ) );
     }
 }

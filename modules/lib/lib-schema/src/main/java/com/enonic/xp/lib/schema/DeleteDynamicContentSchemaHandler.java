@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.schema;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.resource.DeleteDynamicContentSchemaParams;
 import com.enonic.xp.resource.DynamicContentSchemaType;
 import com.enonic.xp.resource.DynamicSchemaService;
@@ -19,7 +17,7 @@ public class DeleteDynamicContentSchemaHandler
 
     private String type;
 
-    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
+    private BeanContext beanContext;
 
     public void setName( final String name )
     {
@@ -53,12 +51,12 @@ public class DeleteDynamicContentSchemaHandler
         final DeleteDynamicContentSchemaParams params =
             DeleteDynamicContentSchemaParams.create().name( schemaName ).type( dynamicContentSchemaType ).build();
 
-        return dynamicSchemaServiceSupplier.get().deleteContentSchema( params );
+        return beanContext.withService( DynamicSchemaService.class, service -> service.deleteContentSchema( params ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
+        this.beanContext = context;
     }
 }

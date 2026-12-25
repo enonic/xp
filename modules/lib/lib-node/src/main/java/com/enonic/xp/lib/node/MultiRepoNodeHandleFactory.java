@@ -1,19 +1,18 @@
 package com.enonic.xp.lib.node;
 
 import com.enonic.xp.context.ContextAccessor;
-import com.enonic.xp.node.NodeService;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 
 public class MultiRepoNodeHandleFactory
     implements ScriptBean
 {
-    private NodeService nodeService;
+    private BeanContext beanContext;
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.nodeService = context.getService( NodeService.class ).get();
+        this.beanContext = context;
     }
 
     public MultiRepoNodeHandler create( final MultiRepoNodeHandleContext context )
@@ -21,7 +20,7 @@ public class MultiRepoNodeHandleFactory
         return MultiRepoNodeHandler.create().
             context( ContextAccessor.current() ).
             searchTargets( context.getSearchTargets() ).
-            nodeService( this.nodeService ).
+            beanContext( this.beanContext ).
             build();
     }
 }

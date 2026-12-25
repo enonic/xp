@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.security.PrincipalKey;
@@ -13,7 +11,7 @@ public final class DeletePrincipalHandler
 {
     private PrincipalKey principalKey;
 
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     public void setPrincipalKey( final String principalKey )
     {
@@ -29,8 +27,10 @@ public final class DeletePrincipalHandler
 
         try
         {
-            this.securityService.get().deletePrincipal( this.principalKey );
-            return true;
+            return beanContext.withService( SecurityService.class, service -> {
+                service.deletePrincipal( this.principalKey );
+                return true;
+            } );
         }
         catch ( PrincipalNotFoundException e )
         {
@@ -41,6 +41,6 @@ public final class DeletePrincipalHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

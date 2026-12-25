@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.repo;
 
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.enonic.xp.lib.repo.mapper.RepositoryMapper;
@@ -12,12 +11,11 @@ import com.enonic.xp.script.bean.ScriptBean;
 public class ListRepositoriesHandler
     implements ScriptBean
 {
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public List<RepositoryMapper> execute()
     {
-        return repositoryServiceSupplier.get().
-            list().
+        return beanContext.withService( RepositoryService.class, RepositoryService::list ).
             stream().
             map( RepositoryMapper::new ).
             collect( Collectors.toList() );
@@ -26,6 +24,6 @@ public class ListRepositoriesHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

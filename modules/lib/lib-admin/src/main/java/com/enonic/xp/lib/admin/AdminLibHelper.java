@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.admin;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.portal.url.GenerateUrlParams;
 import com.enonic.xp.portal.url.PortalUrlService;
@@ -13,12 +11,12 @@ import com.enonic.xp.server.VersionInfo;
 public final class AdminLibHelper
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> portalUrlServiceSupplier;
+    private BeanContext beanContext;
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.portalUrlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public String getInstallation()
@@ -36,7 +34,7 @@ public final class AdminLibHelper
         final GenerateUrlParams params = new GenerateUrlParams();
         params.url( "/admin/" + ApplicationKey.from( application ) + "/" + toolName );
 
-        return this.portalUrlServiceSupplier.get().generateUrl( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.generateUrl( params ) );
     }
 
     public String getHomeToolUrl( final String urlType )
@@ -45,6 +43,6 @@ public final class AdminLibHelper
         params.url( "/admin" );
         params.type( urlType );
 
-        return this.portalUrlServiceSupplier.get().generateUrl( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.generateUrl( params ) );
     }
 }

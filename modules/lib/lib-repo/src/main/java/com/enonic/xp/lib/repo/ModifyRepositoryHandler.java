@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.repo;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.lib.repo.mapper.RepositoryMapper;
 import com.enonic.xp.lib.value.ScriptValueTranslator;
@@ -22,7 +20,7 @@ public class ModifyRepositoryHandler
 
     private ScriptValue editor;
 
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public void setId( final String id )
     {
@@ -38,11 +36,12 @@ public class ModifyRepositoryHandler
     {
         final RepositoryId repositoryId = RepositoryId.from( id );
 
-        final UpdateRepositoryParams updateRepositoryParams = UpdateRepositoryParams.create().
+        final UpdateRepositoryParams params = UpdateRepositoryParams.create().
             repositoryId( repositoryId ).
             editor( this::editRepository ).
             build();
-        return new RepositoryMapper( repositoryServiceSupplier.get().updateRepository( updateRepositoryParams ) );
+        final var repository = beanContext.withService( RepositoryService.class, service -> service.updateRepository( params ) );
+        return new RepositoryMapper( repository );
     }
 
     private void editRepository( EditableRepository target )
@@ -72,6 +71,6 @@ public class ModifyRepositoryHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

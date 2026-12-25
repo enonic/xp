@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.event;
 
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
@@ -11,14 +10,14 @@ import com.enonic.xp.script.event.ScriptEventManager;
 public final class EventListenerHelper
     implements ScriptBean
 {
-    private Supplier<ScriptEventManager> manager;
+    private BeanContext beanContext;
 
     private ScriptEventListenerBuilder builder;
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.manager = context.getService( ScriptEventManager.class );
+        this.beanContext = context;
         this.builder = new ScriptEventListenerBuilder();
         this.builder.application( context.getApplicationKey() );
     }
@@ -40,6 +39,9 @@ public final class EventListenerHelper
 
     public void register()
     {
-        this.manager.get().add( this.builder.build() );
+        beanContext.withService( ScriptEventManager.class, manager -> {
+            manager.add( this.builder.build() );
+            return null;
+        } );
     }
 }

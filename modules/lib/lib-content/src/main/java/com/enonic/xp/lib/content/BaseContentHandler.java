@@ -12,7 +12,6 @@ import com.enonic.xp.content.ValidationErrors;
 import com.enonic.xp.content.WorkflowInfo;
 import com.enonic.xp.convert.Converters;
 import com.enonic.xp.data.PropertyTree;
-import com.enonic.xp.form.PropertyTreeMarshallerService;
 import com.enonic.xp.lib.content.deserializer.AttachmentsDeserializer;
 import com.enonic.xp.lib.content.deserializer.ContentDataDeserializer;
 import com.enonic.xp.lib.content.deserializer.PageDeserializer;
@@ -24,10 +23,7 @@ import com.enonic.xp.page.Page;
 import com.enonic.xp.region.Component;
 import com.enonic.xp.region.Regions;
 import com.enonic.xp.schema.content.ContentTypeName;
-import com.enonic.xp.schema.content.ContentTypeService;
-import com.enonic.xp.schema.mixin.MixinService;
 import com.enonic.xp.script.bean.BeanContext;
-import com.enonic.xp.site.CmsService;
 import com.enonic.xp.util.BinaryReferences;
 
 import static java.util.Objects.requireNonNull;
@@ -42,14 +38,7 @@ public abstract class BaseContentHandler
     {
         super.initialize( context );
 
-        final ContentTypeService contentTypeService = context.getService( ContentTypeService.class ).get();
-        final MixinService mixinService = context.getService( MixinService.class ).get();
-        final CmsService cmsService = context.getService( CmsService.class ).get();
-        final PropertyTreeMarshallerService propertyTreeMarshallerService = context.getService( PropertyTreeMarshallerService.class ).get();
-
-        final PropertyTreeTranslator translator =
-            new PropertyTreeTranslator( contentTypeService, mixinService, cmsService, propertyTreeMarshallerService,
-                                        this::strictContentValidation );
+        final PropertyTreeTranslator translator = new PropertyTreeTranslator( context, this::strictContentValidation );
 
         this.contentDataDeserializer =
             new ContentDataDeserializer( translator, new SiteConfigDeserializer( translator ), new WorkflowDeserializer(),

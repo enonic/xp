@@ -13,7 +13,7 @@ import static java.util.Objects.requireNonNullElse;
 public final class AttachmentUrlHandler
     implements ScriptBean
 {
-    private PortalUrlService urlService;
+    private BeanContext beanContext;
 
     private String id;
 
@@ -38,7 +38,7 @@ public final class AttachmentUrlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlService = context.getService( PortalUrlService.class ).get();
+        this.beanContext = context;
     }
 
     public void setId( final String id )
@@ -112,6 +112,6 @@ public final class AttachmentUrlHandler
             this.queryParams.forEach( params::param );
         }
 
-        return urlService.attachmentUrl( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.attachmentUrl( params ) );
     }
 }
