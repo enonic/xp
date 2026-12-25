@@ -2,6 +2,7 @@ package com.enonic.xp.core.impl.app.config;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -10,7 +11,9 @@ import org.osgi.framework.AllServiceListener;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.BundleEvent;
+import org.osgi.framework.BundleException;
 import org.osgi.framework.Constants;
+import org.osgi.framework.FrameworkEvent;
 import org.osgi.framework.InvalidSyntaxException;
 import org.osgi.framework.ServiceEvent;
 import org.osgi.framework.ServiceReference;
@@ -21,6 +24,7 @@ import com.enonic.xp.core.impl.app.ApplicationRegistry;
 import com.enonic.xp.core.impl.app.BundleBasedTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.mockito.Mockito.mock;
@@ -110,6 +114,35 @@ class ApplicationConfigInvalidatorTest
         assertIterableEquals( Collections.emptyList(), getManagedServiceReferences( bundleContext, nonAppName ),
                               "Must be no ManagedService for nonApp bundle" );
 
+        service.deactivate();
+    }
+
+    @Test
+    void aFailedStartCleansUpTheListenerAfterTheApplicationContextIsInvalidated()
+        throws Exception
+    {
+        final BundleContext context = getBundleContext();
+        final var service = new ApplicationConfigInvalidator( context, mock( ApplicationRegistry.class ) );
+        service.activate();
+
+        final Bundle bundle = deploy( "broken", newBundle( "broken", true ).setHeader( Constants.BUNDLE_ACTIVATOR, "MissingActivator" ) );
+        final var uninstalled = new CompletableFuture<Void>();
+        context.addFrameworkListener( event -> {
+            if ( event.getType() == FrameworkEvent.ERROR )
+            {
+                uninstalled.completeExceptionally( event.getThrowable() );
+            }
+        } );
+        context.addBundleListener( event -> {
+            if ( event.getType() == BundleEvent.UNINSTALLED && event.getBundle() == bundle )
+            {
+                uninstalled.complete( null );
+            }
+        } );
+
+        assertThatThrownBy( bundle::start ).isInstanceOf( BundleException.class );
+        bundle.uninstall();
+        uninstalled.get( 5, TimeUnit.SECONDS );
         service.deactivate();
     }
 

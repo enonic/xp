@@ -42,7 +42,7 @@ public class ApplicationConfigInvalidator
                     return null;
                 }
 
-                final Registration registration = new Registration( bundle, applicationRegistry );
+                final Registration registration = new Registration( context, bundle, applicationRegistry );
                 registration.open();
                 return registration;
             }
@@ -72,7 +72,7 @@ public class ApplicationConfigInvalidator
     {
         private final Bundle bundle;
 
-        private final BundleContext context;
+        private final BundleContext listenerContext;
 
         private final ApplicationConfigReloader reloader;
 
@@ -80,16 +80,16 @@ public class ApplicationConfigInvalidator
 
         private boolean closed;
 
-        Registration( final Bundle bundle, final ApplicationRegistry applicationRegistry )
+        Registration( final BundleContext listenerContext, final Bundle bundle, final ApplicationRegistry applicationRegistry )
         {
             this.bundle = bundle;
-            this.context = bundle.getBundleContext();
+            this.listenerContext = listenerContext;
             this.reloader = new ApplicationConfigReloader( bundle, applicationRegistry );
         }
 
         void open()
         {
-            context.addBundleListener( this );
+            listenerContext.addBundleListener( this );
             registerIfActive();
         }
 
@@ -109,10 +109,15 @@ public class ApplicationConfigInvalidator
                 return;
             }
 
-            context.removeBundleListener( this );
+            listenerContext.removeBundleListener( this );
             final String appName = ApplicationBundleUtils.getApplicationName( bundle );
             LOG.debug( "Register app {} config reloader for bundle {}", appName, bundle.getBundleId() );
-            service = context.registerService( ManagedService.class, reloader, Dictionaries.of( Constants.SERVICE_PID, appName ) );
+            final BundleContext appContext = bundle.getBundleContext();
+            service = appContext.registerService( ManagedService.class, reloader, Dictionaries.of( Constants.SERVICE_PID, appName ) );
+            if ( closed && bundle.getBundleContext() == appContext )
+            {
+                service.unregister();
+            }
         }
 
         synchronized void close()
@@ -120,7 +125,7 @@ public class ApplicationConfigInvalidator
             closed = true;
             if ( service == null )
             {
-                context.removeBundleListener( this );
+                listenerContext.removeBundleListener( this );
             }
             else
             {
