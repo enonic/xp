@@ -12,7 +12,7 @@ public class ListExportsHandler
 
     public ListExportsResultMapper execute()
     {
-        final ListExportsResult result = this.context.getService( ExportService.class ).get().list();
+        final ListExportsResult result = context.withService( ExportService.class, ExportService::list );
         return new ListExportsResultMapper( result );
     }
 

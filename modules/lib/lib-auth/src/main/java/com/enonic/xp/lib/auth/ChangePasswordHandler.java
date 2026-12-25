@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.security.PrincipalKey;
@@ -10,7 +8,7 @@ import com.enonic.xp.security.SecurityService;
 public class ChangePasswordHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private String userKey;
 
@@ -20,13 +18,16 @@ public class ChangePasswordHandler
     {
         final PrincipalKey principalKey = PrincipalKey.from( userKey );
 
-        this.securityService.get().setPassword( principalKey, normalize( password ) );
+        beanContext.withService( SecurityService.class, service -> {
+            service.setPassword( principalKey, normalize( password ) );
+            return null;
+        } );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 
     public void setUserKey( final String userKey )

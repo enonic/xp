@@ -6,6 +6,7 @@ import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentIds;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 
 public class GetOutboundDependenciesHandler
     extends BaseContextHandler
@@ -19,7 +20,7 @@ public class GetOutboundDependenciesHandler
     }
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         validate();
 

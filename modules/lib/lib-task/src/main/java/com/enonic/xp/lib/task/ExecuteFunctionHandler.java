@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.task;
 
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
@@ -12,7 +11,7 @@ import com.enonic.xp.task.TaskService;
 public final class ExecuteFunctionHandler
     implements ScriptBean
 {
-    private Supplier<TaskService> taskServiceSupplier;
+    private BeanContext beanContext;
 
     private String description;
 
@@ -30,17 +29,17 @@ public final class ExecuteFunctionHandler
 
     public String executeFunction()
     {
-        final TaskService taskService = taskServiceSupplier.get();
-        final TaskId taskId = taskService.submitLocalTask( SubmitLocalTaskParams.create()
-                                                               .runnableTask( new TaskWrapper( taskFunction, description ) )
-                                                               .description( description )
-                                                               .build() );
+        final SubmitLocalTaskParams params = SubmitLocalTaskParams.create()
+                                                 .runnableTask( new TaskWrapper( taskFunction, description ) )
+                                                 .description( description )
+                                                 .build();
+        final TaskId taskId = beanContext.withService( TaskService.class, service -> service.submitLocalTask( params ) );
         return taskId.toString();
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        taskServiceSupplier = context.getService( TaskService.class );
+        this.beanContext = context;
     }
 }

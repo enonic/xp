@@ -5,7 +5,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.descriptor.DescriptorKey;
@@ -18,7 +17,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public class AdminExtensionUrlHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> portalUrlServiceSupplier;
+    private BeanContext beanContext;
 
     private ApplicationKey application;
 
@@ -31,7 +30,7 @@ public class AdminExtensionUrlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.portalUrlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public void setApplication( final String application )
@@ -88,6 +87,6 @@ public class AdminExtensionUrlHandler
             builder.setQueryParams( this.queryParams );
         }
 
-        return this.portalUrlServiceSupplier.get().apiUrl( builder.build() );
+        return beanContext.withService( PortalUrlService.class, service -> service.apiUrl( builder.build() ) );
     }
 }

@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.app;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.app.CreateVirtualApplicationParams;
@@ -14,7 +12,7 @@ public final class CreateVirtualApplicationHandler
 {
     private String key;
 
-    private Supplier<ApplicationService> applicationServiceSupplier;
+    private BeanContext beanContext;
 
     public void setKey( final String key )
     {
@@ -27,12 +25,13 @@ public final class CreateVirtualApplicationHandler
 
         final CreateVirtualApplicationParams params = CreateVirtualApplicationParams.create().key( key ).build();
 
-        return new ApplicationMapper( applicationServiceSupplier.get().createVirtualApplication( params ) );
+        final var application = beanContext.withService( ApplicationService.class, service -> service.createVirtualApplication( params ) );
+        return new ApplicationMapper( application );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        applicationServiceSupplier = context.getService( ApplicationService.class );
+        this.beanContext = context;
     }
 }

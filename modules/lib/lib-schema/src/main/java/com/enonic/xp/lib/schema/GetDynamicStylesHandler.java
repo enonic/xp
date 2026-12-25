@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.schema;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.lib.schema.mapper.StyleDescriptorMapper;
 import com.enonic.xp.resource.DynamicSchemaResult;
@@ -15,7 +13,7 @@ public final class GetDynamicStylesHandler
 {
     private String application;
 
-    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
+    private BeanContext beanContext;
 
     public void setApplication( final String application )
     {
@@ -24,14 +22,15 @@ public final class GetDynamicStylesHandler
 
     public StyleDescriptorMapper execute()
     {
+        final ApplicationKey applicationKey = ApplicationKey.from( application );
         final DynamicSchemaResult<StyleDescriptor> result =
-            dynamicSchemaServiceSupplier.get().getStyles( ApplicationKey.from( this.application ) );
+            beanContext.withService( DynamicSchemaService.class, service -> service.getStyles( applicationKey ) );
         return result != null ? new StyleDescriptorMapper( result.getSchema(), result.getResource() ) : null;
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
+        this.beanContext = context;
     }
 }

@@ -2,6 +2,7 @@ package com.enonic.xp.lib.project;
 
 import com.enonic.xp.content.ApplyPermissionsListener;
 import com.enonic.xp.project.ProjectName;
+import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.project.SetProjectPublicReadParams;
 import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
@@ -15,14 +16,13 @@ public final class SetProjectPublicReadHandler
     private boolean publicRead;
 
     @Override
-    protected Boolean doExecute()
+    protected Boolean doExecute( final ProjectService projectService )
     {
-        return this.projectService.get()
-            .setPublicRead( SetProjectPublicReadParams.create()
-                                .name( this.id )
-                                .publicRead( this.publicRead )
-                                .listener( taskProgressListener() )
-                                .build() );
+        return projectService.setPublicRead( SetProjectPublicReadParams.create()
+            .name( this.id )
+            .publicRead( this.publicRead )
+            .listener( taskProgressListener() )
+            .build() );
     }
 
     private static ApplyPermissionsListener taskProgressListener()

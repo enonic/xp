@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.repo;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.lib.repo.mapper.RepositoryMapper;
 import com.enonic.xp.repository.Repository;
 import com.enonic.xp.repository.RepositoryId;
@@ -14,7 +12,7 @@ public class GetRepositoryHandler
 {
     private RepositoryId repositoryId;
 
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public void setRepositoryId( final String repositoryId )
     {
@@ -23,9 +21,7 @@ public class GetRepositoryHandler
 
     public RepositoryMapper execute()
     {
-        final Repository repository = repositoryServiceSupplier.
-            get().
-            get( repositoryId );
+        final Repository repository = beanContext.withService( RepositoryService.class, service -> service.get( repositoryId ) );
 
         return repository == null ? null : new RepositoryMapper( repository );
     }
@@ -33,6 +29,6 @@ public class GetRepositoryHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

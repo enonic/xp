@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.auth;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.lib.common.PrincipalMapper;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
@@ -14,7 +12,7 @@ import com.enonic.xp.security.SecurityService;
 public final class CreateGroupHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private IdProviderKey idProvider;
 
@@ -46,17 +44,18 @@ public final class CreateGroupHandler
 
     public PrincipalMapper createGroup()
     {
-        final Group group = this.securityService.get().createGroup( CreateGroupParams.create().
+        final CreateGroupParams params = CreateGroupParams.create().
             displayName( this.displayName != null ? this.displayName : this.name ).
             groupKey( PrincipalKey.ofGroup( this.idProvider, this.name ) ).
             description( this.description ).
-            build() );
+            build();
+        final Group group = beanContext.withService( SecurityService.class, service -> service.createGroup( params ) );
         return new PrincipalMapper( group );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

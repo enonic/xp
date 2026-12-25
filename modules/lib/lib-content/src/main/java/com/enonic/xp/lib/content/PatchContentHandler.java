@@ -23,6 +23,7 @@ import com.enonic.xp.content.ContentName;
 import com.enonic.xp.content.ContentPatcher;
 import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.content.ContentPublishInfo;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.PatchContentParams;
 import com.enonic.xp.content.PatchContentResult;
 import com.enonic.xp.content.PatchableContent;
@@ -47,10 +48,10 @@ public final class PatchContentHandler
     private boolean skipSync;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         final PatchContentParams.Builder params = PatchContentParams.create()
-            .contentId( getContentId( this.key ) )
+            .contentId( getContentId( contentService, this.key ) )
             .patcher( newContentPatcher() )
             .createAttachments( parseCreateAttachments( (List) Optional.ofNullable( attachments )
                 .map( att -> att.getMember( "createAttachments" ) )
@@ -66,7 +67,7 @@ public final class PatchContentHandler
         final PatchContentResult result;
         try
         {
-            result = this.contentService.patch( params.build() );
+            result = contentService.patch( params.build() );
         }
         catch ( Exception e )
         {

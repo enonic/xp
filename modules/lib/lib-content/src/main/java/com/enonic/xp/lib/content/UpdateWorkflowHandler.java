@@ -2,6 +2,7 @@ package com.enonic.xp.lib.content;
 
 import java.util.Map;
 
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.EditableContentWorkflow;
 import com.enonic.xp.content.UpdateWorkflowParams;
 import com.enonic.xp.content.UpdateWorkflowResult;
@@ -19,12 +20,14 @@ public final class UpdateWorkflowHandler
     private ScriptValue editor;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
-        final UpdateWorkflowParams params =
-            UpdateWorkflowParams.create().contentId( getContentId( this.key ) ).editor( newWorkflowEditor() ).build();
+        final UpdateWorkflowParams params = UpdateWorkflowParams.create()
+            .contentId( getContentId( contentService, this.key ) )
+            .editor( newWorkflowEditor() )
+            .build();
 
-        final UpdateWorkflowResult result = this.contentService.updateWorkflow( params );
+        final UpdateWorkflowResult result = contentService.updateWorkflow( params );
 
         return new UpdateWorkflowResultMapper( result );
     }

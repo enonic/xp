@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.auth;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import org.jspecify.annotations.NullMarked;
 
@@ -14,7 +13,7 @@ import com.enonic.xp.security.SecurityService;
 public final class GetClientsHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private String idProvider;
 
@@ -25,12 +24,15 @@ public final class GetClientsHandler
 
     public List<ClientMapper> getClients()
     {
-        return securityService.get().getClients( IdProviderKey.from( idProvider ) ).stream().map( ClientMapper::new ).toList();
+        return beanContext.withService( SecurityService.class, service -> service.getClients( IdProviderKey.from( idProvider ) ) )
+            .stream()
+            .map( ClientMapper::new )
+            .toList();
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

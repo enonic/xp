@@ -20,7 +20,7 @@ import static java.util.Objects.requireNonNullElse;
 public final class LocaleScriptBean
     implements ScriptBean
 {
-    private Supplier<LocaleService> localeService;
+    private BeanContext beanContext;
 
     private Supplier<PortalRequest> portalRequest;
 
@@ -30,7 +30,7 @@ public final class LocaleScriptBean
     public void initialize( final BeanContext context )
     {
         this.applicationKey = context.getApplicationKey();
-        this.localeService = context.getService( LocaleService.class );
+        this.beanContext = context;
         this.portalRequest = context.getBinding( PortalRequest.class );
     }
 
@@ -55,8 +55,7 @@ public final class LocaleScriptBean
     public List<String> getSupportedLocales( final List<String> bundleNames )
     {
         final String[] bundleArray = bundleNames.toArray( String[]::new );
-        return this.localeService.get()
-            .getLocales( this.applicationKey, bundleArray )
+        return beanContext.withService( LocaleService.class, service -> service.getLocales( this.applicationKey, bundleArray ) )
             .stream()
             .map( Locale::toLanguageTag )
             .sorted( String::compareTo )
@@ -70,14 +69,15 @@ public final class LocaleScriptBean
             return null;
         }
         final List<Locale> locales = localeTags.stream().map( Locale::forLanguageTag ).toList();
-        final Locale preferredLocale = this.localeService.get().getSupportedLocale( locales, this.applicationKey, bundleNames );
+        final Locale preferredLocale =
+            beanContext.withService( LocaleService.class, service -> service.getSupportedLocale( locales, this.applicationKey, bundleNames ) );
         return preferredLocale == null ? null : preferredLocale.toLanguageTag();
     }
 
     private MessageBundle getMessageBundle( final String locale, final String[] bundleNames )
     {
         final Locale resolvedLocale = resolveLocale( locale );
-        return this.localeService.get().getBundle( this.applicationKey, resolvedLocale, bundleNames );
+        return beanContext.withService( LocaleService.class, service -> service.getBundle( this.applicationKey, resolvedLocale, bundleNames ) );
     }
 
     private Locale resolveLocale( final String locale )

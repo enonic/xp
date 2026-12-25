@@ -24,7 +24,7 @@ import com.enonic.xp.task.TaskProgressReporterContext;
 public class ImportTaskHandler
     implements ScriptBean
 {
-    private ExportService exportService;
+    private BeanContext beanContext;
 
     private String exportName;
 
@@ -74,17 +74,18 @@ public class ImportTaskHandler
 
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
 
+        final ImportNodesParams params = ImportNodesParams.create()
+                                             .exportName( exportName )
+                                             .targetNodePath( new NodePath( nodePath ) )
+                                             .includeNodeIds( importWithIds )
+                                             .includePermissions( importWithPermissions )
+                                             .nodeImportListener( new ImportListenerImpl( progressReporter ) )
+                                             .build();
         final NodeImportResult result = ContextBuilder.from( ContextAccessor.current() )
             .repositoryId( RepositoryId.from( repository ) )
             .branch( Branch.from( branch ) )
             .build()
-            .callWith( () -> exportService.importNodes( ImportNodesParams.create()
-                                                            .exportName( exportName )
-                                                            .targetNodePath( new NodePath( nodePath ) )
-                                                            .includeNodeIds( importWithIds )
-                                                            .includePermissions( importWithPermissions )
-                                                            .nodeImportListener( new ImportListenerImpl( progressReporter ) )
-                                                            .build() ) );
+            .callWith( () -> beanContext.withService( ExportService.class, service -> service.importNodes( params ) ) );
 
         progressReporter.progress( ProgressReportParams.create( NodeImportResultJson.from( result ).toString() ).build() );
     }
@@ -92,6 +93,6 @@ public class ImportTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.exportService = context.getService( ExportService.class ).get();
+        this.beanContext = context;
     }
 }

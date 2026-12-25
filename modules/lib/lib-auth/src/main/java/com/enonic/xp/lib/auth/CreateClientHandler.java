@@ -2,7 +2,6 @@ package com.enonic.xp.lib.auth;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.function.Supplier;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +16,7 @@ import com.enonic.xp.security.token.CreateClientParams;
 public final class CreateClientHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private final CreateClientParams.Builder params = CreateClientParams.create();
 
@@ -92,12 +91,13 @@ public final class CreateClientHandler
 
     public ClientMapper createClient()
     {
-        return new ClientMapper( securityService.get().createClient( params.build() ) );
+        final var client = beanContext.withService( SecurityService.class, service -> service.createClient( params.build() ) );
+        return new ClientMapper( client );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

@@ -6,6 +6,7 @@ import com.enonic.xp.context.Context;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.SearchTarget;
 import com.enonic.xp.node.SearchTargets;
+import com.enonic.xp.script.bean.BeanContext;
 
 public class MultiRepoNodeHandler
 {
@@ -13,13 +14,13 @@ public class MultiRepoNodeHandler
 
     private final Context context;
 
-    private final NodeService nodeService;
+    private final BeanContext beanContext;
 
     private MultiRepoNodeHandler( final Builder builder )
     {
         searchTargets = SearchTargets.from( builder.searchTargets );
         context = builder.context;
-        nodeService = builder.nodeService;
+        beanContext = builder.beanContext;
     }
 
     public static Builder create()
@@ -30,22 +31,21 @@ public class MultiRepoNodeHandler
     @SuppressWarnings("unused")
     public Object query( final QueryNodeHandlerParams params )
     {
-        return this.context.callWith( FindNodesByMultiNodeQueryHandler.create()
-                                          .searchTargets( this.searchTargets )
-                                          .query( params.getQuery() )
-                                          .aggregations( params.getAggregations() )
-                                          .suggestions( params.getSuggestions() )
-                                          .highlight( params.getHighlight() )
-                                          .count( params.getCount() )
-                                          .start( params.getStart() )
-                                          .sort( params.getSort() )
-                                          .filters( params.getFilters() )
-                                          .explain( params.isExplain() )
-                                          .parent( params.getParent() )
-                                          .recursive( params.isRecursive() )
-                                          .returns( params.getReturns() )
-                                          .nodeService( this.nodeService )
-                                          .build()::execute );
+        final var builder = FindNodesByMultiNodeQueryHandler.create()
+            .searchTargets( this.searchTargets )
+            .query( params.getQuery() )
+            .aggregations( params.getAggregations() )
+            .suggestions( params.getSuggestions() )
+            .highlight( params.getHighlight() )
+            .count( params.getCount() )
+            .start( params.getStart() )
+            .sort( params.getSort() )
+            .filters( params.getFilters() )
+            .explain( params.isExplain() )
+            .parent( params.getParent() )
+            .recursive( params.isRecursive() )
+            .returns( params.getReturns() );
+        return beanContext.withService( NodeService.class, service -> context.callWith( builder.nodeService( service ).build()::execute ) );
     }
 
     public static final class Builder
@@ -54,7 +54,7 @@ public class MultiRepoNodeHandler
 
         private Context context;
 
-        private NodeService nodeService;
+        private BeanContext beanContext;
 
         private Builder()
         {
@@ -72,9 +72,9 @@ public class MultiRepoNodeHandler
             return this;
         }
 
-        public Builder nodeService( final NodeService val )
+        public Builder beanContext( final BeanContext val )
         {
-            nodeService = val;
+            beanContext = val;
             return this;
         }
 

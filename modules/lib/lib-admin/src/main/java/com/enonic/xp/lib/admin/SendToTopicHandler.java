@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.admin;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.admin.event.AdminEventHub;
 import com.enonic.xp.admin.event.PublishMessageParams;
 import com.enonic.xp.app.ApplicationKey;
@@ -15,7 +13,7 @@ public final class SendToTopicHandler
 {
     private static final GenericValue EMPTY_MESSAGE = GenericValue.newObject().build();
 
-    private Supplier<AdminEventHub> adminEventHub;
+    private BeanContext beanContext;
 
     private ApplicationKey applicationKey;
 
@@ -36,12 +34,15 @@ public final class SendToTopicHandler
     public void execute()
     {
         // the caller is the bean context's application: ownership is verified by the hub
-        this.adminEventHub.get()
-            .publish( PublishMessageParams.create()
-                          .caller( this.applicationKey )
-                          .name( this.name )
-                          .message( toMessage() )
-                          .build() );
+        final PublishMessageParams params = PublishMessageParams.create()
+                                                .caller( this.applicationKey )
+                                                .name( this.name )
+                                                .message( toMessage() )
+                                                .build();
+        beanContext.withService( AdminEventHub.class, service -> {
+            service.publish( params );
+            return null;
+        } );
     }
 
     private GenericValue toMessage()
@@ -77,6 +78,6 @@ public final class SendToTopicHandler
     public void initialize( final BeanContext context )
     {
         this.applicationKey = context.getApplicationKey();
-        this.adminEventHub = context.getService( AdminEventHub.class );
+        this.beanContext = context;
     }
 }

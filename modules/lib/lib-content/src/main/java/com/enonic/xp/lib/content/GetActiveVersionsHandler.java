@@ -4,6 +4,7 @@ import java.util.Arrays;
 
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.branch.Branches;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.GetActiveContentVersionsParams;
 import com.enonic.xp.content.GetActiveContentVersionsResult;
 import com.enonic.xp.lib.content.mapper.ActiveContentVersionsMapper;
@@ -16,7 +17,7 @@ public final class GetActiveVersionsHandler
     private String[] branches;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         if ( branches == null )
         {
@@ -24,7 +25,7 @@ public final class GetActiveVersionsHandler
         }
 
         final GetActiveContentVersionsParams params = GetActiveContentVersionsParams.create()
-            .contentId( getContentId( this.key ) )
+            .contentId( getContentId( contentService, this.key ) )
             .branches( Arrays.stream( branches ).map( Branch::from ).collect( Branches.collector() ) )
             .build();
 

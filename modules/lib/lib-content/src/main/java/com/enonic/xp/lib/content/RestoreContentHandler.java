@@ -8,6 +8,7 @@ import com.enonic.xp.archive.RestoreContentParams;
 import com.enonic.xp.archive.RestoreContentsResult;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 
 import static com.google.common.base.Strings.nullToEmpty;
 
@@ -19,21 +20,10 @@ public final class RestoreContentHandler
     private String path;
 
     @Override
-    protected List<String> doExecute()
-    {
-        return executeRestore();
-    }
-
-    private List<String> executeRestore()
-
+    protected List<String> doExecute( final ContentService contentService )
     {
         final ContentPath pathToRestore = nullToEmpty( path ).isBlank() ? null : ContentPath.from( path );
-
-        return restore( getContentId( this.content ), pathToRestore );
-    }
-
-    private List<String> restore( final ContentId sourceId, final ContentPath pathToRestore )
-    {
+        final ContentId sourceId = getContentId( contentService, this.content );
         final RestoreContentParams restoreParams = RestoreContentParams.create().contentId( sourceId ).path( pathToRestore ).build();
 
         final RestoreContentsResult result = contentService.restore( restoreParams );

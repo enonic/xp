@@ -1,6 +1,5 @@
 package com.enonic.xp.lib.portal.multipart;
 
-
 import java.util.List;
 import com.google.common.io.ByteSource;
 import com.google.common.net.MediaType;
@@ -58,7 +57,6 @@ public final class MultipartHandler
     public void initialize( final BeanContext context )
     {
         final PortalRequest request = requireNonNull( context.getBinding( PortalRequest.class ).get(), "no request bound" );
-        final MultipartService service = context.getService( MultipartService.class ).get();
-        this.form = service.parse( request.getRawRequest() );
+        this.form = context.withService( MultipartService.class, service -> service.parse( request.getRawRequest() ) );
     }
 }

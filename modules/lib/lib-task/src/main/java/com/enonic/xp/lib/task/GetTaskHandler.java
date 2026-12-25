@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.task;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.task.TaskId;
@@ -11,7 +9,7 @@ import com.enonic.xp.task.TaskService;
 public final class GetTaskHandler
     implements ScriptBean
 {
-    private Supplier<TaskService> taskServiceSupplier;
+    private BeanContext beanContext;
 
     private String taskId;
 
@@ -22,8 +20,7 @@ public final class GetTaskHandler
 
     public TaskMapper getTask()
     {
-        final TaskService taskService = this.taskServiceSupplier.get();
-        final TaskInfo taskInfo = taskService.getTaskInfo( TaskId.from( taskId ) );
+        final TaskInfo taskInfo = beanContext.withService( TaskService.class, service -> service.getTaskInfo( TaskId.from( taskId ) ) );
 
         return taskInfo == null ? null : new TaskMapper( taskInfo );
     }
@@ -31,6 +28,6 @@ public final class GetTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        taskServiceSupplier = context.getService( TaskService.class );
+        this.beanContext = context;
     }
 }

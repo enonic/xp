@@ -17,7 +17,6 @@ import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskProgressReporterContext;
-import com.enonic.xp.task.TaskService;
 
 public class RestoreTaskHandler
     implements ScriptBean
@@ -26,9 +25,7 @@ public class RestoreTaskHandler
 
     private static final ObjectMapper MAPPER = ObjectMapperHelper.create();
 
-    private SnapshotService snapshotService;
-
-    private TaskService taskService;
+    private BeanContext beanContext;
 
     private String snapshotName;
 
@@ -67,7 +64,7 @@ public class RestoreTaskHandler
 
     public void execute()
     {
-        TaskUtils.checkAlreadySubmitted( taskService.getTaskInfo( taskId ), taskService.getAllTasks() );
+        TaskUtils.checkAlreadySubmitted( beanContext, taskId );
 
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
 
@@ -81,7 +78,8 @@ public class RestoreTaskHandler
         final String displayName = latest ? "latest snapshot" : snapshotName;
         LOG.info( "Restoring from snapshot: {}", displayName );
 
-        final RestoreResult result = snapshotService.restore( restoreParams );
+        final RestoreResult result =
+            beanContext.withService( SnapshotService.class, service -> service.restore( restoreParams ) );
 
         if ( result.isFailed() )
         {
@@ -105,7 +103,6 @@ public class RestoreTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.snapshotService = context.getService( SnapshotService.class ).get();
-        this.taskService = context.getService( TaskService.class ).get();
+        this.beanContext = context;
     }
 }

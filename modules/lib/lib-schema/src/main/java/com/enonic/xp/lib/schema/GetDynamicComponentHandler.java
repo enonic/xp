@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.schema;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.lib.schema.mapper.DescriptorConverter;
 import com.enonic.xp.descriptor.DescriptorKey;
 import com.enonic.xp.resource.DynamicComponentType;
@@ -17,7 +15,7 @@ public final class GetDynamicComponentHandler
 
     private String type;
 
-    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
+    private BeanContext beanContext;
 
     public void setKey( final String key )
     {
@@ -36,12 +34,13 @@ public final class GetDynamicComponentHandler
             .type( DynamicComponentType.valueOf( type ) )
             .build();
 
-        return DescriptorConverter.convert( dynamicSchemaServiceSupplier.get().getComponent( params ) );
+        final var result = beanContext.withService( DynamicSchemaService.class, service -> service.getComponent( params ) );
+        return DescriptorConverter.convert( result );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
+        this.beanContext = context;
     }
 }

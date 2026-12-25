@@ -2,7 +2,6 @@ package com.enonic.xp.lib.task;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.data.PropertyTree;
@@ -17,7 +16,7 @@ import com.enonic.xp.task.TaskService;
 public final class SubmitTaskHandler
     implements ScriptBean
 {
-    private Supplier<TaskService> taskServiceSupplier;
+    private BeanContext beanContext;
 
     private DescriptorKey descriptorKey;
 
@@ -31,7 +30,7 @@ public final class SubmitTaskHandler
     public void initialize( final BeanContext context )
     {
         this.applicationKey = context.getApplicationKey();
-        this.taskServiceSupplier = context.getService( TaskService.class );
+        this.beanContext = context;
     }
 
     public void setDescriptor( final String value )
@@ -51,12 +50,10 @@ public final class SubmitTaskHandler
 
     public String submitTask()
     {
-        final TaskService taskService = taskServiceSupplier.get();
-
         PropertyTree data = PropertyTree.fromMap( Optional.ofNullable( config ).map( ScriptValue::getMap ).orElse( Map.of() ) );
 
         final SubmitTaskParams params = SubmitTaskParams.create().descriptorKey( descriptorKey ).name( name ).data( data ).build();
-        final TaskId taskId = taskService.submitTask( params );
+        final TaskId taskId = beanContext.withService( TaskService.class, service -> service.submitTask( params ) );
 
         return taskId.toString();
     }

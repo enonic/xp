@@ -12,16 +12,13 @@ import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskProgressReporterContext;
-import com.enonic.xp.task.TaskService;
 
 public class AuditLogCleanupTaskHandler
     implements ScriptBean
 {
     private static final Logger LOG = LoggerFactory.getLogger( AuditLogCleanupTaskHandler.class );
 
-    private AuditLogService auditLogService;
-
-    private TaskService taskService;
+    private BeanContext beanContext;
 
     private String ageThreshold;
 
@@ -39,13 +36,17 @@ public class AuditLogCleanupTaskHandler
 
     public void execute()
     {
-        TaskUtils.checkAlreadySubmitted( taskService.getTaskInfo( taskId ), taskService.getAllTasks() );
+        TaskUtils.checkAlreadySubmitted( beanContext, taskId );
 
         LOG.info( "Audit log clean up started" );
 
         final Listener listener = new Listener( TaskProgressReporterContext.current() );
 
-        auditLogService.cleanUp( CleanUpAuditLogParams.create().listener( listener ).ageThreshold( ageThreshold ).build() );
+        final CleanUpAuditLogParams params = CleanUpAuditLogParams.create().listener( listener ).ageThreshold( ageThreshold ).build();
+        beanContext.withService( AuditLogService.class, service -> {
+            service.cleanUp( params );
+            return null;
+        } );
 
         listener.reportProgress();
 
@@ -55,8 +56,7 @@ public class AuditLogCleanupTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.auditLogService = context.getService( AuditLogService.class ).get();
-        this.taskService = context.getService( TaskService.class ).get();
+        this.beanContext = context;
     }
 
     private static class Listener

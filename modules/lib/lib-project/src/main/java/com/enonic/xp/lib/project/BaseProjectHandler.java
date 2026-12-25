@@ -3,11 +3,9 @@ package com.enonic.xp.lib.project;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.enonic.xp.app.ApplicationKey;
-import com.enonic.xp.content.ContentService;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.project.ProjectPermissions;
 import com.enonic.xp.project.ProjectService;
@@ -20,17 +18,15 @@ import com.enonic.xp.site.SiteConfig;
 public abstract class BaseProjectHandler
     implements ScriptBean
 {
-    protected Supplier<ContentService> contentService;
-
-    protected Supplier<ProjectService> projectService;
+    private BeanContext beanContext;
 
     public final Object execute()
     {
         validate();
-        return this.doExecute();
+        return beanContext.withService( ProjectService.class, this::doExecute );
     }
 
-    protected abstract Object doExecute();
+    protected abstract Object doExecute( ProjectService projectService );
 
     protected void validate()
     {
@@ -86,7 +82,6 @@ public abstract class BaseProjectHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class );
-        this.projectService = context.getService( ProjectService.class );
+        this.beanContext = context;
     }
 }

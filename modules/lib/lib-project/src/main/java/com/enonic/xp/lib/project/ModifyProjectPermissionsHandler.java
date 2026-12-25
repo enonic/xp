@@ -3,6 +3,7 @@ package com.enonic.xp.lib.project;
 import com.enonic.xp.lib.project.mapper.ProjectPermissionsMapper;
 import com.enonic.xp.project.ProjectName;
 import com.enonic.xp.project.ProjectPermissions;
+import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.script.ScriptValue;
 
 public abstract class ModifyProjectPermissionsHandler
@@ -13,14 +14,13 @@ public abstract class ModifyProjectPermissionsHandler
     private ProjectPermissions permissions;
 
     @Override
-    protected ProjectPermissionsMapper doExecute()
+    protected ProjectPermissionsMapper doExecute( final ProjectService projectService )
     {
-        final ProjectPermissions permissionsBeforeUpdate = this.projectService.get().getPermissions( this.id );
+        final ProjectPermissions permissionsBeforeUpdate = projectService.getPermissions( this.id );
 
         final ProjectPermissions projectPermissions = this.permissions != null
-            ? this.projectService.get()
-            .modifyPermissions( this.id, merge( permissionsBeforeUpdate, this.permissions ) )
-            : this.projectService.get().getPermissions( this.id );
+            ? projectService.modifyPermissions( this.id, merge( permissionsBeforeUpdate, this.permissions ) )
+            : projectService.getPermissions( this.id );
 
         return new ProjectPermissionsMapper( projectPermissions );
     }

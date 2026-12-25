@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -19,7 +18,7 @@ import com.enonic.xp.security.token.UpdateClientParams;
 public final class ModifyClientHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private IdProviderKey idProvider;
 
@@ -144,12 +143,14 @@ public final class ModifyClientHandler
                 edit.enabled = enabled;
             }
         } ).build();
-        return securityService.get().updateClient( params ).map( ClientMapper::new ).orElse( null );
+        return beanContext.withService( SecurityService.class, service -> service.updateClient( params ) )
+            .map( ClientMapper::new )
+            .orElse( null );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

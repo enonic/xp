@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.repo;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
@@ -13,7 +11,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class RefreshHandler
     implements ScriptBean
 {
-    private Supplier<NodeService> nodeService;
+    private BeanContext beanContext;
 
     private String mode;
 
@@ -60,7 +58,10 @@ public final class RefreshHandler
 
     private void doRefresh()
     {
-        nodeService.get().refresh( refreshMode() );
+        beanContext.withService( NodeService.class, service -> {
+            service.refresh( refreshMode() );
+            return null;
+        } );
     }
 
     private RefreshMode refreshMode()
@@ -84,6 +85,6 @@ public final class RefreshHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        nodeService = context.getService( NodeService.class );
+        this.beanContext = context;
     }
 }

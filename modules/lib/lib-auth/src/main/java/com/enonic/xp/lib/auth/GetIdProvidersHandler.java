@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.auth;
 
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.enonic.xp.lib.common.IdProviderMapper;
@@ -12,16 +11,19 @@ import com.enonic.xp.security.SecurityService;
 public final class GetIdProvidersHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     public List<IdProviderMapper> getIdProviders()
     {
-        return this.securityService.get().getIdProviders().stream().map( IdProviderMapper::new ).collect( Collectors.toList() );
+        return beanContext.withService( SecurityService.class, SecurityService::getIdProviders )
+            .stream()
+            .map( IdProviderMapper::new )
+            .collect( Collectors.toList() );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

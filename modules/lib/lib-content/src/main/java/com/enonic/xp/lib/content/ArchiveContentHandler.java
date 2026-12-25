@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import com.enonic.xp.archive.ArchiveContentParams;
 import com.enonic.xp.archive.ArchiveContentsResult;
 import com.enonic.xp.content.ContentId;
+import com.enonic.xp.content.ContentService;
 
 public final class ArchiveContentHandler
     extends BaseContextHandler
@@ -14,18 +15,9 @@ public final class ArchiveContentHandler
     private String content;
 
     @Override
-    protected List<String> doExecute()
+    protected List<String> doExecute( final ContentService contentService )
     {
-        return executeArchive();
-    }
-
-    private List<String> executeArchive()
-    {
-        return archive( getContentId( this.content ) );
-    }
-
-    private List<String> archive( final ContentId sourceId )
-    {
+        final ContentId sourceId = getContentId( contentService, this.content );
         final ArchiveContentParams archiveParams = ArchiveContentParams.create().contentId( sourceId ).build();
 
         final ArchiveContentsResult result = contentService.archive( archiveParams );

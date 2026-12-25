@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.enonic.xp.audit.AuditLog;
+import com.enonic.xp.audit.AuditLogService;
 import com.enonic.xp.audit.AuditLogUri;
 import com.enonic.xp.audit.AuditLogUris;
 import com.enonic.xp.audit.LogAuditLogParams;
@@ -32,9 +33,9 @@ public class CreateAuditLogHandler
     private PropertyTree data;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final AuditLogService auditLogService )
     {
-        AuditLog log = this.auditLogService.log( LogAuditLogParams.create().
+        AuditLog log = auditLogService.log( LogAuditLogParams.create().
             type( this.type ).
             time( this.time ).
             source( this.source ).

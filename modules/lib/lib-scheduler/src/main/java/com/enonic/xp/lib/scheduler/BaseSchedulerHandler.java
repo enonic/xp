@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TimeZone;
-import java.util.function.Supplier;
 
 import com.enonic.xp.scheduler.CalendarService;
 import com.enonic.xp.scheduler.ScheduleCalendar;
@@ -18,17 +17,15 @@ import com.enonic.xp.script.bean.ScriptBean;
 public abstract class BaseSchedulerHandler
     implements ScriptBean
 {
-    protected Supplier<SchedulerService> schedulerService;
-
-    protected Supplier<CalendarService> calendarService;
+    private BeanContext beanContext;
 
     public final Object execute()
     {
         validate();
-        return this.doExecute();
+        return beanContext.withService( SchedulerService.class, this::doExecute );
     }
 
-    protected abstract Object doExecute();
+    protected abstract Object doExecute( SchedulerService schedulerService );
 
     protected abstract void validate();
 
@@ -37,20 +34,15 @@ public abstract class BaseSchedulerHandler
         return Optional.ofNullable( value ).
             map( calendarScriptValue -> {
                 final ScheduleCalendarType type = ScheduleCalendarType.valueOf( string( calendarScriptValue, "type" ) );
-                switch ( type )
+                return beanContext.withService( CalendarService.class, service -> switch ( type )
                 {
-                    case CRON:
-                        return calendarService.get().cron( string( calendarScriptValue, "value" ),
-                                                           TimeZone.getTimeZone( string( calendarScriptValue, "timeZone" ) ) );
-                    case ONE_TIME:
-                        return calendarService.get()
-                            .oneTime( Instant.parse( string( calendarScriptValue, "value" ) ),
-                                      Boolean.parseBoolean( string( calendarScriptValue, "deleteAfterRun" ) ) );
-                    case FIXED_RATE:
-                        return calendarService.get().fixedRate( Duration.parse( string( calendarScriptValue, "value" ) ) );
-                    default:
-                        throw new IllegalArgumentException( String.format( "invalid calendar type: %s", type ) );
-                }
+                    case CRON -> service.cron( string( calendarScriptValue, "value" ),
+                                               TimeZone.getTimeZone( string( calendarScriptValue, "timeZone" ) ) );
+                    case ONE_TIME -> service.oneTime( Instant.parse( string( calendarScriptValue, "value" ) ),
+                                                      Boolean.parseBoolean( string( calendarScriptValue, "deleteAfterRun" ) ) );
+                    case FIXED_RATE -> service.fixedRate( Duration.parse( string( calendarScriptValue, "value" ) ) );
+                    default -> throw new IllegalArgumentException( String.format( "invalid calendar type: %s", type ) );
+                } );
             } ).orElseThrow( () -> new NullPointerException( "calendar must be set" ) );
     }
 
@@ -63,7 +55,6 @@ public abstract class BaseSchedulerHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.schedulerService = context.getService( SchedulerService.class );
-        this.calendarService = context.getService( CalendarService.class );
+        this.beanContext = context;
     }
 }

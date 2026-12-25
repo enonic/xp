@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.schema;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.resource.DynamicSchemaService;
 import com.enonic.xp.script.bean.BeanContext;
@@ -12,7 +10,7 @@ public class DeleteDynamicStylesHandler
 {
     private String application;
 
-    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
+    private BeanContext beanContext;
 
     public void setApplication( final String application )
     {
@@ -21,12 +19,13 @@ public class DeleteDynamicStylesHandler
 
     public boolean execute()
     {
-        return dynamicSchemaServiceSupplier.get().deleteStyles( ApplicationKey.from( application ) );
+        final ApplicationKey applicationKey = ApplicationKey.from( application );
+        return beanContext.withService( DynamicSchemaService.class, service -> service.deleteStyles( applicationKey ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
+        this.beanContext = context;
     }
 }

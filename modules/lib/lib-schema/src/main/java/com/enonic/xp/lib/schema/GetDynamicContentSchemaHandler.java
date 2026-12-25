@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.schema;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.lib.schema.mapper.SchemaConverter;
 import com.enonic.xp.resource.DynamicContentSchemaType;
 import com.enonic.xp.resource.DynamicSchemaResult;
@@ -22,7 +20,7 @@ public class GetDynamicContentSchemaHandler
 
     private String type;
 
-    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
+    private BeanContext beanContext;
 
     public void setName( final String name )
     {
@@ -57,13 +55,14 @@ public class GetDynamicContentSchemaHandler
         final GetDynamicContentSchemaParams params =
             GetDynamicContentSchemaParams.create().name( schemaName ).type( dynamicContentSchemaType ).build();
 
-        final DynamicSchemaResult<BaseSchema<?>> contentSchema = dynamicSchemaServiceSupplier.get().getContentSchema( params );
+        final DynamicSchemaResult<BaseSchema<?>> contentSchema =
+            beanContext.withService( DynamicSchemaService.class, service -> service.getContentSchema( params ) );
         return contentSchema != null ? SchemaConverter.convert( contentSchema ) : null;
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
+        this.beanContext = context;
     }
 }

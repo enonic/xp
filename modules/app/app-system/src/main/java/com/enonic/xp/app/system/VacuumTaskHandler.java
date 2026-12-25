@@ -14,7 +14,6 @@ import com.enonic.xp.task.ProgressReportParams;
 import com.enonic.xp.task.ProgressReporter;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskProgressReporterContext;
-import com.enonic.xp.task.TaskService;
 import com.enonic.xp.vacuum.VacuumParameters;
 import com.enonic.xp.vacuum.VacuumResult;
 import com.enonic.xp.vacuum.VacuumService;
@@ -24,9 +23,7 @@ public class VacuumTaskHandler
 {
     private static final ObjectMapper MAPPER = ObjectMapperHelper.create();
 
-    private VacuumService vacuumService;
-
-    private TaskService taskService;
+    private BeanContext beanContext;
 
     private String ageThreshold;
 
@@ -51,15 +48,16 @@ public class VacuumTaskHandler
 
     public void execute()
     {
-        TaskUtils.checkAlreadySubmitted( taskService.getTaskInfo( taskId ), taskService.getAllTasks() );
+        TaskUtils.checkAlreadySubmitted( beanContext, taskId );
 
         final ProgressReporter progressReporter = TaskProgressReporterContext.current();
 
-        final VacuumResult result = vacuumService.vacuum( VacuumParameters.create().
+        final VacuumParameters params = VacuumParameters.create().
             ageThreshold( ageThreshold != null ? Duration.parse( ageThreshold ) : null ).
             taskNames( tasks ).
             vacuumListener( new VacuumListenerImpl( progressReporter ) ).
-            build() );
+            build();
+        final VacuumResult result = beanContext.withService( VacuumService.class, service -> service.vacuum( params ) );
 
         try
         {
@@ -75,7 +73,6 @@ public class VacuumTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.vacuumService = context.getService( VacuumService.class ).get();
-        this.taskService = context.getService( TaskService.class ).get();
+        this.beanContext = context;
     }
 }

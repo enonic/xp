@@ -17,7 +17,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class AddAttachmentHandler
     implements ScriptBean
 {
-    private ContentService contentService;
+    private BeanContext beanContext;
 
     private String key;
 
@@ -31,6 +31,11 @@ public final class AddAttachmentHandler
 
     public void execute()
     {
+        beanContext.withService( ContentService.class, this::doExecute );
+    }
+
+    private Content doExecute( final ContentService contentService )
+    {
         UpdateContentParams updateContent = new UpdateContentParams();
         if ( !this.key.startsWith( "/" ) )
         {
@@ -38,7 +43,7 @@ public final class AddAttachmentHandler
         }
         else
         {
-            final Content contentByPath = this.contentService.getByPath( ContentPath.from( key ) );
+            final Content contentByPath = contentService.getByPath( ContentPath.from( key ) );
             updateContent.contentId( contentByPath.getId() );
         }
 
@@ -49,7 +54,7 @@ public final class AddAttachmentHandler
             byteSource( getData() ).
             build();
         updateContent.createAttachments( CreateAttachments.from( createAttachment ) );
-        contentService.update( updateContent );
+        return contentService.update( updateContent );
     }
 
     private ByteSource getData()
@@ -96,7 +101,7 @@ public final class AddAttachmentHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
+        this.beanContext = context;
     }
 
 }

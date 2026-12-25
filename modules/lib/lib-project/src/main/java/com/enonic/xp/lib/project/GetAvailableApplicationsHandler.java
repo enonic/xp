@@ -5,6 +5,7 @@ import java.util.stream.Collectors;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.project.ProjectName;
+import com.enonic.xp.project.ProjectService;
 
 public final class GetAvailableApplicationsHandler
     extends BaseProjectHandler
@@ -12,10 +13,9 @@ public final class GetAvailableApplicationsHandler
     private ProjectName id;
 
     @Override
-    protected List<String> doExecute()
+    protected List<String> doExecute( final ProjectService projectService )
     {
-        return this.projectService.get()
-            .getAvailableApplications( this.id )
+        return projectService.getAvailableApplications( this.id )
             .stream()
             .map( ApplicationKey::toString )
             .collect( Collectors.toList() );

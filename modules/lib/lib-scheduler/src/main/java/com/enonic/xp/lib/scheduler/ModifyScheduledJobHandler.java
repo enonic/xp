@@ -12,6 +12,7 @@ import com.enonic.xp.scheduler.ModifyScheduledJobParams;
 import com.enonic.xp.scheduler.ScheduledJob;
 import com.enonic.xp.scheduler.ScheduledJobEditor;
 import com.enonic.xp.scheduler.ScheduledJobName;
+import com.enonic.xp.scheduler.SchedulerService;
 import com.enonic.xp.script.ScriptValue;
 import com.enonic.xp.security.PrincipalKey;
 
@@ -23,9 +24,9 @@ public final class ModifyScheduledJobHandler
     private ScriptValue editor;
 
     @Override
-    protected ScheduledJobMapper doExecute()
+    protected ScheduledJobMapper doExecute( final SchedulerService schedulerService )
     {
-        final ScheduledJob existingJob = schedulerService.get().get( name );
+        final ScheduledJob existingJob = schedulerService.get( name );
         if ( existingJob == null )
         {
             throw new IllegalArgumentException( String.format( "[%s] job not found.", name.getValue() ) );
@@ -33,7 +34,7 @@ public final class ModifyScheduledJobHandler
 
         final ModifyScheduledJobParams params = ModifyScheduledJobParams.create().name( name ).editor( newJobEditor() ).build();
 
-        final ScheduledJob modifiedJob = this.schedulerService.get().modify( params );
+        final ScheduledJob modifiedJob = schedulerService.modify( params );
 
         return ScheduledJobMapper.from( modifiedJob );
     }

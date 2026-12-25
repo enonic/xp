@@ -11,7 +11,7 @@ import static com.google.common.base.Strings.nullToEmpty;
 public final class ContentExistsHandler
     implements ScriptBean
 {
-    private ContentService contentService;
+    private BeanContext beanContext;
 
     private String key;
 
@@ -22,10 +22,10 @@ public final class ContentExistsHandler
 
     public boolean execute()
     {
-        return doExecute();
+        return beanContext.withService( ContentService.class, this::doExecute );
     }
 
-    private boolean doExecute()
+    private boolean doExecute( final ContentService contentService )
     {
         if ( nullToEmpty( this.key ).isBlank() )
         {
@@ -45,6 +45,6 @@ public final class ContentExistsHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
+        this.beanContext = context;
     }
 }

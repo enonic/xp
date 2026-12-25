@@ -5,6 +5,7 @@ import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentNotFoundException;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.ContentVersionId;
 import com.enonic.xp.lib.content.mapper.ContentMapper;
 
@@ -18,13 +19,13 @@ public final class GetContentHandler
     private String versionId;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         if ( this.key.startsWith( "/" ) )
         {
             if ( nullToEmpty( this.versionId ).isBlank() )
             {
-                return getByPath( ContentPath.from( this.key ) );
+                return getByPath( contentService, ContentPath.from( this.key ) );
             }
             else
             {
@@ -34,16 +35,16 @@ public final class GetContentHandler
         else
         {
             return nullToEmpty( this.versionId ).isBlank()
-                ? getById( ContentId.from( this.key ) )
-                : getByIdAndVersionId( ContentId.from( this.key ), ContentVersionId.from( this.versionId ) );
+                ? getById( contentService, ContentId.from( this.key ) )
+                : getByIdAndVersionId( contentService, ContentId.from( this.key ), ContentVersionId.from( this.versionId ) );
         }
     }
 
-    private ContentMapper getById( final ContentId key )
+    private ContentMapper getById( final ContentService contentService, final ContentId key )
     {
         try
         {
-            return convert( this.contentService.getById( key ) );
+            return convert( contentService.getById( key ) );
         }
         catch ( final ContentNotFoundException e )
         {
@@ -51,11 +52,11 @@ public final class GetContentHandler
         }
     }
 
-    private ContentMapper getByPath( final ContentPath key )
+    private ContentMapper getByPath( final ContentService contentService, final ContentPath key )
     {
         try
         {
-            return convert( this.contentService.getByPath( key ) );
+            return convert( contentService.getByPath( key ) );
         }
         catch ( final ContentNotFoundException e )
         {
@@ -63,7 +64,7 @@ public final class GetContentHandler
         }
     }
 
-    private ContentMapper getByIdAndVersionId( final ContentId key, final ContentVersionId versionId )
+    private ContentMapper getByIdAndVersionId( final ContentService contentService, final ContentId key, final ContentVersionId versionId )
     {
         try
         {

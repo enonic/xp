@@ -2,7 +2,6 @@ package com.enonic.xp.lib.portal.url;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import com.enonic.xp.portal.url.PageUrlParams;
 import com.enonic.xp.portal.url.PortalUrlService;
@@ -13,7 +12,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class PageUrlHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String id;
 
@@ -67,12 +66,12 @@ public final class PageUrlHandler
             this.queryParams.forEach( params::param );
         }
 
-        return urlServiceSupplier.get().pageUrl( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.pageUrl( params ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 }

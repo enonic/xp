@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.portal.url;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.portal.url.ImageUrlPartsParams;
 import com.enonic.xp.portal.url.PortalUrlService;
@@ -16,7 +14,7 @@ import com.enonic.xp.script.serializer.MapSerializable;
 public final class ImageUrlPartsHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String id;
 
@@ -39,7 +37,7 @@ public final class ImageUrlPartsHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public void setId( final String id )
@@ -109,6 +107,6 @@ public final class ImageUrlPartsHandler
             params.setBranch( () -> branch );
         }
 
-        return UrlPartsMapper.of( urlServiceSupplier.get().imageUrlParts( params.build() ) );
+        return beanContext.withService( PortalUrlService.class, service -> UrlPartsMapper.of( service.imageUrlParts( params.build() ) ) );
     }
 }

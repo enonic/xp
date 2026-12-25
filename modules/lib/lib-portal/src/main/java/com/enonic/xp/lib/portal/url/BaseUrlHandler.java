@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.portal.url;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.portal.url.BaseUrlParams;
 import com.enonic.xp.portal.url.PortalUrlService;
 import com.enonic.xp.script.bean.BeanContext;
@@ -10,7 +8,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public class BaseUrlHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String urlType;
 
@@ -25,7 +23,7 @@ public class BaseUrlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public BaseUrlHandler setUrlType( final String urlType )
@@ -60,13 +58,13 @@ public class BaseUrlHandler
 
     public String createUrl()
     {
-        return this.urlServiceSupplier.get()
-            .baseUrl( BaseUrlParams.create()
-                          .setUrlType( this.urlType )
-                          .setProjectName( this.projectName )
-                          .setBranch( this.branch )
-                          .setId( this.id )
-                          .setPath( this.path )
-                          .build() );
+        final BaseUrlParams params = BaseUrlParams.create()
+                                         .setUrlType( this.urlType )
+                                         .setProjectName( this.projectName )
+                                         .setBranch( this.branch )
+                                         .setId( this.id )
+                                         .setPath( this.path )
+                                         .build();
+        return beanContext.withService( PortalUrlService.class, service -> service.baseUrl( params ) );
     }
 }

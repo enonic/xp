@@ -158,7 +158,7 @@ abstract class AbstractFindNodesQueryHandler
     }
 
 
-    public static class Builder<B extends Builder>
+    public abstract static class Builder<B extends Builder>
         extends AbstractNodeHandler.Builder<B>
     {
         private Integer start;

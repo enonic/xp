@@ -10,6 +10,7 @@ import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentIds;
 import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.content.ContentQuery;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.Contents;
 import com.enonic.xp.content.FindContentIdsByQueryResult;
 import com.enonic.xp.content.GetContentByIdsParams;
@@ -59,7 +60,7 @@ public final class QueryContentHandler
     private ScriptValue returns;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         final ContentTypeNames contentTypeNames = getContentTypeNames();
 
@@ -105,7 +106,7 @@ public final class QueryContentHandler
                 return new ContentHitsResultMapper( queryResult, ContentHitsResultMapper.Shape.FIELDS,
                                                     returns.getArray( String.class ) );
             default:
-                return convert( queryResult );
+                return convert( contentService, queryResult );
         }
     }
 
@@ -233,7 +234,7 @@ public final class QueryContentHandler
         return this.contentTypes.stream().map( ContentTypeName::from ).collect( ContentTypeNames.collector() );
     }
 
-    private ContentsResultMapper convert( final FindContentIdsByQueryResult findQueryResult )
+    private ContentsResultMapper convert( final ContentService contentService, final FindContentIdsByQueryResult findQueryResult )
     {
         final ContentIds contentIds = findQueryResult.getContentIds();
         final Contents contents;
@@ -243,7 +244,7 @@ public final class QueryContentHandler
         }
         else
         {
-            contents = this.contentService.getByIds( GetContentByIdsParams.create().contentIds( contentIds ).build() );
+            contents = contentService.getByIds( GetContentByIdsParams.create().contentIds( contentIds ).build() );
         }
 
         return new ContentsResultMapper( contents, findQueryResult.getTotalHits(), findQueryResult.getAggregations(),

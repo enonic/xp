@@ -4,6 +4,7 @@ import java.util.Map;
 
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentMetadataEditor;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.EditableContentMetadata;
 import com.enonic.xp.content.UpdateContentMetadataParams;
 import com.enonic.xp.content.UpdateContentMetadataResult;
@@ -20,12 +21,14 @@ public final class UpdateMetadataHandler
     private ScriptValue editor;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
-        final UpdateContentMetadataParams params =
-            UpdateContentMetadataParams.create().contentId( getContentId( this.key ) ).editor( newContentMetadataEditor() ).build();
+        final UpdateContentMetadataParams params = UpdateContentMetadataParams.create()
+            .contentId( getContentId( contentService, this.key ) )
+            .editor( newContentMetadataEditor() )
+            .build();
 
-        final UpdateContentMetadataResult result = this.contentService.updateMetadata( params );
+        final UpdateContentMetadataResult result = contentService.updateMetadata( params );
 
         return new UpdateContentMetadataResultMapper( result );
     }

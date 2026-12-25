@@ -6,6 +6,7 @@ import com.google.common.base.Preconditions;
 
 import com.enonic.xp.lib.scheduler.mapper.ScheduledJobMapper;
 import com.enonic.xp.scheduler.ScheduledJobName;
+import com.enonic.xp.scheduler.SchedulerService;
 
 public final class GetScheduledJobHandler
     extends BaseSchedulerHandler
@@ -13,9 +14,9 @@ public final class GetScheduledJobHandler
     private ScheduledJobName name;
 
     @Override
-    protected ScheduledJobMapper doExecute()
+    protected ScheduledJobMapper doExecute( final SchedulerService schedulerService )
     {
-        return Optional.ofNullable( this.schedulerService.get().get( name ) ).
+        return Optional.ofNullable( schedulerService.get( name ) ).
             map( ScheduledJobMapper::from ).
             orElse( null );
     }

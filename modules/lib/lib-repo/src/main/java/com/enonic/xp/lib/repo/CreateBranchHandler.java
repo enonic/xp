@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.repo;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
@@ -19,7 +17,7 @@ public class CreateBranchHandler
 
     private String repoId;
 
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public void setRepoId( final String repoId )
     {
@@ -39,9 +37,8 @@ public class CreateBranchHandler
     private BranchMapper doCreateBranch()
     {
         final CreateBranchParams createBranchParams = CreateBranchParams.from( branchId );
-        final Branch createdBranch = repositoryServiceSupplier.
-            get().
-            createBranch( createBranchParams );
+        final Branch createdBranch =
+            beanContext.withService( RepositoryService.class, service -> service.createBranch( createBranchParams ) );
 
         return new BranchMapper( createdBranch );
     }
@@ -62,6 +59,6 @@ public class CreateBranchHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

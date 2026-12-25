@@ -7,10 +7,12 @@ import java.util.Optional;
 
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.exception.ForbiddenAccessException;
+import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.task.TaskId;
 import com.enonic.xp.task.TaskInfo;
+import com.enonic.xp.task.TaskService;
 
 public final class TaskUtils
 {
@@ -25,6 +27,14 @@ public final class TaskUtils
         {
             throw new ForbiddenAccessException( authInfo.getUser() );
         }
+    }
+
+    static void checkAlreadySubmitted( final BeanContext context, final TaskId taskId )
+    {
+        context.withService( TaskService.class, service -> {
+            checkAlreadySubmitted( service.getTaskInfo( taskId ), service.getAllTasks() );
+            return null;
+        } );
     }
 
     public static void checkAlreadySubmitted( final TaskInfo currentTaskInfo, final Collection<TaskInfo> allTasks )

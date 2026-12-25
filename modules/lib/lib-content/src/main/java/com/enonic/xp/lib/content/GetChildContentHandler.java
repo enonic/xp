@@ -3,6 +3,7 @@ package com.enonic.xp.lib.content;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentNotFoundException;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.content.ContentService;
 import com.enonic.xp.content.Contents;
 import com.enonic.xp.content.FindContentByParentParams;
 import com.enonic.xp.content.FindContentByParentResult;
@@ -21,7 +22,7 @@ public final class GetChildContentHandler
     private String sort;
 
     @Override
-    protected Object doExecute()
+    protected Object doExecute( final ContentService contentService )
     {
         final FindContentByParentParams.Builder findContentByParent = FindContentByParentParams.create();
 
@@ -34,10 +35,10 @@ public final class GetChildContentHandler
             findContentByParent.parentId( ContentId.from( key ) );
         }
 
-        return getChildren( findContentByParent );
+        return getChildren( contentService, findContentByParent );
     }
 
-    private ContentsResultMapper getChildren( final FindContentByParentParams.Builder params )
+    private ContentsResultMapper getChildren( final ContentService contentService, final FindContentByParentParams.Builder params )
     {
         if ( sort != null )
         {
@@ -53,7 +54,7 @@ public final class GetChildContentHandler
         }
         try
         {
-            final FindContentByParentResult result = this.contentService.findByParent( params.build() );
+            final FindContentByParentResult result = contentService.findByParent( params.build() );
             return convert( result );
         }
         catch ( final ContentNotFoundException e )

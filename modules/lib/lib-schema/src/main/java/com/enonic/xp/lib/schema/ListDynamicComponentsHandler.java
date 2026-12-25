@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.schema;
 
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.enonic.xp.app.ApplicationKey;
@@ -20,7 +19,7 @@ public final class ListDynamicComponentsHandler
 
     private String type;
 
-    private Supplier<DynamicSchemaService> dynamicSchemaServiceSupplier;
+    private BeanContext beanContext;
 
     public void setApplication( final String application )
     {
@@ -39,8 +38,7 @@ public final class ListDynamicComponentsHandler
             .type( DynamicComponentType.valueOf( type ) )
             .build();
 
-        return dynamicSchemaServiceSupplier.get()
-            .listComponents( params )
+        return beanContext.withService( DynamicSchemaService.class, service -> service.listComponents( params ) )
             .stream()
             .map( DescriptorConverter::convert )
             .map( o -> o )
@@ -50,6 +48,6 @@ public final class ListDynamicComponentsHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        dynamicSchemaServiceSupplier = context.getService( DynamicSchemaService.class );
+        this.beanContext = context;
     }
 }

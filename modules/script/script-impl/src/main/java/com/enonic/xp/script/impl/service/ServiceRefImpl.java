@@ -1,8 +1,13 @@
 package com.enonic.xp.script.impl.service;
 
+import java.util.function.Function;
+
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceReference;
 
+@NullMarked
 final class ServiceRefImpl<T>
     implements ServiceRef<T>
 {
@@ -19,23 +24,31 @@ final class ServiceRefImpl<T>
     @Override
     public T get()
     {
-        final T service = findService();
-        if ( service != null )
-        {
-            return service;
-        }
-
-        throw new IllegalArgumentException( "Service [" + this.type.getName() + "] not found" );
+        return acquire( this.bundleContext.getServiceReference( this.type ) );
     }
 
-    private T findService()
+    @Override
+    public <R extends @Nullable Object> R withService( final Function<? super T, ? extends R> action )
     {
         final ServiceReference<T> ref = this.bundleContext.getServiceReference( this.type );
-        if ( ref == null )
+        final T service = acquire( ref );
+        try
         {
-            return null;
+            return action.apply( service );
         }
+        finally
+        {
+            this.bundleContext.ungetService( ref );
+        }
+    }
 
-        return this.bundleContext.getService( ref );
+    private T acquire( final @Nullable ServiceReference<T> ref )
+    {
+        final T service = ref == null ? null : this.bundleContext.getService( ref );
+        if ( service == null )
+        {
+            throw new IllegalArgumentException( "Service [" + this.type.getName() + "] not found" );
+        }
+        return service;
     }
 }

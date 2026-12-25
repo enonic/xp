@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.portal.url;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentPath;
@@ -20,7 +18,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class PortalScopeHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String key;
 
@@ -31,7 +29,7 @@ public final class PortalScopeHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public void setKey( final String key )
@@ -65,7 +63,7 @@ public final class PortalScopeHandler
             params.setContentId( ContentId.from( this.key ) );
         }
 
-        return urlServiceSupplier.get().portalScope( params.build() );
+        return beanContext.withService( PortalUrlService.class, service -> service.portalScope( params.build() ) );
     }
 
     public String baseUrlOf( final PortalScope scope )

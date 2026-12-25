@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.repo;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.repository.DeleteRepositoryParams;
 import com.enonic.xp.repository.RepositoryExeption;
 import com.enonic.xp.repository.RepositoryNotFoundException;
@@ -16,7 +14,7 @@ public class DeleteRepositoryHandler
 {
     private String repositoryId;
 
-    private Supplier<RepositoryService> repositoryServiceSupplier;
+    private BeanContext beanContext;
 
     public void setRepositoryId( final String repositoryId )
     {
@@ -32,10 +30,8 @@ public class DeleteRepositoryHandler
 
         try
         {
-            final DeleteRepositoryParams deleteRepositoryParams = DeleteRepositoryParams.from( repositoryId );
-            return repositoryServiceSupplier.
-                get().
-                deleteRepository( deleteRepositoryParams ) != null;
+            final DeleteRepositoryParams params = DeleteRepositoryParams.from( repositoryId );
+            return beanContext.withService( RepositoryService.class, service -> service.deleteRepository( params ) != null );
         }
         catch ( RepositoryNotFoundException e )
         {
@@ -46,6 +42,6 @@ public class DeleteRepositoryHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        repositoryServiceSupplier = context.getService( RepositoryService.class );
+        this.beanContext = context;
     }
 }

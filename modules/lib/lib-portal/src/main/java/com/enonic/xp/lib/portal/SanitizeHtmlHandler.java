@@ -7,16 +7,16 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class SanitizeHtmlHandler
     implements ScriptBean
 {
-    private HtmlSanitizer htmlSanitizer;
+    private BeanContext beanContext;
 
     public String sanitizeHtml( final String html )
     {
-        return html == null ? null : htmlSanitizer.sanitizeHtml( html );
+        return html == null ? null : beanContext.withService( HtmlSanitizer.class, service -> service.sanitizeHtml( html ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.htmlSanitizer = context.getService( HtmlSanitizer.class ).get();
+        this.beanContext = context;
     }
 }

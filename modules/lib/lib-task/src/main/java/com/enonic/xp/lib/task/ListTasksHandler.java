@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.task;
 
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -14,7 +13,7 @@ import com.enonic.xp.task.TaskState;
 public final class ListTasksHandler
     implements ScriptBean
 {
-    private Supplier<TaskService> taskServiceSupplier;
+    private BeanContext beanContext;
 
     private String name;
 
@@ -32,8 +31,7 @@ public final class ListTasksHandler
 
     public List<TaskMapper> list()
     {
-        final TaskService taskService = taskServiceSupplier.get();
-        final List<TaskInfo> tasks = taskService.getAllTasks();
+        final List<TaskInfo> tasks = beanContext.withService( TaskService.class, TaskService::getAllTasks );
 
         Stream<TaskInfo> taskStream = tasks.stream();
         if ( name != null )
@@ -51,6 +49,6 @@ public final class ListTasksHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        taskServiceSupplier = context.getService( TaskService.class );
+        this.beanContext = context;
     }
 }

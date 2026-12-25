@@ -3,7 +3,6 @@ package com.enonic.xp.lib.mail;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +40,7 @@ public final class SendMailHandler
 
     private List<Map<String, Object>> attachments;
 
-    private Supplier<MailService> mailService;
+    private BeanContext beanContext;
 
     public void setTo( final String[] to )
     {
@@ -96,7 +95,7 @@ public final class SendMailHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.mailService = context.getService( MailService.class );
+        this.beanContext = context;
     }
 
     public boolean send()
@@ -104,8 +103,10 @@ public final class SendMailHandler
         try
         {
             final SendMailParams params = createParams();
-            this.mailService.get().send( params );
-            return true;
+            return beanContext.withService( MailService.class, service -> {
+                service.send( params );
+                return true;
+            } );
         }
         catch ( final Exception e )
         {

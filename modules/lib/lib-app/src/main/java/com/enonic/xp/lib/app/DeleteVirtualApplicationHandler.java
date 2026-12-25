@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.app;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.app.ApplicationService;
 import com.enonic.xp.script.bean.BeanContext;
@@ -12,7 +10,7 @@ public final class DeleteVirtualApplicationHandler
 {
     private String key;
 
-    private Supplier<ApplicationService> applicationServiceSupplier;
+    private BeanContext beanContext;
 
     public void setKey( final String key )
     {
@@ -21,12 +19,13 @@ public final class DeleteVirtualApplicationHandler
 
     public Boolean execute()
     {
-        return applicationServiceSupplier.get().deleteVirtualApplication( ApplicationKey.from( key ) );
+        final ApplicationKey applicationKey = ApplicationKey.from( key );
+        return beanContext.withService( ApplicationService.class, service -> service.deleteVirtualApplication( applicationKey ) );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        applicationServiceSupplier = context.getService( ApplicationService.class );
+        this.beanContext = context;
     }
 }

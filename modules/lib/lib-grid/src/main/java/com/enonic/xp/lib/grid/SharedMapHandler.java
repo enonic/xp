@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.grid;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.shared.SharedMap;
@@ -10,16 +8,16 @@ import com.enonic.xp.shared.SharedMapService;
 public class SharedMapHandler
     implements ScriptBean
 {
-    private Supplier<SharedMapService> sharedMapService;
+    private BeanContext beanContext;
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.sharedMapService = context.getService( SharedMapService.class );
+        this.beanContext = context;
     }
 
     public <K, V> SharedMap<K, V> getMap( String mapId )
     {
-        return sharedMapService.get().getSharedMap( mapId );
+        return beanContext.withService( SharedMapService.class, service -> service.getSharedMap( mapId ) );
     }
 }

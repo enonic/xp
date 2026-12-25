@@ -7,18 +7,18 @@ import com.enonic.xp.script.bean.ScriptBean;
 public abstract class BaseAuditLogHandler
     implements ScriptBean
 {
-    protected AuditLogService auditLogService;
+    private BeanContext beanContext;
 
     public final Object execute()
     {
-        return this.doExecute();
+        return beanContext.withService( AuditLogService.class, this::doExecute );
     }
 
-    protected abstract Object doExecute();
+    protected abstract Object doExecute( AuditLogService auditLogService );
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.auditLogService = context.getService( AuditLogService.class ).get();
+        this.beanContext = context;
     }
 }

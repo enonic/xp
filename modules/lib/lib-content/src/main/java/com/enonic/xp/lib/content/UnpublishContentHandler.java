@@ -23,22 +23,27 @@ public final class UnpublishContentHandler
 {
     private String[] keys;
 
-    private ContentService contentService;
+    private BeanContext beanContext;
 
     public List<String> execute()
     {
+        return beanContext.withService( ContentService.class, this::unpublishContent );
+    }
+
+    private List<String> unpublishContent( final ContentService contentService )
+    {
         final Context context = ContextBuilder.from( ContextAccessor.current() ).branch( ContentConstants.BRANCH_MASTER ).build();
-        final ContentIds contentIds = context.callWith( this::resolveContentIds );
+        final ContentIds contentIds = context.callWith( () -> resolveContentIds( contentService ) );
 
         final UnpublishContentParams unpublishContentParams = UnpublishContentParams.create().
             contentIds( contentIds ).
             build();
 
-        final UnpublishContentsResult result = this.contentService.unpublish( unpublishContentParams );
+        final UnpublishContentsResult result = contentService.unpublish( unpublishContentParams );
         return result.getUnpublishedContents().stream().map( ContentId::toString ).collect( Collectors.toList() );
     }
 
-    private ContentIds resolveContentIds()
+    private ContentIds resolveContentIds( final ContentService contentService )
     {
         ContentIds.Builder contentIds = ContentIds.create();
         for ( final String key : this.keys )
@@ -46,7 +51,7 @@ public final class UnpublishContentHandler
             if ( key.startsWith( "/" ) )
             {
                 final ContentPath path = ContentPath.from( key );
-                final Content content = getByPath( path );
+                final Content content = getByPath( contentService, path );
                 if ( content != null )
                 {
                     contentIds.add( content.getId() );
@@ -60,11 +65,11 @@ public final class UnpublishContentHandler
         return contentIds.build();
     }
 
-    private Content getByPath( final ContentPath contentPath )
+    private Content getByPath( final ContentService contentService, final ContentPath contentPath )
     {
         try
         {
-            return this.contentService.getByPath( contentPath );
+            return contentService.getByPath( contentPath );
         }
         catch ( ContentNotFoundException e )
         {
@@ -80,6 +85,6 @@ public final class UnpublishContentHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
+        this.beanContext = context;
     }
 }

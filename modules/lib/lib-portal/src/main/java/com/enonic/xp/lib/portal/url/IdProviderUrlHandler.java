@@ -3,7 +3,6 @@ package com.enonic.xp.lib.portal.url;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.portal.url.IdentityUrlParams;
 import com.enonic.xp.portal.url.PortalUrlService;
@@ -15,7 +14,7 @@ import com.enonic.xp.security.IdProviderKey;
 public final class IdProviderUrlHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private String idProvider;
 
@@ -28,7 +27,7 @@ public final class IdProviderUrlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
     }
 
     public IdProviderUrlHandler setIdProvider( final String idProvider )
@@ -66,6 +65,6 @@ public final class IdProviderUrlHandler
             this.queryParams.forEach( params::param );
         }
 
-        return this.urlServiceSupplier.get().identityUrl( params );
+        return beanContext.withService( PortalUrlService.class, service -> service.identityUrl( params ) );
     }
 }

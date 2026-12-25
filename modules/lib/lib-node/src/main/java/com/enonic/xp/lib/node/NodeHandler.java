@@ -18,85 +18,72 @@ import com.enonic.xp.node.NodeCommitId;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.RefreshMode;
 import com.enonic.xp.script.ScriptValue;
+import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.security.acl.AccessControlList;
 
 public class NodeHandler
 {
-    private final NodeService nodeService;
+    private final BeanContext beanContext;
 
     private final Context context;
 
-    public NodeHandler( final Context context, final NodeService nodeService )
+    public NodeHandler( final Context context, final BeanContext beanContext )
     {
         this.context = context;
-        this.nodeService = nodeService;
+        this.beanContext = beanContext;
     }
 
     @SuppressWarnings("unused")
     public Object create( final ScriptValue params )
     {
-        return execute( CreateNodeHandler.create()
-                            .nodeService( this.nodeService )
-                            .params( params )
-                            .build() );
+        return execute( CreateNodeHandler.create().params( params ) );
     }
 
     @SuppressWarnings("unused")
     public Object update( final ScriptValue editor, String key )
     {
-        return execute( UpdateNodeHandler.create().nodeService( this.nodeService ).key( NodeKey.from( key ) ).editor( editor ).build() );
+        return execute( UpdateNodeHandler.create().key( NodeKey.from( key ) ).editor( editor ) );
     }
 
     @SuppressWarnings("unused")
     public Object sort( final String key, final String childOrder )
     {
         return execute( SortHandler.create()
-                            .nodeService( this.nodeService )
                             .key( NodeKey.from( key ) )
-                            .childOrder( ChildOrder.from( childOrder ) )
-                            .build() );
+                            .childOrder( ChildOrder.from( childOrder ) ) );
     }
 
     @SuppressWarnings("unused")
     public Object get( final GetNodeHandlerParams params )
     {
-        return execute( GetNodeHandler.create().nodeService( this.nodeService ).keys( NodeKeys.from( params.getKeys() ) ).build() );
+        return execute( GetNodeHandler.create().keys( NodeKeys.from( params.getKeys() ) ) );
     }
 
     @SuppressWarnings("unused")
     public Object delete( final String[] keys )
     {
-        return execute( DeleteNodeHandler.create()
-                            .nodeService( this.nodeService )
-                            .keys( NodeKeys.from( keys ) )
-                            .build() );
+        return execute( DeleteNodeHandler.create().keys( NodeKeys.from( keys ) ) );
     }
 
     @SuppressWarnings("unused")
     public Object push( final PushNodeHandlerParams params )
     {
-        final PushNodeHandler handler = PushNodeHandler.create()
-            .nodeService( this.nodeService )
-            .exclude( params.getExclude() )
-            .includeChildren( params.isIncludeChildren() )
-            .key( params.getKey() )
-            .keys( params.getKeys() )
-            .resolve( params.isResolve() )
-            .targetBranch( params.getTargetBranch() )
-            .build();
-
-        return execute( handler );
+        return execute( PushNodeHandler.create()
+                            .exclude( params.getExclude() )
+                            .includeChildren( params.isIncludeChildren() )
+                            .key( params.getKey() )
+                            .keys( params.getKeys() )
+                            .resolve( params.isResolve() )
+                            .targetBranch( params.getTargetBranch() ) );
     }
 
     @SuppressWarnings("unused")
     public Object patch( final PatchNodeHandlerParams params )
     {
         return execute( PatchNodeHandler.create()
-                            .nodeService( this.nodeService )
                             .key( params.getKey() )
                             .branches( params.getBranches() )
-                            .editor( params.getEditor() )
-                            .build() );
+                            .editor( params.getEditor() ) );
     }
 
     @SuppressWarnings("unused")
@@ -105,16 +92,13 @@ public class NodeHandler
         return execute( DiffBranchesHandler.create()
                             .includeChildren( params.isIncludeChildren() )
                             .key( params.getKey() )
-                            .targetBranch( params.getTargetBranch() )
-                            .nodeService( this.nodeService )
-                            .build() );
+                            .targetBranch( params.getTargetBranch() ) );
     }
 
     @SuppressWarnings("unused")
     public Object move( final String source, final String target )
     {
-        return execute(
-            MoveNodeHandler.create().source( NodeKey.from( source ) ).target( target ).nodeService( this.nodeService ).build() );
+        return execute( MoveNodeHandler.create().source( NodeKey.from( source ) ).target( target ) );
     }
 
     @SuppressWarnings("unused")
@@ -132,32 +116,28 @@ public class NodeHandler
                             .explain( params.isExplain() )
                             .parent( params.getParent() )
                             .recursive( params.isRecursive() )
-                            .returns( params.getReturns() )
-                            .nodeService( this.nodeService )
-                            .build() );
+                            .returns( params.getReturns() ) );
     }
 
     @SuppressWarnings("unused")
     public Object exist( final String key )
     {
-        return execute( NodeExistsHandler.create().nodeService( this.nodeService ).key( NodeKey.from( key ) ).build() );
+        return execute( NodeExistsHandler.create().key( NodeKey.from( key ) ) );
     }
 
     @SuppressWarnings("unused")
     public Object getVersions( final GetNodeVersionsHandlerParams params )
     {
         return execute( GetNodeVersionsHandler.create()
-                            .nodeService( this.nodeService )
                             .key( NodeKey.from( params.getKey() ) )
                             .cursor( params.getCursor() )
-                            .size( params.getCount() )
-                            .build() );
+                            .size( params.getCount() ) );
     }
 
     @SuppressWarnings("unused")
     public Object getActiveVersion( final String key )
     {
-        return execute( GetActiveVersionHandler.create().nodeService( this.nodeService ).key( NodeKey.from( key ) ).build() );
+        return execute( GetActiveVersionHandler.create().key( NodeKey.from( key ) ) );
     }
 
     @SuppressWarnings("unused")
@@ -169,39 +149,39 @@ public class NodeHandler
                             .start( params.getStart() )
                             .childOrder( ChildOrder.from( params.getChildOrder() ) )
                             .countOnly( params.isCountOnly() )
-                            .recursive( params.isRecursive() )
-                            .nodeService( this.nodeService )
-                            .build() );
+                            .recursive( params.isRecursive() ) );
     }
 
     @SuppressWarnings("unused")
     public Object commit( final String[] keys, final String message )
     {
-        return execute(
-            CommitNodeHandler.create().nodeService( this.nodeService ).keys( NodeKeys.from( keys ) ).message( message ).build() );
+        return execute( CommitNodeHandler.create().keys( NodeKeys.from( keys ) ).message( message ) );
     }
 
     @SuppressWarnings("unused")
     public Object getCommit( final String id )
     {
-        return execute( GetCommitHandler.create().nodeService( this.nodeService ).id( NodeCommitId.from( id ) ).build() );
+        return execute( GetCommitHandler.create().id( NodeCommitId.from( id ) ) );
     }
 
     @SuppressWarnings("unused")
     public ByteSource getBinary( final String key, final String binaryReference )
     {
-        return this.context.callWith( () -> GetBinaryHandler.create()
+        return beanContext.withService( NodeService.class, service -> context.callWith( () -> GetBinaryHandler.create()
             .key( NodeKey.from( key ) )
             .binaryReference( binaryReference )
-            .nodeService( this.nodeService )
+            .nodeService( service )
             .build()
-            .execute() );
+            .execute() ) );
     }
 
     @SuppressWarnings("unused")
     public void refresh( final String mode )
     {
-        this.context.runWith( () -> nodeService.refresh( RefreshMode.valueOf( mode ) ) );
+        beanContext.withService( NodeService.class, service -> {
+            context.runWith( () -> service.refresh( RefreshMode.valueOf( mode ) ) );
+            return null;
+        } );
     }
 
     @SuppressWarnings("unused")
@@ -213,9 +193,7 @@ public class NodeHandler
                             .parent( params.parent() )
                             .refresh( params.refresh() )
                             .dataProcessor( params.dataProcessor() )
-                            .includeChildren( params.includeChildren() )
-                            .nodeService( this.nodeService )
-                            .build() );
+                            .includeChildren( params.includeChildren() ) );
     }
 
     @SuppressWarnings("unused")
@@ -234,14 +212,12 @@ public class NodeHandler
                             .scope( Optional.ofNullable( scope ).map( ApplyPermissionsScope::valueOf ).orElse( null ) )
                             .permissions( permissionsEntries )
                             .addPermissions( addPermissionsEntries )
-                            .removePermissions( removePermissionsEntries )
-                            .nodeService( this.nodeService )
-                            .build() );
+                            .removePermissions( removePermissionsEntries ) );
     }
 
-    private Object execute( final AbstractNodeHandler handler )
+    private Object execute( final AbstractNodeHandler.Builder<?> builder )
     {
-        return this.context.callWith( handler::execute );
+        return beanContext.withService( NodeService.class, service -> context.callWith( builder.nodeService( service ).build()::execute ) );
     }
 
     private static AccessControlList getAccessControlList( final ScriptValue permissions )

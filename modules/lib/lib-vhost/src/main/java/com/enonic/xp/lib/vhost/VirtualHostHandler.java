@@ -1,7 +1,5 @@
 package com.enonic.xp.lib.vhost;
 
-import java.util.function.Supplier;
-
 import com.enonic.xp.lib.vhost.mapper.VirtualHostsMapper;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
@@ -11,22 +9,22 @@ public class VirtualHostHandler
     implements ScriptBean
 {
 
-    private Supplier<VirtualHostService> virtualHostServiceSupplier;
+    private BeanContext beanContext;
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.virtualHostServiceSupplier = context.getService( VirtualHostService.class );
+        this.beanContext = context;
     }
 
     public boolean isEnabled()
     {
-        return virtualHostServiceSupplier.get().isEnabled();
+        return beanContext.withService( VirtualHostService.class, VirtualHostService::isEnabled );
     }
 
     public Object getVirtualHosts()
     {
-        return new VirtualHostsMapper( virtualHostServiceSupplier.get().getVirtualHosts() );
+        return new VirtualHostsMapper( beanContext.withService( VirtualHostService.class, VirtualHostService::getVirtualHosts ) );
     }
 
 }

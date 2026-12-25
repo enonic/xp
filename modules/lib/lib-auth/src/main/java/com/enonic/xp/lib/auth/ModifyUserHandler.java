@@ -2,7 +2,6 @@ package com.enonic.xp.lib.auth;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.enonic.xp.convert.Converters;
 import com.enonic.xp.lib.common.PrincipalMapper;
@@ -18,7 +17,7 @@ import com.enonic.xp.security.User;
 public final class ModifyUserHandler
     implements ScriptBean
 {
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     private ScriptValue editor;
 
@@ -36,7 +35,12 @@ public final class ModifyUserHandler
 
     public PrincipalMapper modifyUser()
     {
-        final Optional<User> existingUser = this.securityService.get().getUser( principalKey );
+        return beanContext.withService( SecurityService.class, this::doModifyUser );
+    }
+
+    private PrincipalMapper doModifyUser( final SecurityService securityService )
+    {
+        final Optional<User> existingUser = securityService.getUser( principalKey );
 
         if ( existingUser.isPresent() )
         {
@@ -45,7 +49,7 @@ public final class ModifyUserHandler
                 editor( this::newUserEditor ).
                 build();
 
-            return new PrincipalMapper( this.securityService.get().updateUser( params ) );
+            return new PrincipalMapper( securityService.updateUser( params ) );
         }
         return null;
     }
@@ -83,6 +87,6 @@ public final class ModifyUserHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

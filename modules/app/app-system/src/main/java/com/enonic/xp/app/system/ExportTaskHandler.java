@@ -22,7 +22,7 @@ import com.enonic.xp.task.TaskProgressReporterContext;
 public class ExportTaskHandler
     implements ScriptBean
 {
-    private ExportService exportService;
+    private BeanContext beanContext;
 
     private String repository;
 
@@ -78,7 +78,7 @@ public class ExportTaskHandler
             .repositoryId( RepositoryId.from( repository ) )
             .branch( Branch.from( branch ) )
             .build()
-            .callWith( () -> exportService.exportNodes( params.build() ) );
+            .callWith( () -> beanContext.withService( ExportService.class, service -> service.exportNodes( params.build() ) ) );
 
         progressReporter.progress( ProgressReportParams.create( NodeExportResultJson.from( result ).toString() ).build() );
     }
@@ -86,6 +86,6 @@ public class ExportTaskHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.exportService = context.getService( ExportService.class ).get();
+        this.beanContext = context;
     }
 }

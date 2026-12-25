@@ -1,7 +1,6 @@
 package com.enonic.xp.lib.auth;
 
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.enonic.xp.lib.common.PrincipalMapper;
@@ -19,7 +18,7 @@ public final class GetMembersHandler
 {
     private PrincipalKey principalKey;
 
-    private Supplier<SecurityService> securityService;
+    private BeanContext beanContext;
 
     public void setPrincipalKey( final String value )
     {
@@ -28,17 +27,19 @@ public final class GetMembersHandler
 
     public List<PrincipalMapper> getMembers()
     {
-        final PrincipalRelationships relationships = this.securityService.get().getRelationships( this.principalKey );
-        final PrincipalKeys principalKeys = relationships.stream().
-            map( PrincipalRelationship::getTo ).
-            collect( PrincipalKeys.collector() );
-        final Principals principals = this.securityService.get().getPrincipals( principalKeys );
+        final Principals principals = beanContext.withService( SecurityService.class, service -> {
+            final PrincipalRelationships relationships = service.getRelationships( this.principalKey );
+            final PrincipalKeys principalKeys = relationships.stream().
+                map( PrincipalRelationship::getTo ).
+                collect( PrincipalKeys.collector() );
+            return service.getPrincipals( principalKeys );
+        } );
         return principals.stream().map( PrincipalMapper::new ).collect( Collectors.toList() );
     }
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.securityService = context.getService( SecurityService.class );
+        this.beanContext = context;
     }
 }

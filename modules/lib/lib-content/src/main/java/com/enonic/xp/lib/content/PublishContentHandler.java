@@ -33,7 +33,7 @@ public final class PublishContentHandler
 
     private Boolean includeDependencies;
 
-    private ContentService contentService;
+    private BeanContext beanContext;
 
     private String message;
 
@@ -41,10 +41,10 @@ public final class PublishContentHandler
     {
         final Context context = ContextBuilder.from( ContextAccessor.current() ).branch( ContentConstants.BRANCH_DRAFT ).build();
 
-        return context.callWith( this::publishContent );
+        return context.callWith( () -> beanContext.withService( ContentService.class, this::publishContent ) );
     }
 
-    private PublishContentResultMapper publishContent()
+    private PublishContentResultMapper publishContent( final ContentService contentService )
     {
         final List<ContentPath> contentNotFound = new ArrayList<>();
         final ContentIds.Builder contentIds = ContentIds.create();
@@ -54,7 +54,7 @@ public final class PublishContentHandler
             if ( key.startsWith( "/" ) )
             {
                 final ContentPath path = ContentPath.from( key );
-                final Content content = getByPath( path );
+                final Content content = getByPath( contentService, path );
                 if ( content != null )
                 {
                     contentIds.add( content.getId() );
@@ -96,14 +96,14 @@ public final class PublishContentHandler
         }
         builder.message( message );
 
-        return new PublishContentResultMapper( this.contentService.publish( builder.build() ), contentNotFound );
+        return new PublishContentResultMapper( contentService.publish( builder.build() ), contentNotFound );
     }
 
-    private Content getByPath( final ContentPath contentPath )
+    private Content getByPath( final ContentService contentService, final ContentPath contentPath )
     {
         try
         {
-            return this.contentService.getByPath( contentPath );
+            return contentService.getByPath( contentPath );
         }
         catch ( ContentNotFoundException e )
         {
@@ -139,6 +139,6 @@ public final class PublishContentHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.contentService = context.getService( ContentService.class ).get();
+        this.beanContext = context;
     }
 }

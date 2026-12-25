@@ -2,7 +2,6 @@ package com.enonic.xp.lib.portal.url;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.descriptor.DescriptorKey;
@@ -15,7 +14,7 @@ import com.enonic.xp.script.bean.ScriptBean;
 public final class ApiUrlHandler
     implements ScriptBean
 {
-    private Supplier<PortalUrlService> urlServiceSupplier;
+    private BeanContext beanContext;
 
     private ApplicationKey applicationKey;
 
@@ -34,7 +33,7 @@ public final class ApiUrlHandler
     @Override
     public void initialize( final BeanContext context )
     {
-        this.urlServiceSupplier = context.getService( PortalUrlService.class );
+        this.beanContext = context;
         this.applicationKey = context.getApplicationKey();
     }
 
@@ -51,7 +50,7 @@ public final class ApiUrlHandler
         {
             builder.setQueryParams( this.queryParams );
         }
-        return this.urlServiceSupplier.get().apiUrl( builder.build() );
+        return beanContext.withService( PortalUrlService.class, service -> service.apiUrl( builder.build() ) );
     }
 
     public void setApi( final String value )

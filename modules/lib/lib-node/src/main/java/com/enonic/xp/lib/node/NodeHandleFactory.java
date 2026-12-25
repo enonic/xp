@@ -4,7 +4,6 @@ import java.util.concurrent.Callable;
 
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
-import com.enonic.xp.node.NodeService;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.security.IdProviderKey;
@@ -20,15 +19,12 @@ import com.enonic.xp.security.auth.VerifiedUsernameAuthToken;
 public class NodeHandleFactory
     implements ScriptBean
 {
-    private NodeService nodeService;
-
-    private SecurityService securityService;
+    private BeanContext beanContext;
 
     @Override
     public void initialize( final BeanContext context )
     {
-        this.nodeService = context.getService( NodeService.class ).get();
-        this.securityService = context.getService( SecurityService.class ).get();
+        this.beanContext = context;
     }
 
     public NodeHandler create( final NodeHandleContext context )
@@ -47,7 +43,7 @@ public class NodeHandleFactory
 
         contextBuilder.authInfo( getAuthInfo( context.getUsername(), context.getIdProvider(), context.getPrincipals() ) );
 
-        return new NodeHandler( contextBuilder.build(), this.nodeService );
+        return new NodeHandler( contextBuilder.build(), this.beanContext );
     }
 
 
@@ -57,8 +53,10 @@ public class NodeHandleFactory
 
         if ( username != null )
         {
-            authInfo = runAsAuthenticated( () -> this.securityService.authenticate(
-                new VerifiedUsernameAuthToken( idProvider == null ? IdProviderKey.system() : IdProviderKey.from( idProvider ), username ) ) );
+            final IdProviderKey provider = idProvider == null ? IdProviderKey.system() : IdProviderKey.from( idProvider );
+            final var token = new VerifiedUsernameAuthToken( provider, username );
+            authInfo =
+                beanContext.withService( SecurityService.class, service -> runAsAuthenticated( () -> service.authenticate( token ) ) );
         }
         if ( principals != null )
         {
