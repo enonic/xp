@@ -58,7 +58,7 @@ public final class ServiceRegistryImpl
 
         while ( !closed )
         {
-            final long before = removals;
+            final long removalsAtLookup = removals;
             final ServiceReference<T> ref = context.getServiceReference( type );
             if ( ref == null )
             {
@@ -79,7 +79,7 @@ public final class ServiceRegistryImpl
             boolean retained = false;
             try
             {
-                retained = retain( type, ref, service, before );
+                retained = retain( type, ref, service, removalsAtLookup );
                 if ( retained )
                 {
                     return service;
@@ -101,8 +101,9 @@ public final class ServiceRegistryImpl
         throw new IllegalArgumentException( "Service [" + type.getName() + "] not found" );
     }
 
-    private <T> boolean retain( final Class<T> type, final ServiceReference<T> ref, final T service, long before )
+    private <T> boolean retain( final Class<T> type, final ServiceReference<T> ref, final T service, final long removalsAtLookup )
     {
+        long observedRemovals = removalsAtLookup;
         do
         {
             synchronized ( this )
@@ -111,11 +112,11 @@ public final class ServiceRegistryImpl
                 {
                     return false;
                 }
-                if ( before == removals )
+                if ( observedRemovals == removals )
                 {
                     return services.putIfAbsent( ref, service ) == null;
                 }
-                before = removals;
+                observedRemovals = removals;
             }
         }
         while ( ref.equals( context.getServiceReference( type ) ) );
