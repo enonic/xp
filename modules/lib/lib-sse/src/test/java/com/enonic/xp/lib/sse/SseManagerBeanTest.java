@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.enonic.xp.portal.sse.SseManager;
+import com.enonic.xp.resource.ResourceKey;
+import com.enonic.xp.testing.mock.MockBeanContext;
 import com.enonic.xp.web.sse.SseMessage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,13 +26,12 @@ class SseManagerBeanTest
 
     @BeforeEach
     void setup()
-        throws Exception
     {
         sseManager = mock( SseManager.class );
+        final var context = new MockBeanContext( ResourceKey.from( "myapp:/test" ) );
+        context.addService( SseManager.class, sseManager );
         bean = new SseManagerBean();
-        final var field = SseManagerBean.class.getDeclaredField( "sseManager" );
-        field.setAccessible( true );
-        field.set( bean, sseManager );
+        bean.initialize( context );
     }
 
     @Test
