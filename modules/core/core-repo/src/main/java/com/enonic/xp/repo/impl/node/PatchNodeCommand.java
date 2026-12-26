@@ -1,6 +1,7 @@
 package com.enonic.xp.repo.impl.node;
 
 import java.util.Map;
+import java.util.Objects;
 
 import com.google.common.base.Preconditions;
 
@@ -8,6 +9,7 @@ import com.enonic.xp.branch.Branch;
 import com.enonic.xp.branch.Branches;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.internal.Millis;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
 import com.enonic.xp.node.AttachedBinaries;
 import com.enonic.xp.node.Attributes;
 import com.enonic.xp.node.EditableNode;
@@ -158,8 +160,15 @@ public final class PatchNodeCommand
                 .resolve();
 
             final Node editedNode = editableNode.build();
+            final boolean orderKeyChanged = !Objects.equals( editedNode.getOrderKey(), originalNode.getOrderKey() );
+            final boolean sameBinaries = updatedBinaries.equals( originalNode.getAttachedBinaries() );
 
-            if ( editedNode.equals( originalNode ) && updatedBinaries.equals( originalNode.getAttachedBinaries() ) )
+            if ( orderKeyChanged && editedNode.getOrderKey() != null )
+            {
+                OrderKeyCodec.requireValidKey( editedNode.getOrderKey() );
+            }
+
+            if ( editedNode.equals( originalNode ) && sameBinaries )
             {
                 final NodeVersion existingVersion = this.nodeStorageService.getVersion( originalNode.getNodeVersionId(), internalContext );
                 results.addResult( internalContext.getBranch(), originalNode );
@@ -167,7 +176,12 @@ public final class PatchNodeCommand
             }
             else
             {
-                final Node updatedNode = Node.create( editedNode ).timestamp( Millis.now() ).attachedBinaries( updatedBinaries ).build();
+                final boolean placementOnly = orderKeyChanged && sameBinaries &&
+                    Node.create( editedNode ).orderKey( originalNode.getOrderKey() ).build().equals( originalNode );
+                final Node updatedNode = Node.create( editedNode )
+                    .timestamp( placementOnly ? originalNode.getTimestamp() : Millis.now() )
+                    .attachedBinaries( updatedBinaries )
+                    .build();
                 final Attributes resolvedAttributes =
                     resolveVersionAttributes( params.getVersionAttributesResolver(), originalNode, updatedNode, internalContext.getBranch(),
                                               activeNodeVersion.getAttributes() );

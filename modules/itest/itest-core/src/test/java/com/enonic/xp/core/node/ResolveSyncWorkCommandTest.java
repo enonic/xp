@@ -9,13 +9,16 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.AbstractNodeTest;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.node.CreateNodeParams;
 import com.enonic.xp.node.DuplicateNodeParams;
 import com.enonic.xp.node.MoveNodeParams;
 import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodeCompareStatus;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIds;
 import com.enonic.xp.node.NodeName;
@@ -23,12 +26,15 @@ import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.ResolveSyncWorkResult;
 import com.enonic.xp.node.SortNodeParams;
 import com.enonic.xp.node.UpdateNodeParams;
+import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.node.DuplicateNodeCommand;
 import com.enonic.xp.repo.impl.node.MoveNodeCommand;
 import com.enonic.xp.repo.impl.node.ResolveSyncWorkCommand;
 import com.enonic.xp.repo.impl.node.SortNodeCommand;
+import com.enonic.xp.repo.impl.storage.StoreNodeParams;
 import com.enonic.xp.util.Reference;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -75,6 +81,34 @@ class ResolveSyncWorkCommandTest
             .execute();
 
         assertEquals( 3, result.getSize() );
+    }
+
+    @Test
+    void folder_sync_includes_seeded_order_keys_at_the_same_timestamp()
+    {
+        final Node parent = createNode( NodePath.ROOT, "parent" );
+        final Node child = createNode( parent.path(), "child" );
+        final Node otherChild = createNode( parent.path(), "other-child" );
+        final InternalContext context = InternalContext.from( ContextAccessor.current() );
+        final Node keylessChild =
+            storageService.store( StoreNodeParams.newVersion( Node.create( child ).orderKey( null ).build() ), context ).node();
+        pushNodes( WS_OTHER, parent.id(), child.id(), otherChild.id() );
+
+        final String orderKey = new OrderKeyCodec().initial( child.getTimestamp(), child.id().toString() );
+        storageService.store( StoreNodeParams.newVersion( Node.create( keylessChild ).orderKey( orderKey ).build() ), context );
+
+        final PropertyTree updatedData = otherChild.data().copy();
+        updatedData.setString( "displayName", "New name" );
+        storageService.store( StoreNodeParams.newVersion( Node.create( otherChild ).data( updatedData ).build() ), context );
+
+        final ResolveSyncWorkResult syncWork = resolveSyncWorkResult( parent.id(), true );
+
+        assertThat( syncWork.getNodeComparisons().getNodeIds() ).containsExactly( child.id() );
+        assertEquals( NodeCompareStatus.NEWER, syncWork.getNodeComparisons().get( child.id() ).getCompareStatus() );
+
+        pushNodes( WS_OTHER, child.id() );
+        assertEquals( orderKey, ctxOther().callWith( () -> getNodeById( child.id() ).getOrderKey() ) );
+        assertThat( resolveSyncWorkResult( parent.id(), true ).getNodeComparisons().getNodeIds() ).isEmpty();
     }
 
     /**

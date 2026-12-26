@@ -10,5 +10,7 @@ public class ExportConstants
 
     public static final String ORDER_EXPORT_NAME = "manualChildOrder.txt";
 
+    static final String ORDER_KEYS_EXPORT_NAME = "manualChildOrderKeys.txt";
 
+    static final String KEYLESS_ORDER_ENTRY = "-";
 }

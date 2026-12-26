@@ -37,6 +37,10 @@ public final class ImportNodeParams
         return node;
     }
 
+    /**
+     * @deprecated Supply the imported node's order key to set its placement. Scheduled for removal.
+     */
+    @Deprecated
     public InsertManualStrategy getInsertManualStrategy()
     {
         return insertManualStrategy;
@@ -99,6 +103,10 @@ public final class ImportNodeParams
             return this;
         }
 
+        /**
+         * @deprecated Supply the imported node's order key to set its placement. Scheduled for removal.
+         */
+        @Deprecated
         public Builder insertManualStrategy( InsertManualStrategy insertManualStrategy )
         {
             this.insertManualStrategy = insertManualStrategy;

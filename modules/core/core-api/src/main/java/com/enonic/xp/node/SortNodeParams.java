@@ -33,6 +33,10 @@ public final class SortNodeParams
         this.childOrder = builder.childOrder;
         this.manualOrderSeed = builder.manualOrderSeed;
         this.reorderChildNodes = builder.reorderChildNodes.build();
+        if ( !reorderChildNodes.isEmpty() && !childOrder.isOrderKeyOrder() && !childOrder.isManualOrder() )
+        {
+            throw new IllegalArgumentException( "Reordering children requires a manual child order" );
+        }
         this.versionAttributesResolver = builder.versionAttributesResolver;
         this.processor = requireNonNullElse( builder.processor, ( n, p ) -> n );
         this.childProcessor = requireNonNullElse( builder.childProcessor, ( n, p ) -> n );
@@ -49,6 +53,10 @@ public final class SortNodeParams
         return childOrder;
     }
 
+    /**
+     * @deprecated Under order keys, switching to manual order needs no seeding: the children already carry the keys that make the order. Scheduled for removal.
+     */
+    @Deprecated
     public ChildOrder getManualOrderSeed()
     {
         return manualOrderSeed;
@@ -118,12 +126,20 @@ public final class SortNodeParams
             return this;
         }
 
+        /**
+         * @deprecated Under order keys, switching to manual order needs no seeding. Scheduled for removal.
+         */
+        @Deprecated
         public Builder manualOrderSeed( final ChildOrder manualOrderSeed )
         {
             this.manualOrderSeed = manualOrderSeed;
             return this;
         }
 
+        /**
+         * Adds a repositioning to a manual sort. Switching to {@link ChildOrder#orderKeyOrder()} with a repositioning starts
+         * from the current display order. Switching with an empty list uses the children's existing keys.
+         */
         public Builder addManualOrder( final ReorderChildNodeParams reorderChildNodeParams )
         {
             this.reorderChildNodes.add( reorderChildNodeParams );

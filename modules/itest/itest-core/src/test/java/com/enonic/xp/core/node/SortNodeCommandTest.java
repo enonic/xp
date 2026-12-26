@@ -16,6 +16,7 @@ import com.enonic.xp.node.NodeAccessException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIndexPath;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.ReorderChildNodeParams;
 import com.enonic.xp.node.SortNodeParams;
 import com.enonic.xp.node.SortNodeResult;
 import com.enonic.xp.query.expr.FieldOrderExpr;
@@ -26,6 +27,7 @@ import com.enonic.xp.security.acl.AccessControlList;
 import com.enonic.xp.security.acl.Permission;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,6 +55,22 @@ class SortNodeCommandTest
             assertTrue( Objects.equals( previousName, "" ) || smallerThanPreviousName );
             previousName = node.name().toString();
         }
+    }
+
+    @Test
+    void rejects_repositioning_with_a_nonmanual_child_order()
+    {
+        final Node parent = createParentNode();
+        final Node child = createNode( parent.path(), "child" );
+
+        assertThatThrownBy( () -> this.nodeService.sort( SortNodeParams.create()
+            .nodeId( parent.id() )
+            .childOrder( ChildOrder.name() )
+            .addManualOrder( ReorderChildNodeParams.create().nodeId( child.id() ).build() )
+            .build() ) )
+            .isInstanceOf( IllegalArgumentException.class )
+            .hasMessage( "Reordering children requires a manual child order" );
+        assertThat( getNode( parent.id() ).getChildOrder() ).isEqualTo( parent.getChildOrder() );
     }
 
     @Test

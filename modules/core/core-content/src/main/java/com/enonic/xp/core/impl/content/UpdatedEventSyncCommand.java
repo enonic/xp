@@ -34,21 +34,23 @@ final class UpdatedEventSyncCommand
 
     private void doSync( final ContentToSync content )
     {
+        final Content sourceContent = content.getSourceContent();
+        final Content targetContent = content.getTargetContent();
+        final boolean syncChildOrder = targetContent.getInherit().contains( ContentInheritType.SORT ) &&
+            !Objects.equals( sourceContent.getChildOrder(), targetContent.getChildOrder() );
+        final boolean syncData = isContentSyncable( sourceContent, targetContent ) && isToSyncData( targetContent ) &&
+            needToUpdate( sourceContent, targetContent );
         content.getTargetCtx().runWith( () -> {
-            if ( isContentSyncable( content.getSourceContent(), content.getTargetContent() ) )
+            if ( syncData || syncChildOrder )
             {
-                if ( isToSyncData( content.getTargetContent() ) )
+                final PatchContentParams.Builder updateParams = updateParams( sourceContent, syncChildOrder, syncData );
+                if ( syncData )
                 {
-                    if ( needToUpdate( content.getSourceContent(), content.getTargetContent() ) )
-                    {
-                        final PatchContentParams.Builder updateParams = updateParams( content.getSourceContent() );
-
-                        doSyncAttachments( content, updateParams );
-
-                        layersContentService.patch( updateParams.build() );
-                    }
+                    doSyncAttachments( content, updateParams );
                 }
+                layersContentService.patch( updateParams.build() );
             }
+            layersContentService.syncOrderKey( content.getSourceCtx(), sourceContent, targetContent );
         } );
     }
 
@@ -111,14 +113,21 @@ final class UpdatedEventSyncCommand
             !Objects.equals( sourceContent.getArchivedBy(), targetContent.getArchivedBy() ) ||
             !Objects.equals( sourceContent.getArchivedTime(), targetContent.getArchivedTime() ) ||
             !Objects.equals( sourceContent.getVariantOf(), targetContent.getVariantOf() ) ||
-            !Objects.equals( sourceContent.getChildOrder(), targetContent.getChildOrder() ) ||
             !Objects.equals( sourceContent.getManualOrderValue(), targetContent.getManualOrderValue() ) ||
             sourceContent.isValid() != targetContent.isValid();
     }
 
-    private PatchContentParams.Builder updateParams( final Content source )
+    private PatchContentParams.Builder updateParams( final Content source, final boolean syncChildOrder, final boolean syncData )
     {
         return PatchContentParams.create().contentId( source.getId() ).patcher( edit -> {
+            if ( syncChildOrder )
+            {
+                edit.childOrder.setValue( source.getChildOrder() );
+            }
+            if ( !syncData )
+            {
+                return;
+            }
             edit.data.setValue( source.getData() );
             edit.mixins.setValue( source.getMixins() );
             edit.displayName.setValue( source.getDisplayName() );
@@ -140,7 +149,6 @@ final class UpdatedEventSyncCommand
             edit.variantOf.setValue( source.getVariantOf() );
 
             edit.manualOrderValue.setValue( source.getManualOrderValue() );
-            edit.childOrder.setValue( source.getChildOrder() );
 
             edit.valid.setValue( source.isValid() );
             edit.validationErrors.setValue( source.getValidationErrors() );

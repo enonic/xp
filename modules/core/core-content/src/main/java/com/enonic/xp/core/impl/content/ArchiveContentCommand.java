@@ -153,8 +153,10 @@ final class ArchiveContentCommand
 
         final NodePath newPath = pathResolver.buildArchivedPath( node.path() );
 
-        final MoveNodeParams.Builder moveParams =
-            MoveNodeParams.create().nodeId( node.id() ).newParentPath( ArchiveConstants.ARCHIVE_ROOT_PATH ).refresh( RefreshMode.ALL );
+        final MoveNodeParams.Builder moveParams = MoveNodeParams.create()
+            .nodeId( node.id() )
+            .newParentPath( ArchiveConstants.ARCHIVE_ROOT_PATH )
+            .refresh( RefreshMode.ALL );
 
         if ( params.getArchiveContentListener() != null )
         {
@@ -177,7 +179,7 @@ final class ArchiveContentCommand
             layersSync ? ContentAttributesHelper.SYNC_ATTR : ContentAttributesHelper.ARCHIVE_ATTR,
             Map.ofEntries( ContentAttributesHelper.resolveEditorialProperty() ) ) );
 
-        return nodeService.move( moveParams.build() );
+        return moveNode( moveParams.build() );
     }
 
     private void validateLocation( final Node node )

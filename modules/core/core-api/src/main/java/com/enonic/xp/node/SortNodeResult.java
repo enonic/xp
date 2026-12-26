@@ -8,10 +8,13 @@ public final class SortNodeResult
 
     private final Nodes reorderedNodes;
 
+    private final Nodes orderKeyUpdatedNodes;
+
     private SortNodeResult( final Builder builder )
     {
         this.node = builder.node;
         this.reorderedNodes = Nodes.from( builder.reorderedNodes.buildKeepingLast().values() );
+        this.orderKeyUpdatedNodes = Nodes.from( builder.orderKeyUpdatedNodes.buildKeepingLast().values() );
     }
 
     public Node getNode()
@@ -22,6 +25,14 @@ public final class SortNodeResult
     public Nodes getReorderedNodes()
     {
         return reorderedNodes;
+    }
+
+    /**
+     * Returns siblings whose order keys were updated while applying the requested placements.
+     */
+    public Nodes getOrderKeyUpdatedNodes()
+    {
+        return orderKeyUpdatedNodes;
     }
 
     public static Builder create()
@@ -35,6 +46,8 @@ public final class SortNodeResult
 
         private ImmutableMap.Builder<NodeId, Node> reorderedNodes = ImmutableMap.builder();
 
+        private final ImmutableMap.Builder<NodeId, Node> orderKeyUpdatedNodes = ImmutableMap.builder();
+
         public Builder node( Node node )
         {
             this.node = node;
@@ -44,6 +57,15 @@ public final class SortNodeResult
         public Builder addReorderedNode( Node node )
         {
             reorderedNodes.put( node.id(), node );
+            return this;
+        }
+
+        /**
+         * Records a sibling updated as part of preparing the requested placements.
+         */
+        public Builder addOrderKeyUpdatedNode( final Node node )
+        {
+            orderKeyUpdatedNodes.put( node.id(), node );
             return this;
         }
 

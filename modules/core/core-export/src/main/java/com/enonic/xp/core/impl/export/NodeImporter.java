@@ -1,6 +1,7 @@
 package com.enonic.xp.core.impl.export;
 
 import java.text.Normalizer;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -8,8 +9,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+
 import com.google.common.io.CharSource;
 
+import com.enonic.xp.context.Context;
+import com.enonic.xp.context.ContextAccessor;
+import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.impl.export.reader.ExportReader;
 import com.enonic.xp.core.impl.export.validator.ContentImportValidator;
 import com.enonic.xp.core.impl.export.validator.ImportValidator;
@@ -17,31 +24,40 @@ import com.enonic.xp.core.impl.export.xml.XmlException;
 import com.enonic.xp.core.impl.export.xml.XmlNodeParser;
 import com.enonic.xp.core.impl.export.xml.XsltTransformer;
 import com.enonic.xp.core.internal.FileNames;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
 import com.enonic.xp.data.Property;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.data.ValueTypes;
 import com.enonic.xp.export.ImportNodeException;
 import com.enonic.xp.export.NodeImportListener;
 import com.enonic.xp.export.NodeImportResult;
+import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.node.BinaryAttachment;
 import com.enonic.xp.node.BinaryAttachments;
 import com.enonic.xp.node.CreateNodeParams;
+import com.enonic.xp.node.EnumerateNodesParams;
 import com.enonic.xp.node.ImportNodeParams;
 import com.enonic.xp.node.ImportNodeResult;
 import com.enonic.xp.node.InsertManualStrategy;
 import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.RefreshMode;
+import com.enonic.xp.node.SortNodeParams;
 import com.enonic.xp.node.VersionAttributesResolver;
+import com.enonic.xp.security.RoleKeys;
+import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.util.BinaryReference;
 import com.enonic.xp.vfs.VirtualFile;
 import com.enonic.xp.vfs.VirtualFilePath;
 import com.enonic.xp.vfs.VirtualFilePaths;
 
 import static com.enonic.xp.core.impl.export.ExportConstants.BINARY_FOLDER;
+import static com.enonic.xp.core.impl.export.ExportConstants.KEYLESS_ORDER_ENTRY;
 import static com.enonic.xp.core.impl.export.ExportConstants.NODE_XML_EXPORT_NAME;
 import static com.enonic.xp.core.impl.export.ExportConstants.ORDER_EXPORT_NAME;
+import static com.enonic.xp.core.impl.export.ExportConstants.ORDER_KEYS_EXPORT_NAME;
 import static com.enonic.xp.core.impl.export.ExportConstants.SYSTEM_FOLDER_NAME;
 
 public final class NodeImporter
@@ -71,6 +87,8 @@ public final class NodeImporter
     private final NodeImportListener nodeImportListener;
 
     private final VersionAttributesResolver versionAttributesResolver;
+
+    private final OrderKeyCodec orderKeyCodec = new OrderKeyCodec();
 
     private NodeImporter( final Builder builder )
     {
@@ -156,6 +174,76 @@ public final class NodeImporter
         }
     }
 
+    private void importFromOrderKeys( final VirtualFile nodeFolder, final ImportedNode parent )
+    {
+        if ( exportReader.getChildren( nodeFolder ).findAny().isEmpty() )
+        {
+            return;
+        }
+
+        final List<String> childNames;
+
+        try
+        {
+            final List<String> relativeChildNames = processBinarySource( nodeFolder );
+            childNames = getChildrenAbsolutePaths( nodeFolder, relativeChildNames );
+        }
+        catch ( Exception e )
+        {
+            result.addError( "Not able to import nodes by manual order, using default ordering", e );
+            importFromDirectoryLayout( nodeFolder );
+            return;
+        }
+
+        final List<String> archivedKeys = readArchivedOrderKeys( nodeFolder, parent, childNames.size() );
+        String previousKey = null;
+
+        for ( int i = 0; i < childNames.size(); i++ )
+        {
+            final VirtualFile child = nodeFolder.resolve( VirtualFilePaths.from( childNames.get( i ), "/" ) );
+
+            if ( child != null && child.exists() )
+            {
+                final String archivedKey = archivedKeys.isEmpty() ? KEYLESS_ORDER_ENTRY : archivedKeys.get( i );
+                final Node imported = processNodeFolder( child, ProcessNodeSettings.create()
+                    .orderByKeys( true )
+                    .orderKeyAnchor( previousKey )
+                    .archivedOrderKey( KEYLESS_ORDER_ENTRY.equals( archivedKey ) ? null : archivedKey )
+                    .build() );
+
+                if ( imported != null && imported.getOrderKey() != null )
+                {
+                    previousKey = imported.getOrderKey();
+                }
+            }
+        }
+    }
+
+    private List<String> readArchivedOrderKeys( final VirtualFile nodeFolder, final ImportedNode parent, final int childCount )
+    {
+        final VirtualFile keysFile = nodeFolder.resolve( nodeFolder.getPath().join( SYSTEM_FOLDER_NAME, ORDER_KEYS_EXPORT_NAME ) );
+        if ( !keysFile.exists() || ( !parent.childrenKnownEmpty() && !isDestinationEmpty( parent.node().path() ) ) )
+        {
+            return List.of();
+        }
+
+        try
+        {
+            final List<String> keys = keysFile.getCharSource().readLines();
+            if ( keys.size() != childCount )
+            {
+                throw new ImportNodeException( "The order keys must match the number of children at " + nodeFolder.getPath() );
+            }
+            keys.stream().filter( key -> !KEYLESS_ORDER_ENTRY.equals( key ) ).forEach( OrderKeyCodec::requireValidKey );
+            return keys;
+        }
+        catch ( Exception e )
+        {
+            result.addError( "Could not restore archived order keys at " + nodeFolder.getPath(), e );
+            return List.of();
+        }
+    }
+
     private List<String> getChildrenAbsolutePaths( final VirtualFile parent, final List<String> childNames )
     {
         final List<String> children = new ArrayList<>();
@@ -169,12 +257,12 @@ public final class NodeImporter
         return children;
     }
 
-    private void processNodeFolder( final VirtualFile nodeFolder, final ProcessNodeSettings processNodeSettings )
+    private Node processNodeFolder( final VirtualFile nodeFolder, final ProcessNodeSettings processNodeSettings )
     {
-        Node node = null;
+        ImportedNode imported = null;
         try
         {
-            node = processNodeSource( nodeFolder, processNodeSettings );
+            imported = processNodeSource( nodeFolder, processNodeSettings );
         }
         catch ( Exception e )
         {
@@ -183,13 +271,21 @@ public final class NodeImporter
 
         try
         {
-            if ( node == null || !node.getChildOrder().isManualOrder() )
+            if ( imported == null )
             {
                 importFromDirectoryLayout( nodeFolder );
             }
-            else
+            else if ( imported.node().getChildOrder().isManualOrder() )
             {
                 importFromManualOrder( nodeFolder );
+            }
+            else if ( imported.node().getChildOrder().isOrderKeyOrder() )
+            {
+                importFromOrderKeys( nodeFolder, imported );
+            }
+            else
+            {
+                importFromDirectoryLayout( nodeFolder );
             }
         }
         catch ( Exception e )
@@ -197,6 +293,7 @@ public final class NodeImporter
             result.addError( "Error when parsing children of " + nodeFolder.getPath(), e );
         }
 
+        return imported == null ? null : imported.node();
     }
 
     private boolean isNodeFolder( final VirtualFile folder )
@@ -204,7 +301,7 @@ public final class NodeImporter
         return folder.resolve( folder.getPath().join( "_" ) ).exists();
     }
 
-    private Node processNodeSource( final VirtualFile nodeFolder, final ProcessNodeSettings settings )
+    private @Nullable ImportedNode processNodeSource( final VirtualFile nodeFolder, final ProcessNodeSettings settings )
     {
         final VirtualFile nodeSource = nodeFolder.resolve( nodeFolder.getPath().join( SYSTEM_FOLDER_NAME, NODE_XML_EXPORT_NAME ) );
 
@@ -250,6 +347,24 @@ public final class NodeImporter
                 throw new ImportNodeException( "Cannot import root node to non-root location: " + importNodePath );
             }
 
+            final Node destinationRoot = nodeService.getByPath( importNodePath );
+            final ChildOrder archivedOrder = newNode.getChildOrder();
+            if ( archivedOrder != null && archivedOrder.isOrderKeyOrder() && destinationRoot != null &&
+                !archivedOrder.equals( destinationRoot.getChildOrder() ) && isDestinationEmpty( importNodePath ) )
+            {
+                final Node orderedRoot = nodeService.sort( SortNodeParams.create()
+                                                            .nodeId( destinationRoot.id() )
+                                                            .childOrder( archivedOrder )
+                                                            .versionAttributesResolver( versionAttributesResolver )
+                                                            .build() ).getNode();
+                if ( nodeImportListener != null )
+                {
+                    nodeImportListener.nodeImported( 1 );
+                }
+                result.updated( importNodePath );
+                return new ImportedNode( orderedRoot, true );
+            }
+
             if ( nodeImportListener != null )
             {
                 nodeImportListener.nodeSkipped( 1 );
@@ -257,7 +372,7 @@ public final class NodeImporter
 
             result.skipped( importNodePath );
 
-            return nodeService.getByPath( importNodePath );
+            return destinationRoot == null ? null : new ImportedNode( destinationRoot, false );
         }
         else
         {
@@ -276,8 +391,24 @@ public final class NodeImporter
                 result.added( importNodeResult.getNode().path() );
             }
 
-            return importNodeResult.getNode();
+            return new ImportedNode( importNodeResult.getNode(), !importNodeResult.isPreExisting() );
         }
+    }
+
+    private boolean isDestinationEmpty( final NodePath parentPath )
+    {
+        nodeService.refresh( RefreshMode.STORAGE );
+        final Context context = ContextAccessor.current();
+        return ContextBuilder.from( context )
+            .authInfo( AuthenticationInfo.copyOf( context.getAuthInfo() ).principals( RoleKeys.ADMIN ).build() )
+            .build()
+            .callWith( () -> nodeService.enumerate( EnumerateNodesParams.create().parentPath( parentPath ).batchSize( 1 ).build() )
+                .getEntries().isEmpty() );
+    }
+
+    @NullMarked
+    private record ImportedNode(Node node, boolean childrenKnownEmpty)
+    {
     }
 
     private ImportNodeResult importNode( final VirtualFile nodeFolder, final ProcessNodeSettings processNodeSettings,
@@ -285,7 +416,7 @@ public final class NodeImporter
     {
         final BinaryAttachments binaryAttachments = processBinaryAttachments( nodeFolder, serializedNode );
 
-        final Node importNode = ImportNodeFactory.create()
+        Node importNode = ImportNodeFactory.create()
             .importNodeIds( this.importNodeIds )
             .importPermissions( this.importPermissions )
             .serializedNode( serializedNode )
@@ -295,6 +426,16 @@ public final class NodeImporter
                                    : null )
             .build()
             .execute();
+
+        if ( processNodeSettings.isOrderByKeys() )
+        {
+            final NodeId nodeId = importNode.id() != null ? importNode.id() : new NodeId();
+            final String anchor = processNodeSettings.getOrderKeyAnchor();
+            final String archivedKey = processNodeSettings.getArchivedOrderKey();
+            final String orderKey = archivedKey != null ? archivedKey : anchor == null
+                ? orderKeyCodec.initial( Instant.now(), nodeId.toString() ) : orderKeyCodec.after( anchor, nodeId.toString() );
+            importNode = Node.create( importNode ).id( nodeId ).orderKey( orderKey ).build();
+        }
 
         final ImportNodeParams importNodeParams = ImportNodeParams.create()
             .importNode( importNode )

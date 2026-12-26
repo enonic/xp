@@ -1,12 +1,15 @@
 package com.enonic.xp.repo.impl.node;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.elasticsearch.index.IndexNotFoundException;
+import org.jspecify.annotations.Nullable;
 
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.internal.Millis;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
 import com.enonic.xp.data.Property;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.data.ValueTypes;
@@ -45,6 +48,10 @@ public final class CreateNodeCommand
 
     private final Node knownParentNode;
 
+    private final String presetOrderKey;
+
+    private final boolean preserveKeylessOrder;
+
     private CreateNodeCommand( final Builder builder )
     {
         super( builder );
@@ -52,6 +59,8 @@ public final class CreateNodeCommand
         this.binaryService = builder.binaryService;
         this.skipVerification = builder.skipVerification;
         this.knownParentNode = builder.knownParentNode;
+        this.presetOrderKey = builder.presetOrderKey;
+        this.preserveKeylessOrder = builder.preserveKeylessOrder;
     }
 
     public static Builder create()
@@ -76,18 +85,23 @@ public final class CreateNodeCommand
 
         final AttachedBinaries attachedBinaries = storeAndAttachBinaries();
 
+        final NodeId nodeId = this.params.getNodeId() != null ? params.getNodeId() : new NodeId();
+        final Instant timestamp = Millis.now();
+        final String orderKey = resolveOrderKey( parentNode, nodeId, timestamp );
+
         final Node.Builder nodeBuilder = Node.create()
-            .id( this.params.getNodeId() != null ? params.getNodeId() : new NodeId() )
+            .id( nodeId )
             .parentPath( params.getParent() )
             .name( params.getName() )
             .data( params.getData() )
             .indexConfigDocument( params.getIndexConfigDocument() )
             .childOrder( params.getChildOrder() != null ? params.getChildOrder() : ChildOrder.defaultOrder() )
             .manualOrderValue( manualOrderValue )
+            .orderKey( orderKey )
             .permissions( permissions )
             .nodeType( params.getNodeType() != null ? params.getNodeType() : NodeType.DEFAULT_NODE_COLLECTION )
             .attachedBinaries( attachedBinaries )
-            .timestamp( Millis.now() );
+            .timestamp( timestamp );
 
         final Node builtNode = nodeBuilder.build();
         final Attributes resolvedAttributes =
@@ -97,6 +111,24 @@ public final class CreateNodeCommand
 
         refresh( params.getRefresh() );
         return newNode;
+    }
+
+    private @Nullable String resolveOrderKey( final Node parentNode, final NodeId nodeId, final Instant timestamp )
+    {
+        if ( presetOrderKey != null )
+        {
+            return OrderKeyCodec.requireValidKey( presetOrderKey );
+        }
+        if ( preserveKeylessOrder )
+        {
+            return null;
+        }
+        final ChildOrder childOrder = parentNode.getChildOrder();
+        if ( childOrder != null && childOrder.isOrderKeyOrder() )
+        {
+            return NodeOrderKeys.prepend( this, parentNode.path(), nodeId );
+        }
+        return new OrderKeyCodec().initial( timestamp, nodeId.toString() );
     }
 
     private AttachedBinaries storeAndAttachBinaries()
@@ -222,6 +254,10 @@ public final class CreateNodeCommand
 
         private Node knownParentNode;
 
+        private String presetOrderKey;
+
+        private boolean preserveKeylessOrder;
+
         private Builder()
         {
             super();
@@ -256,6 +292,18 @@ public final class CreateNodeCommand
         public Builder knownParentNode( final Node knownParentNode )
         {
             this.knownParentNode = knownParentNode;
+            return this;
+        }
+
+        Builder presetOrderKey( final String presetOrderKey )
+        {
+            this.presetOrderKey = presetOrderKey;
+            return this;
+        }
+
+        Builder preserveKeylessOrder( final boolean preserveKeylessOrder )
+        {
+            this.preserveKeylessOrder = preserveKeylessOrder;
             return this;
         }
 

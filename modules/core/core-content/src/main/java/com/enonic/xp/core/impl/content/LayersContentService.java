@@ -3,6 +3,7 @@ package com.enonic.xp.core.impl.content;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
@@ -37,6 +38,7 @@ import com.enonic.xp.content.PatchContentParams;
 import com.enonic.xp.content.PatchContentResult;
 import com.enonic.xp.content.SortContentParams;
 import com.enonic.xp.content.SortContentResult;
+import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.impl.content.processor.ContentProcessor;
@@ -44,8 +46,10 @@ import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.node.EnumerateNodesParams;
 import com.enonic.xp.node.EnumerateNodesResult;
 import com.enonic.xp.node.NodeEnumerationEntry;
+import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodeService;
+import com.enonic.xp.node.PatchNodeParams;
 import com.enonic.xp.node.RefreshMode;
 import com.enonic.xp.page.PageDescriptorService;
 import com.enonic.xp.region.LayoutDescriptorService;
@@ -240,6 +244,40 @@ public class LayersContentService
             .eventPublisher( this.eventPublisher )
             .build()
             .execute() );
+    }
+
+    void syncOrderKey( final Context sourceContext, final Content source, final Content target )
+    {
+        final String sourceKey = source.getOrderKey();
+        if ( Objects.equals( sourceKey, target.getOrderKey() ) || target.getOriginProject() == null ||
+            !sourceContext.getRepositoryId().equals( target.getOriginProject().getRepoId() ) )
+        {
+            return;
+        }
+
+        final ContentPath sourceParentPath = source.getParentPath();
+        final ContentPath targetParentPath = target.getParentPath();
+        final boolean sameParent;
+        if ( sourceParentPath.isRoot() || targetParentPath.isRoot() )
+        {
+            sameParent = sourceParentPath.isRoot() && targetParentPath.isRoot() &&
+                ContentNodeHelper.getContentRoot().equals( sourceContext.callWith( ContentNodeHelper::getContentRoot ) );
+        }
+        else
+        {
+            final Optional<ContentId> targetParentId = getByPath( targetParentPath ).map( Content::getId );
+            sameParent = targetParentId.isPresent() && sourceContext.callWith(
+                () -> getByPath( sourceParentPath ).map( Content::getId ).equals( targetParentId ) );
+        }
+        if ( !sameParent )
+        {
+            return;
+        }
+
+        nodeService.patch( PatchNodeParams.create()
+                               .id( NodeId.from( target.getId() ) )
+                               .editor( toBeEdited -> toBeEdited.orderKey = sourceKey )
+                               .build() );
     }
 
     public Optional<Content> getById( final ContentId contentId )

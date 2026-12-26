@@ -1,14 +1,22 @@
 package com.enonic.xp.repo.impl.node;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 
+import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.common.base.Suppliers;
+
 import com.enonic.xp.context.ContextAccessor;
+import com.enonic.xp.core.internal.Millis;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
 import com.enonic.xp.data.Property;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.data.ValueTypes;
@@ -20,6 +28,7 @@ import com.enonic.xp.node.DuplicateNodeResult;
 import com.enonic.xp.node.InsertManualStrategy;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeAlreadyExistAtPathException;
+import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.OperationNotPermittedException;
@@ -37,11 +46,15 @@ import com.enonic.xp.util.Reference;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
+import static java.util.stream.Collectors.groupingBy;
 
 public final class DuplicateNodeCommand
     extends AbstractNodeCommand
 {
     private static final Logger LOG = LoggerFactory.getLogger( DuplicateNodeCommand.class );
+
+    private static final Comparator<Node> KEYLESS_ORDER =
+        Comparator.comparing( Node::getTimestamp, Comparator.reverseOrder() ).thenComparing( node -> node.id().toString() );
 
     private final DuplicateNodeParams params;
 
@@ -193,18 +206,31 @@ public final class DuplicateNodeCommand
 
         final Map<NodePath, DuplicatedParent> duplicatedParents = new HashMap<>();
         duplicatedParents.put( originalParent.path(), new DuplicatedParent( originalParent, newParent ) );
+        final Supplier<Map<NodePath, List<NodeBranchEntry>>> childrenByParent = Suppliers.memoize(
+            () -> toDuplicate.stream().collect( groupingBy( entry -> entry.getNodePath().getParentPath() ) ) );
+        final Map<NodeId, SeededPosition> seededPositions = new HashMap<>();
 
         for ( final NodeBranchEntry entry : toDuplicate )
         {
-            final DuplicatedParent parent = requireNonNull( duplicatedParents.get( entry.getNodePath().getParentPath() ),
+            final NodePath parentPath = entry.getNodePath().getParentPath();
+            final DuplicatedParent parent = requireNonNull( duplicatedParents.get( parentPath ),
                                                             () -> "Parent of [" + entry.getNodePath() + "] was not duplicated yet" );
 
-            final Node node =
-                NodeFactory.create( this.nodeStorageService.getNodeVersion( entry.getNodeVersionKey(), internalContext ), entry );
-
+            final Node node = loadOriginalNode( entry, internalContext );
             final CreateNodeParams.Builder paramsBuilder = CreateNodeParams.from( node ).parent( parent.copy().path() );
 
             decideInsertStrategy( parent.original(), node, paramsBuilder );
+            String orderKey = node.getOrderKey();
+            if ( orderKey == null && parent.original().getChildOrder().isOrderKeyOrder() )
+            {
+                if ( !seededPositions.containsKey( node.id() ) )
+                {
+                    seedKeylessPositions( childrenByParent.get().get( parentPath ), internalContext, seededPositions );
+                }
+                final SeededPosition position = seededPositions.remove( node.id() );
+                paramsBuilder.setNodeId( position.copyId() );
+                orderKey = position.key();
+            }
 
             attachBinaries( node, paramsBuilder );
 
@@ -219,6 +245,8 @@ public final class DuplicateNodeCommand
                 .binaryService( this.binaryService )
                 .knownParentNode( parent.copy() )
                 .skipVerification( true )
+                .presetOrderKey( orderKey )
+                .preserveKeylessOrder( true )
                 .build()
                 .execute();
 
@@ -230,6 +258,34 @@ public final class DuplicateNodeCommand
 
             duplicatedParents.put( node.path(), new DuplicatedParent( node, newChildNode ) );
         }
+    }
+
+    private void seedKeylessPositions( final List<NodeBranchEntry> childEntries, final InternalContext internalContext,
+                                       final Map<NodeId, SeededPosition> seededPositions )
+    {
+        final List<Node> children = childEntries.stream().map( entry -> loadOriginalNode( entry, internalContext ) ).toList();
+        String previousKey = children.stream().map( Node::getOrderKey ).filter( Objects::nonNull ).max( String::compareTo ).orElse( null );
+        final List<Node> keylessChildren = children.stream().filter( child -> child.getOrderKey() == null ).sorted( KEYLESS_ORDER ).toList();
+        final OrderKeyCodec codec = new OrderKeyCodec();
+        for ( final Node child : keylessChildren )
+        {
+            final NodeId copyId = new NodeId();
+            final String copyKey = previousKey == null
+                ? codec.initial( Millis.now(), copyId.toString() )
+                : codec.after( previousKey, copyId.toString() );
+            seededPositions.put( child.id(), new SeededPosition( copyId, copyKey ) );
+            previousKey = copyKey;
+        }
+    }
+
+    private Node loadOriginalNode( final NodeBranchEntry entry, final InternalContext internalContext )
+    {
+        return NodeFactory.create( this.nodeStorageService.getNodeVersion( entry.getNodeVersionKey(), internalContext ), entry );
+    }
+
+    @NullMarked
+    private record SeededPosition(NodeId copyId, String key)
+    {
     }
 
     private record DuplicatedParent(Node original, Node copy)

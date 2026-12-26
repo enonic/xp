@@ -1,17 +1,21 @@
 package com.enonic.xp.lib.node;
 
+import java.util.Objects;
+
 import com.enonic.xp.data.PropertyPath;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.data.ValueType;
 import com.enonic.xp.data.ValueTypes;
 import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.node.EditableNode;
+import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeType;
 
 import static com.enonic.xp.lib.node.NodePropertyConstants.CHILD_ORDER;
 import static com.enonic.xp.lib.node.NodePropertyConstants.INDEX_CONFIG;
 import static com.enonic.xp.lib.node.NodePropertyConstants.MANUAL_ORDER_VALUE;
 import static com.enonic.xp.lib.node.NodePropertyConstants.NODE_TYPE;
+import static com.enonic.xp.lib.node.NodePropertyConstants.ORDER_KEY;
 
 class UpdateNodeExecutor
 {
@@ -19,10 +23,16 @@ class UpdateNodeExecutor
 
     private final PropertyTree propertyTree;
 
+    private final boolean orderKeyEditable;
+
+    private final String editorInputOrderKey;
+
     private UpdateNodeExecutor( final Builder builder )
     {
         editableNode = builder.editableNode;
         propertyTree = builder.propertyTree;
+        orderKeyEditable = builder.orderKeyEditable;
+        editorInputOrderKey = builder.editorInputOrderKey;
     }
 
     public static Builder create()
@@ -52,6 +62,15 @@ class UpdateNodeExecutor
         if ( exists( propertyTree, MANUAL_ORDER_VALUE, ValueTypes.LONG ) )
         {
             editableNode.manualOrderValue = propertyTree.getLong( MANUAL_ORDER_VALUE );
+        }
+
+        if ( orderKeyEditable && exists( propertyTree, ORDER_KEY, ValueTypes.STRING ) )
+        {
+            final String newOrderKey = propertyTree.getString( ORDER_KEY );
+            if ( !Objects.equals( newOrderKey, editorInputOrderKey ) )
+            {
+                editableNode.orderKey = newOrderKey;
+            }
         }
 
         if ( exists( propertyTree, NODE_TYPE, ValueTypes.STRING ) )
@@ -95,6 +114,10 @@ class UpdateNodeExecutor
 
         private PropertyTree propertyTree;
 
+        private boolean orderKeyEditable;
+
+        private String editorInputOrderKey;
+
         private Builder()
         {
         }
@@ -108,6 +131,13 @@ class UpdateNodeExecutor
         public Builder propertyTree( final PropertyTree val )
         {
             propertyTree = val;
+            return this;
+        }
+
+        public Builder orderKeyEditable( final boolean val, final Node editorInputNode )
+        {
+            orderKeyEditable = val;
+            editorInputOrderKey = editorInputNode.getOrderKey();
             return this;
         }
 
