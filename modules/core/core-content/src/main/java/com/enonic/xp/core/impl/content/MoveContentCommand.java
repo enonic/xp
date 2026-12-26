@@ -130,7 +130,7 @@ final class MoveContentCommand
             moveParams.moveListener( new ListenerDelegate( this.params.getMoveContentListener() ) );
         }
 
-        final MoveNodeResult movedNode = nodeService.move( moveParams.build() );
+        final MoveNodeResult movedNode = moveNode( moveParams.build() );
 
         final Content movedContent = ContentNodeTranslator.fromNode( movedNode.getMovedNodes().getFirst().getNode() );
 

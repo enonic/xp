@@ -35,6 +35,10 @@ public final class SortContentParams
         return childOrder;
     }
 
+    /**
+     * @deprecated Under order keys, switching to manual order needs no seeding. Scheduled for removal.
+     */
+    @Deprecated
     public ChildOrder getManualOrderSeed()
     {
         return manualOrderSeed;
@@ -76,12 +80,20 @@ public final class SortContentParams
             return this;
         }
 
+        /**
+         * @deprecated Under order keys, switching to manual order needs no seeding. Scheduled for removal.
+         */
+        @Deprecated
         public Builder manualOrderSeed( final ChildOrder manualOrderSeed )
         {
             this.manualOrderSeed = manualOrderSeed;
             return this;
         }
 
+        /**
+         * Adds a repositioning to the sort. Switching to {@link ChildOrder#orderKeyOrder()} with a repositioning starts from the
+         * current display order. Switching with an empty list uses the children's existing keys.
+         */
         public Builder addManualOrder( final ReorderChildContentParams reorderChildParams )
         {
             this.reorderChildContents.add( reorderChildParams );

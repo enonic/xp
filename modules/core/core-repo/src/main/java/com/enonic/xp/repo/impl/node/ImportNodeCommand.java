@@ -35,6 +35,8 @@ public class ImportNodeCommand
 
     private final boolean importPermissionsOnCreate;
 
+    private final boolean preserveKeylessOrder;
+
     private final VersionAttributesResolver versionAttributesResolver;
 
     private final RefreshMode refresh;
@@ -48,6 +50,7 @@ public class ImportNodeCommand
         this.binaryService = builder.binaryService;
         this.importPermissions = builder.importPermissions;
         this.importPermissionsOnCreate = builder.importPermissionsOnCreate;
+        this.preserveKeylessOrder = builder.preserveKeylessOrder;
         this.refresh = builder.refresh;
         this.versionAttributesResolver = builder.versionAttributesResolver;
     }
@@ -117,6 +120,8 @@ public class ImportNodeCommand
             node = CreateNodeCommand.create( this )
                 .params( createNodeParams )
                 .binaryService( binaryService )
+                .presetOrderKey( this.importNode.getOrderKey() )
+                .preserveKeylessOrder( this.preserveKeylessOrder )
                 .build()
                 .execute();
         }
@@ -198,6 +203,8 @@ public class ImportNodeCommand
 
         private boolean importPermissionsOnCreate = true;
 
+        private boolean preserveKeylessOrder;
+
         private VersionAttributesResolver versionAttributesResolver;
 
         private RefreshMode refresh;
@@ -239,6 +246,12 @@ public class ImportNodeCommand
         public Builder importPermissionsOnCreate( boolean importPermissionsOnCreate )
         {
             this.importPermissionsOnCreate = importPermissionsOnCreate;
+            return this;
+        }
+
+        Builder preserveKeylessOrder( final boolean preserveKeylessOrder )
+        {
+            this.preserveKeylessOrder = preserveKeylessOrder;
             return this;
         }
 

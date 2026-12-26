@@ -4,6 +4,7 @@ import java.util.Map;
 
 import com.enonic.xp.content.ImportContentParams;
 import com.enonic.xp.content.ImportContentResult;
+import com.enonic.xp.core.internal.orderkey.OrderKeyPreservation;
 import com.enonic.xp.node.BinaryAttachment;
 import com.enonic.xp.node.BinaryAttachments;
 import com.enonic.xp.node.ImportNodeParams;
@@ -44,7 +45,9 @@ final class ImportContentCommand
             .refresh( RefreshMode.ALL )
             .build();
 
-        final ImportNodeResult result = nodeService.importNode( importNodeParams );
+        final ImportNodeResult result = params.getOriginProject() != null
+            ? OrderKeyPreservation.preserve( importNodeParams, nodeService::importNode )
+            : nodeService.importNode( importNodeParams );
 
         return ImportContentResult.create().content( ContentNodeTranslator.fromNode( result.getNode() ) ).build();
     }

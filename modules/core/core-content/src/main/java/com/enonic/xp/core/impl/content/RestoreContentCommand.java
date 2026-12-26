@@ -143,7 +143,7 @@ final class RestoreContentCommand
         }
         moveParams.processor( processors.build() );
 
-        return nodeService.move( moveParams.build() );
+        return moveNode( moveParams.build() );
     }
 
     private NodeDataProcessor updateProperties()

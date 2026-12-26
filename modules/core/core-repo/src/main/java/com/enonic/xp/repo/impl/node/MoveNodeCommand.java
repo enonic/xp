@@ -1,5 +1,6 @@
 package com.enonic.xp.repo.impl.node;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -7,6 +8,9 @@ import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.internal.Millis;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
+import com.enonic.xp.core.internal.orderkey.OrderKeyPreservation;
+import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.node.Attributes;
 import com.enonic.xp.node.MoveNodeException;
 import com.enonic.xp.node.MoveNodeListener;
@@ -162,6 +166,7 @@ public class MoveNodeCommand
 
         final Node persistedNode =
             NodeFactory.create( this.nodeStorageService.getNodeVersion( entry.getNodeVersionKey(), internalContext ), entry );
+        final Instant timestamp = Millis.now();
 
         final Node.Builder nodeToMoveBuilder = Node.create( persistedNode )
             .name( newNodeName )
@@ -169,7 +174,7 @@ public class MoveNodeCommand
                 params.getProcessor().process( persistedNode.data(), NodePath.create( newParentPath ).addElement( newNodeName ).build() ) )
             .parentPath( newParentPath )
             .indexConfigDocument( persistedNode.getIndexConfigDocument() )
-            .timestamp( Millis.now() );
+            .timestamp( timestamp );
 
         final boolean isTheOriginalMovedNode = persistedNode.id().equals( params.getNodeId() );
         if ( isTheOriginalMovedNode )
@@ -178,12 +183,19 @@ public class MoveNodeCommand
 
             if ( !isRenaming )
             {
-                final Node parentNode = doGetByPath( newParentPath );
-                if ( parentNode.getChildOrder().isManualOrder() )
+                final ChildOrder childOrder = doGetByPath( newParentPath ).getChildOrder();
+                if ( childOrder != null && childOrder.isManualOrder() )
                 {
                     final long newOrderValue =
                         ResolveInsertOrderValueCommand.create( this ).parentPath( newParentPath ).build().insert( false );
                     nodeToMoveBuilder.manualOrderValue( newOrderValue );
+                }
+                if ( !OrderKeyPreservation.preserves( params ) )
+                {
+                    final String orderKey = childOrder != null && childOrder.isOrderKeyOrder()
+                        ? NodeOrderKeys.prepend( this, newParentPath, persistedNode.id() )
+                        : new OrderKeyCodec().initial( timestamp, persistedNode.id().toString() );
+                    nodeToMoveBuilder.orderKey( orderKey );
                 }
             }
         }

@@ -55,6 +55,11 @@ class SortContentCommand
                                                   .moveBefore( param.getContentToMoveBefore() == null
                                                                    ? null
                                                                    : NodeId.from( param.getContentToMoveBefore() ) )
+                                                  .moveAfter( param.getContentToMoveAfter() == null
+                                                                  ? null
+                                                                  : NodeId.from( param.getContentToMoveAfter() ) )
+                                                  .afterOrderKey( param.getAfterOrderKey() )
+                                                  .beforeOrderKey( param.getBeforeOrderKey() )
                                                   .build() );
             }
 

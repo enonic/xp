@@ -32,11 +32,14 @@ import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.impl.content.processor.ContentProcessor;
 import com.enonic.xp.core.impl.content.validate.InputValidator;
 import com.enonic.xp.core.internal.FileNames;
+import com.enonic.xp.core.internal.orderkey.OrderKeyPreservation;
 import com.enonic.xp.core.internal.security.MessageDigests;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.exception.ForbiddenAccessException;
 import com.enonic.xp.form.Form;
 import com.enonic.xp.inputtype.InputTypes;
+import com.enonic.xp.node.MoveNodeParams;
+import com.enonic.xp.node.MoveNodeResult;
 import com.enonic.xp.page.PageDescriptorService;
 import com.enonic.xp.project.ProjectName;
 import com.enonic.xp.project.ProjectRole;
@@ -97,6 +100,11 @@ class AbstractCreatingOrUpdatingContentCommand
         this.layoutDescriptorService = builder.layoutDescriptorService;
         this.mixinMappingService = builder.mixinMappingService;
         this.siteConfigService = builder.siteConfigService;
+    }
+
+    final MoveNodeResult moveNode( final MoveNodeParams params )
+    {
+        return layersSync ? OrderKeyPreservation.preserve( params, nodeService::move ) : nodeService.move( params );
     }
 
     Mixins mergeMixins( final ContentTypeName type, final PropertyTree data, final ContentPath parent, final Mixins mixins )
@@ -243,6 +251,10 @@ class AbstractCreatingOrUpdatingContentCommand
         }
     }
 
+    /**
+     * Deliberately blind to the order key: placement is not content, a content edit cannot change it, and a placement
+     * change must never look like a content change to the no-op gate.
+     */
     protected boolean isContentTheSame( Content c1, Content c2 )
     {
         return Objects.equals( c1.getId(), c2.getId() ) && Objects.equals( c1.getPath(), c2.getPath() ) &&

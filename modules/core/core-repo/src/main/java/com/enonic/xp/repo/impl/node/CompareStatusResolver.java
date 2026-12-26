@@ -1,10 +1,13 @@
 package com.enonic.xp.repo.impl.node;
 
+import java.util.Objects;
+
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.node.NodeCompareStatus;
 import com.enonic.xp.node.NodeComparison;
 import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.node.NodeVersion;
+import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
 import com.enonic.xp.repo.impl.storage.NodeStorageService;
@@ -65,6 +68,11 @@ class CompareStatusResolver
 
     private NodeCompareStatus resolveFromVersion()
     {
+        if ( source.getVersionId().equals( target.getVersionId() ) )
+        {
+            return NodeCompareStatus.EQUAL;
+        }
+
         final NodeVersion sourceVersion = getVersion( this.source );
         final NodeVersion targetVersion = getVersion( this.target );
 
@@ -78,7 +86,17 @@ class CompareStatusResolver
             return NodeCompareStatus.OLDER;
         }
 
-        return NodeCompareStatus.EQUAL;
+        final NodeVersionKey sourceKey = source.getNodeVersionKey();
+        final NodeVersionKey targetKey = target.getNodeVersionKey();
+        if ( sourceKey.getNodeBlobKey().equals( targetKey.getNodeBlobKey() ) )
+        {
+            return NodeCompareStatus.EQUAL;
+        }
+
+        final InternalContext context = InternalContext.from( ContextAccessor.current() );
+        final String sourceOrderKey = nodeStorageService.getNodeVersion( sourceKey, context ).orderKey();
+        final String targetOrderKey = nodeStorageService.getNodeVersion( targetKey, context ).orderKey();
+        return Objects.equals( sourceOrderKey, targetOrderKey ) ? NodeCompareStatus.EQUAL : NodeCompareStatus.NEWER;
     }
 
     private NodeVersion getVersion( final NodeBranchEntry nodeBranchEntry )

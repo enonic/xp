@@ -1,5 +1,6 @@
 package com.enonic.xp.core.node;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -12,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.google.common.io.ByteSource;
 
+import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.AbstractNodeTest;
 import com.enonic.xp.data.Property;
 import com.enonic.xp.data.PropertyTree;
@@ -22,6 +24,7 @@ import com.enonic.xp.node.CreateNodeParams;
 import com.enonic.xp.node.DuplicateNodeListener;
 import com.enonic.xp.node.DuplicateNodeParams;
 import com.enonic.xp.node.DuplicateNodeResult;
+import com.enonic.xp.node.MoveNodeParams;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIds;
@@ -31,8 +34,10 @@ import com.enonic.xp.node.Nodes;
 import com.enonic.xp.node.OperationNotPermittedException;
 import com.enonic.xp.node.ReorderChildNodeParams;
 import com.enonic.xp.node.SortNodeParams;
+import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.node.DuplicateNodeCommand;
 import com.enonic.xp.repo.impl.node.SortNodeCommand;
+import com.enonic.xp.repo.impl.storage.StoreNodeParams;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.acl.AccessControlEntry;
 import com.enonic.xp.security.acl.AccessControlList;
@@ -40,6 +45,7 @@ import com.enonic.xp.util.BinaryReference;
 import com.enonic.xp.util.Reference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -309,6 +315,71 @@ class DuplicateNodeCommandTest
         assertTrue( duplicateParent.getChildOrder().isManualOrder() );
 
         assertOrder( duplicateParent, "child1", "child3", "child2" );
+    }
+
+    @Test
+    void duplicate_keeps_existing_keys_and_seeds_the_keyless_tail()
+    {
+        final Node parent = createNode( CreateNodeParams.create()
+                                           .parent( NodePath.ROOT )
+                                           .name( "parent" )
+                                           .childOrder( ChildOrder.orderKeyOrder() )
+                                           .build() );
+        final Node childA = createNode( parent.path(), "child-a" );
+        final Node childZ = createNode( parent.path(), "child-z" );
+        storeKeylessChild( parent.path(), "legacy-z", "legacy-1" );
+        storeKeylessChild( parent.path(), "legacy-a", "legacy-2" );
+
+        nodeService.sort( SortNodeParams.create()
+                              .nodeId( parent.id() )
+                              .childOrder( ChildOrder.orderKeyOrder() )
+                              .addManualOrder( ReorderChildNodeParams.create()
+                                                   .nodeId( childZ.id() )
+                                                   .beforeOrderKey( childA.getOrderKey() )
+                                                   .build() )
+                              .build() );
+        assertOrder( parent, "child-z", "child-a", "legacy-z", "legacy-a" );
+
+        final DuplicateNodeResult copy = duplicateNode( parent );
+
+        assertEquals( ChildOrder.orderKeyOrder(), copy.getNode().getChildOrder() );
+        assertThat( copy.getChildren() ).extracting( Node::getOrderKey )
+            .doesNotContainNull()
+            .doesNotHaveDuplicates();
+        assertThat( copy.getChildren() ).extracting( node -> node.name().toString(), Node::getOrderKey )
+            .contains( tuple( "child-a", childA.getOrderKey() ), tuple( "child-z", getNode( childZ.id() ).getOrderKey() ) );
+        assertThat( copy.getChildren() ).extracting( Node::id ).doesNotContain( childA.id(), childZ.id() );
+        assertOrder( copy.getNode(), "child-z", "child-a", "legacy-z", "legacy-a" );
+    }
+
+    @Test
+    void moving_a_duplicate_beside_the_original_assigns_a_distinct_key()
+    {
+        final Node parent = createNode( NodePath.ROOT, "parent" );
+        final Node original = createNode( parent.path(), "child" );
+        final Node copy = duplicateNode( parent ).getChildren().iterator().next();
+        assertThat( copy.getOrderKey() ).isEqualTo( original.getOrderKey() );
+
+        nodeService.move( MoveNodeParams.create()
+                              .nodeId( copy.id() )
+                              .newParentPath( parent.path() )
+                              .newName( NodeName.from( "child-copy" ) )
+                              .build() );
+
+        assertThat( getNodeById( copy.id() ).getOrderKey() ).isNotNull().isNotEqualTo( original.getOrderKey() );
+    }
+
+    private void storeKeylessChild( final NodePath parent, final String name, final String id )
+    {
+        final Node node = Node.create()
+            .id( NodeId.from( id ) )
+            .parentPath( parent )
+            .name( name )
+            .timestamp( Instant.EPOCH )
+            .permissions( AccessControlList.of(
+                AccessControlEntry.create().principal( TEST_DEFAULT_USER.getKey() ).allowAll().build() ) )
+            .build();
+        storageService.store( StoreNodeParams.newVersion( node ), InternalContext.from( ContextAccessor.current() ) );
     }
 
     @Test

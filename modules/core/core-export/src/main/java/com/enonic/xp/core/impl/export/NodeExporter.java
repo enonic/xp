@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,7 +32,10 @@ import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.RefreshMode;
 import com.enonic.xp.util.BinaryReference;
 
+import static com.enonic.xp.core.impl.export.ExportConstants.KEYLESS_ORDER_ENTRY;
+import static com.enonic.xp.core.impl.export.ExportConstants.ORDER_KEYS_EXPORT_NAME;
 import static java.util.Objects.requireNonNull;
+import static java.util.Objects.requireNonNullElse;
 
 public class NodeExporter
 {
@@ -40,6 +44,11 @@ public class NodeExporter
     private static final Comparator<OrderedChild> MANUAL_ORDER =
         Comparator.comparing( OrderedChild::manualOrderValue, Comparator.nullsLast( Comparator.reverseOrder() ) )
             .thenComparing( OrderedChild::timestamp, Comparator.nullsLast( Comparator.reverseOrder() ) );
+
+    private static final Comparator<OrderedChild> ORDER_KEY_ORDER =
+        Comparator.comparing( OrderedChild::orderKey, Comparator.nullsLast( Comparator.naturalOrder() ) )
+            .thenComparing( OrderedChild::timestamp, Comparator.nullsLast( Comparator.reverseOrder() ) )
+            .thenComparing( OrderedChild::id );
 
     private final NodePath sourceNodePath;
 
@@ -60,6 +69,8 @@ public class NodeExporter
     private final Set<NodePath> manualOrderParents = new HashSet<>();
 
     private final Set<NodePath> unorderedParents = new HashSet<>();
+
+    private final Set<NodePath> orderKeyParents = new HashSet<>();
 
     private static final Logger LOG = LoggerFactory.getLogger( NodeExporter.class );
 
@@ -209,6 +220,10 @@ public class NodeExporter
         {
             manualOrderParents.add( node.path() );
         }
+        else if ( node.getChildOrder() != null && node.getChildOrder().isOrderKeyOrder() )
+        {
+            orderKeyParents.add( node.path() );
+        }
         else
         {
             unorderedParents.add( node.path() );
@@ -219,13 +234,20 @@ public class NodeExporter
         if ( !node.path().equals( sourceNodePath ) && !unorderedParents.contains( parentPath ) )
         {
             childrenByParent.computeIfAbsent( parentPath, key -> new ArrayList<>() )
-                .add( new OrderedChild( node.name().toString(), node.getManualOrderValue(), node.getTimestamp() ) );
+                .add( new OrderedChild( node.name().toString(), node.id().toString(), node.getManualOrderValue(), node.getOrderKey(),
+                                        node.getTimestamp() ) );
         }
     }
 
     private void writeNodeOrderLists()
     {
-        for ( final NodePath parentPath : manualOrderParents )
+        writeNodeOrderLists( manualOrderParents, MANUAL_ORDER, false );
+        writeNodeOrderLists( orderKeyParents, ORDER_KEY_ORDER, true );
+    }
+
+    private void writeNodeOrderLists( final Set<NodePath> parents, final Comparator<OrderedChild> order, final boolean includeOrderKeys )
+    {
+        for ( final NodePath parentPath : parents )
         {
             final List<OrderedChild> children = childrenByParent.get( parentPath );
 
@@ -236,14 +258,20 @@ public class NodeExporter
 
             try
             {
-                children.sort( MANUAL_ORDER );
+                children.sort( order );
 
                 final StringBuilder builder = new StringBuilder();
                 children.forEach( child -> builder.append( child.name() ).append( LINE_SEPARATOR ) );
 
-                final Path nodeOrderListPath = resolveNodeDataFolder( parentPath ).resolve( NodeExportPathResolver.ORDER_EXPORT_NAME );
-
-                exportWriter.writeElement( nodeOrderListPath, builder.toString() );
+                final Path dataFolder = resolveNodeDataFolder( parentPath );
+                exportWriter.writeElement( dataFolder.resolve( NodeExportPathResolver.ORDER_EXPORT_NAME ), builder.toString() );
+                if ( includeOrderKeys )
+                {
+                    final String keys = children.stream()
+                        .map( child -> requireNonNullElse( child.orderKey(), KEYLESS_ORDER_ENTRY ) )
+                        .collect( Collectors.joining( LINE_SEPARATOR, "", LINE_SEPARATOR ) );
+                    exportWriter.writeElement( dataFolder.resolve( ORDER_KEYS_EXPORT_NAME ), keys );
+                }
             }
             catch ( Exception e )
             {
@@ -253,7 +281,7 @@ public class NodeExporter
         }
     }
 
-    private record OrderedChild(String name, Long manualOrderValue, Instant timestamp)
+    private record OrderedChild(String name, String id, Long manualOrderValue, String orderKey, Instant timestamp)
     {
     }
 

@@ -19,6 +19,7 @@ import com.google.common.io.ByteSource;
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
+import com.enonic.xp.core.internal.orderkey.OrderKeyPreservation;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.exception.ForbiddenAccessException;
@@ -810,8 +811,7 @@ public class NodeServiceImpl
 
         this.eventPublisher.publish( NodeEvents.sorted( result.getNode(), internalContext ) );
 
-        result.getReorderedNodes()
-            .stream()
+        Stream.concat( result.getOrderKeyUpdatedNodes().stream(), result.getReorderedNodes().stream() )
             .map( node -> NodeEvents.updated( node, internalContext ) )
             .forEach( this.eventPublisher::publish );
         return result;
@@ -941,6 +941,7 @@ public class NodeServiceImpl
             .refresh( params.getRefresh() )
             .importPermissions( params.isImportPermissions() )
             .importPermissionsOnCreate( params.isImportPermissionsOnCreate() )
+            .preserveKeylessOrder( OrderKeyPreservation.preserves( params ) )
             .versionAttributesResolver( params.getVersionAttributesResolver() )
             .binaryBlobStore( this.binaryService )
             .indexServiceInternal( this.indexServiceInternal )
@@ -1109,7 +1110,11 @@ public class NodeServiceImpl
         return PatchNodeParams.create()
             .id( params.getId() )
             .path( params.getPath() )
-            .editor( params.getEditor() )
+            .editor( toBeEdited -> {
+                params.getEditor().edit( toBeEdited );
+                // update edits content, never placement: only node patch may write the order key
+                toBeEdited.orderKey = toBeEdited.source.getOrderKey();
+            } )
             .setBinaryAttachments( params.getBinaryAttachments() )
             .versionAttributesResolver( params.getVersionAttributesResolver() )
             .refresh( params.getRefresh() )
