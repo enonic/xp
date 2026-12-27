@@ -33,6 +33,24 @@ public final class SortNodeParams
         this.childOrder = builder.childOrder;
         this.manualOrderSeed = builder.manualOrderSeed;
         this.reorderChildNodes = builder.reorderChildNodes.build();
+        if ( childOrder.isOrderKeyOrder() )
+        {
+            if ( reorderChildNodes.stream().anyMatch( reorder -> reorder.getMoveBefore() == null && reorder.getMoveAfter() == null ) )
+            {
+                throw new IllegalArgumentException( "Reordering children by order key requires moveBefore or moveAfter" );
+            }
+        }
+        else if ( !reorderChildNodes.isEmpty() )
+        {
+            if ( !childOrder.isManualOrder() )
+            {
+                throw new IllegalArgumentException( "Reordering children requires a manual child order" );
+            }
+            if ( reorderChildNodes.stream().anyMatch( reorder -> reorder.getMoveAfter() != null ) )
+            {
+                throw new IllegalArgumentException( "Moving after a sibling requires key-based manual ordering" );
+            }
+        }
         this.versionAttributesResolver = builder.versionAttributesResolver;
         this.processor = requireNonNullElse( builder.processor, ( n, p ) -> n );
         this.childProcessor = requireNonNullElse( builder.childProcessor, ( n, p ) -> n );
@@ -49,6 +67,10 @@ public final class SortNodeParams
         return childOrder;
     }
 
+    /**
+     * @deprecated Under order keys, switching to manual order needs no seeding: the children already carry the keys that make the order. Scheduled for removal.
+     */
+    @Deprecated
     public ChildOrder getManualOrderSeed()
     {
         return manualOrderSeed;
@@ -118,12 +140,21 @@ public final class SortNodeParams
             return this;
         }
 
+        /**
+         * @deprecated Under order keys, switching to manual order needs no seeding. Scheduled for removal.
+         */
+        @Deprecated
         public Builder manualOrderSeed( final ChildOrder manualOrderSeed )
         {
             this.manualOrderSeed = manualOrderSeed;
             return this;
         }
 
+        /**
+         * Adds a repositioning to a manual sort. {@link ChildOrder#orderKeyOrder() Order-key sorting} uses the children's
+         * existing keys, including when switching to it. Each repositioning requires at least one sibling ID, and those
+         * siblings need keys from storage or from an earlier repositioning in the same request.
+         */
         public Builder addManualOrder( final ReorderChildNodeParams reorderChildNodeParams )
         {
             this.reorderChildNodes.add( reorderChildNodeParams );

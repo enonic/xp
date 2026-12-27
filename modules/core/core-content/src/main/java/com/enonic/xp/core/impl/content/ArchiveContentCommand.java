@@ -153,8 +153,10 @@ final class ArchiveContentCommand
 
         final NodePath newPath = pathResolver.buildArchivedPath( node.path() );
 
-        final MoveNodeParams.Builder moveParams =
-            MoveNodeParams.create().nodeId( node.id() ).newParentPath( ArchiveConstants.ARCHIVE_ROOT_PATH ).refresh( RefreshMode.ALL );
+        final MoveNodeParams.Builder moveParams = MoveNodeParams.create()
+            .nodeId( node.id() )
+            .newParentPath( ArchiveConstants.ARCHIVE_ROOT_PATH )
+            .refresh( RefreshMode.ALL );
 
         if ( params.getArchiveContentListener() != null )
         {

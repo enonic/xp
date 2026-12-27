@@ -1,13 +1,19 @@
 package com.enonic.xp.repo.impl.node;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+
+import org.jspecify.annotations.Nullable;
 
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.internal.Millis;
+import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.node.Attributes;
+import com.enonic.xp.node.InsertManualStrategy;
 import com.enonic.xp.node.MoveNodeException;
 import com.enonic.xp.node.MoveNodeListener;
 import com.enonic.xp.node.MoveNodeParams;
@@ -84,22 +90,38 @@ public class MoveNodeCommand
 
         NodePermissionsResolver.requireContextUserPermissionOrAdmin( Permission.MODIFY, existingNode );
 
-        checkContextUserPermissionOrAdmin( newParentPath );
+        final Node newParentNode = requireWritableParent( newParentPath );
+        final boolean movingToDifferentParent = !newParentPath.equals( existingNode.parentPath() );
+        final InsertManualStrategy strategy = params.getInsertManualStrategy();
+        final ChildOrder childOrder = newParentNode.getChildOrder();
+        if ( movingToDifferentParent && strategy == InsertManualStrategy.AUTO && childOrder != null && childOrder.isManualOrder() )
+        {
+            throw new IllegalArgumentException( "AUTO requires order-key sorting in a manually ordered folder" );
+        }
+        if ( !movingToDifferentParent && strategy == InsertManualStrategy.MANUAL )
+        {
+            throw new IllegalArgumentException( "Sibling placement requires moving to a different parent" );
+        }
 
         verifyNoExistingAtNewPath( newParentPath, newNodeName );
 
+        final MovePlacement placement = movingToDifferentParent
+            ? new MovePlacement( newParentNode,
+                                 NodeOrderKeys.resolveManualKey( this, newParentNode, existingNode.id(), strategy, params.getInsertBefore(),
+                                                                 params.getInsertAfter() ) )
+            : null;
         final Context adminContext = ContextBuilder.from( context )
             .authInfo( AuthenticationInfo.copyOf( context.getAuthInfo() ).principals( RoleKeys.ADMIN ).build() )
             .build();
 
-        adminContext.runWith( () -> doMoveNodeTree( existingNode, newParentPath, newNodeName ) );
+        adminContext.runWith( () -> doMoveNodeTree( existingNode, newParentPath, newNodeName, placement ) );
 
         refresh( params.getRefresh() );
 
         return result.build();
     }
 
-    private void checkContextUserPermissionOrAdmin( final NodePath newParentPath )
+    private Node requireWritableParent( final NodePath newParentPath )
     {
         final Node newParentNode = doGetByPath( newParentPath );
 
@@ -109,6 +131,7 @@ public class MoveNodeCommand
         }
 
         NodePermissionsResolver.requireContextUserPermissionOrAdmin( Permission.CREATE, newParentNode );
+        return newParentNode;
     }
 
     private NodeName resolveNodeName( final Node existingNode )
@@ -130,7 +153,8 @@ public class MoveNodeCommand
         return existingNode.parentPath().equals( newParentPath ) && existingNode.name().equals( newNodeName );
     }
 
-    private void doMoveNodeTree( final Node existingNode, final NodePath newParentPath, final NodeName newNodeName )
+    private void doMoveNodeTree( final Node existingNode, final NodePath newParentPath, final NodeName newNodeName,
+                                 final @Nullable MovePlacement placement )
     {
         final InternalContext internalContext = InternalContext.from( ContextAccessor.current() );
 
@@ -139,7 +163,7 @@ public class MoveNodeCommand
 
         moveListener.resolved( subTree.getSize() + 1 );
 
-        doMoveNode( newParentPath, newNodeName, this.nodeStorageService.getNodeBranchEntry( params.getNodeId(), internalContext ) );
+        doMoveNode( newParentPath, newNodeName, this.nodeStorageService.getNodeBranchEntry( params.getNodeId(), internalContext ), placement );
 
         final Map<NodePath, NodePath> newPaths = new HashMap<>();
         newPaths.put( existingNode.path(), new NodePath( newParentPath, newNodeName ) );
@@ -152,16 +176,18 @@ public class MoveNodeCommand
 
             newPaths.put( entry.getNodePath(), new NodePath( newChildParentPath, childName ) );
 
-            doMoveNode( newChildParentPath, childName, entry );
+            doMoveNode( newChildParentPath, childName, entry, null );
         }
     }
 
-    private void doMoveNode( final NodePath newParentPath, final NodeName newNodeName, final NodeBranchEntry entry )
+    private void doMoveNode( final NodePath newParentPath, final NodeName newNodeName, final NodeBranchEntry entry,
+                             final @Nullable MovePlacement placement )
     {
         final InternalContext internalContext = InternalContext.from( ContextAccessor.current() );
 
         final Node persistedNode =
             NodeFactory.create( this.nodeStorageService.getNodeVersion( entry.getNodeVersionKey(), internalContext ), entry );
+        final Instant timestamp = Millis.now();
 
         final Node.Builder nodeToMoveBuilder = Node.create( persistedNode )
             .name( newNodeName )
@@ -169,23 +195,24 @@ public class MoveNodeCommand
                 params.getProcessor().process( persistedNode.data(), NodePath.create( newParentPath ).addElement( newNodeName ).build() ) )
             .parentPath( newParentPath )
             .indexConfigDocument( persistedNode.getIndexConfigDocument() )
-            .timestamp( Millis.now() );
+            .timestamp( timestamp );
 
-        final boolean isTheOriginalMovedNode = persistedNode.id().equals( params.getNodeId() );
-        if ( isTheOriginalMovedNode )
+        if ( placement != null && !newParentPath.equals( persistedNode.parentPath() ) )
         {
-            final boolean isRenaming = newParentPath.equals( persistedNode.parentPath() );
-
-            if ( !isRenaming )
+            final Node placementParent = placement.parent();
+            final ChildOrder childOrder = placementParent.getChildOrder();
+            final InsertManualStrategy strategy = params.getInsertManualStrategy();
+            if ( childOrder != null && childOrder.isManualOrder() )
             {
-                final Node parentNode = doGetByPath( newParentPath );
-                if ( parentNode.getChildOrder().isManualOrder() )
-                {
-                    final long newOrderValue =
-                        ResolveInsertOrderValueCommand.create( this ).parentPath( newParentPath ).build().insert( false );
-                    nodeToMoveBuilder.manualOrderValue( newOrderValue );
-                }
+                final long newOrderValue = ResolveInsertOrderValueCommand.create( this )
+                    .parentPath( newParentPath )
+                    .build()
+                    .insert( strategy == InsertManualStrategy.LAST );
+                nodeToMoveBuilder.manualOrderValue( newOrderValue );
             }
+            nodeToMoveBuilder.orderKey( placement.manualKey()
+                                            .orElseGet( () -> NodeOrderKeys.allocate( this, placementParent, persistedNode.id(), timestamp,
+                                                                                      strategy ) ) );
         }
 
         final Node builtNode = nodeToMoveBuilder.build();
@@ -207,6 +234,10 @@ public class MoveNodeCommand
     private void verifyNoExistingAtNewPath( final NodePath newParentPath, final NodeName newNodeName )
     {
         CheckNodeExistsCommand.create( this ).nodePath( new NodePath( newParentPath, newNodeName ) ).throwIfExists().build().execute();
+    }
+
+    private record MovePlacement(Node parent, Optional<String> manualKey)
+    {
     }
 
     public static class Builder

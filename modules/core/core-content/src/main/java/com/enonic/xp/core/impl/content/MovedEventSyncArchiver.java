@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-
 import com.enonic.xp.archive.ArchiveContentParams;
 import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentId;
@@ -16,8 +15,12 @@ import com.enonic.xp.content.ContentInheritType;
 import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.content.ContentQuery;
 import com.enonic.xp.context.Context;
+import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.query.filter.BooleanFilter;
 import com.enonic.xp.query.filter.IdFilter;
+
+import static com.enonic.xp.archive.ArchiveConstants.ARCHIVE_ROOT_PATH;
+import static com.enonic.xp.content.ContentConstants.CONTENT_ROOT_PATH_ATTRIBUTE;
 
 final class MovedEventSyncArchiver
     extends MovedEventSyncSynchronizer
@@ -35,9 +38,16 @@ final class MovedEventSyncArchiver
     @Override
     protected void execute()
     {
-        getRoots().forEach( content -> content.getTargetCtx()
-            .runWith( () -> layersContentService.archive(
-                ArchiveContentParams.create().contentId( content.getTargetContent().getId() ).build() ) ) );
+        getRoots().forEach( content -> {
+            final ContentId contentId = content.getTargetContent().getId();
+            final Context targetContext = content.getTargetCtx();
+            targetContext.runWith( () -> layersContentService.archive( ArchiveContentParams.create().contentId( contentId ).build() ) );
+
+            final Context targetArchiveContext =
+                ContextBuilder.from( targetContext ).attribute( CONTENT_ROOT_PATH_ATTRIBUTE, ARCHIVE_ROOT_PATH ).build();
+            targetArchiveContext.runWith( () -> layersContentService.getById( contentId )
+                .ifPresent( archived -> layersContentService.syncOrderKey( content.getSourceCtx(), content.getSourceContent(), archived ) ) );
+        } );
     }
 
     private Set<ContentToSync> getRoots()

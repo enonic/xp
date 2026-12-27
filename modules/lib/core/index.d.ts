@@ -935,6 +935,10 @@ export interface Content<
     validationErrors?: ValidationError[];
     originProject?: string;
     childOrder?: string;
+    /**
+     * Opaque key used to compare the content with its manually ordered siblings.
+     */
+    _orderKey?: string;
     _sort?: object[];
     page?: Type extends 'portal:fragment' ? never : _Component;
     x: XpMixin;

@@ -105,9 +105,12 @@ final class MovedEventSyncCommand
                                 layersContentService.move( MoveContentParams.create()
                                                                .contentId( content.getTargetContent().getId() )
                                                                .newName( newPath.getName() )
-                                                               .parentContentPath( targetParentPath )
+                                                               .parentContentPath( newPath.getParentPath() )
                                                                .build() );
                             }
+                            layersContentService.getById( content.getTargetContent().getId() )
+                                .ifPresent( moved -> layersContentService.syncOrderKey( content.getSourceCtx(),
+                                                                                       content.getSourceContent(), moved ) );
                         } );
                 } );
             }

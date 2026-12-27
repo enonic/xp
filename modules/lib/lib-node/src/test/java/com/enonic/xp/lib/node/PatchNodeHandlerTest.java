@@ -91,5 +91,29 @@ class PatchNodeHandlerTest
         assertThat( editedNode.data().getStrings( "myArray" ) ).contains( "modified1", "modified2", "modified3" );
         assertEquals( "updatedorderfield DESC", editedNode.getChildOrder().toString() );
     }
+
+    @Test
+    void preserves_branch_order_keys_when_script_sets_an_order_key()
+    {
+        final Node master = Node.create( createNode() ).orderKey( "1/nodeid/" ).build();
+        final Node draft = Node.create( master ).orderKey( "2/nodeid/" ).build();
+
+        when( nodeService.getById( eq( master.id() ) ) ).thenReturn( master );
+        when( nodeService.patch( isA( PatchNodeParams.class ) ) )
+            .thenReturn( PatchNodeResult.create()
+                             .addResult( ContentConstants.BRANCH_MASTER, master )
+                             .addResult( ContentConstants.BRANCH_DRAFT, draft )
+                             .build() );
+
+        runFunction( "/test/PatchNodeHandlerTest.js", "editDataAndOrderKey" );
+
+        Mockito.verify( this.nodeService ).patch( patchCaptor.capture() );
+        final EditableNode editedDraft = new EditableNode( draft );
+        patchCaptor.getValue().getEditor().edit( editedDraft );
+
+        assertEquals( "Updated display name", editedDraft.data.getString( "displayName" ) );
+        assertEquals( draft.getOrderKey(), editedDraft.orderKey );
+        assertThat( editedDraft.data.hasProperty( "_orderKey" ) ).isFalse();
+    }
 }
 

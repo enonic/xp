@@ -11,6 +11,7 @@ import com.enonic.xp.node.NodePath;
 import com.enonic.xp.util.GeoPoint;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class UpdateNodeExecutorTest
@@ -59,6 +60,23 @@ class UpdateNodeExecutorTest
         UpdateNodeExecutor.create().editableNode( editableNode ).propertyTree( updateScript ).build().execute();
 
         assertEquals( ChildOrder.name(), editableNode.childOrder );
+    }
+
+    @Test
+    void ignores_order_key_as_reserved_metadata()
+    {
+        final Node originalNode =
+            Node.create().name( "myNode" ).parentPath( NodePath.ROOT ).orderKey( "1/original/" ).build();
+
+        final EditableNode editableNode = new EditableNode( originalNode );
+
+        final PropertyTree updateScript = new PropertyTree();
+        updateScript.setString( "_orderKey", "2/updated/" );
+
+        UpdateNodeExecutor.create().editableNode( editableNode ).propertyTree( updateScript ).build().execute();
+
+        assertEquals( originalNode.getOrderKey(), editableNode.orderKey );
+        assertFalse( editableNode.data.hasProperty( "_orderKey" ) );
     }
 
     @Test

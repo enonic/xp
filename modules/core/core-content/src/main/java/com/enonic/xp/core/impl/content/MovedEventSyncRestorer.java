@@ -46,6 +46,8 @@ final class MovedEventSyncRestorer
             content.getTargetCtx()
                 .runWith( () -> layersContentService.restore(
                     RestoreContentParams.create().contentId( content.getTargetContent().getId() ).path( targetParentPath ).build() ) );
+            targetContextToRestore.runWith( () -> layersContentService.getById( content.getTargetContent().getId() )
+                .ifPresent( restored -> layersContentService.syncOrderKey( content.getSourceCtx(), content.getSourceContent(), restored ) ) );
         } );
 
     }

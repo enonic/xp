@@ -1367,6 +1367,66 @@ export function move<Data = Record<string, unknown>, Type extends string = strin
     return __.toNativeObject(bean.execute<Data, Type>());
 }
 
+export interface ReorderContentParams {
+    contentId: string;
+    /** ID of the sibling immediately after the new position. Supply the first sibling for a move to the top. */
+    moveBefore?: string;
+    /** ID of the sibling immediately before the new position under `'manual'` ordering. Supply the last sibling for a move to the bottom. */
+    moveAfter?: string;
+}
+
+export interface SortContentParams {
+    key: string;
+    childOrder?: string;
+    reorder?: ReorderContentParams[];
+}
+
+export interface SortContentResult<Data = Record<string, unknown>, Type extends string = string> {
+    content: Content<Data, Type>;
+    movedChildren: string[];
+}
+
+interface SortContentHandler {
+    setKey(value: string): void;
+
+    setChildOrder(value: string | null): void;
+
+    setReorder(value: ScriptValue | null): void;
+
+    execute<Data, Type extends string>(): SortContentResult<Data, Type>;
+}
+
+/**
+ * Sets the ordering of a content's children, and/or moves individual children to new positions among their siblings.
+ *
+ * Use `childOrder: 'manual'` to reposition children. Move to the top with `moveBefore` set to the current first sibling,
+ * or to the bottom with `moveAfter` set to the current last sibling. For a position between two adjacent siblings, set
+ * `moveAfter` to the preceding sibling and `moveBefore` to the following sibling. When `reorder` is given without
+ * `childOrder`, the children switch to manual ordering. Manual ordering uses the children's existing order keys.
+ * A sibling used as a bound needs an order key. If an earlier entry in the same `reorder` list repositioned that
+ * sibling, the later entry uses its new key.
+ *
+ * @example-ref examples/content/sort.js
+ *
+ * @param {object} params JSON with the parameters.
+ * @param {string} params.key Path or id of the content whose children are sorted.
+ * @param {string} [params.childOrder] New ordering of the children: `'manual'` for manual ordering, or an ordering expression, e.g. `'displayName ASC'`. Required unless `reorder` is given.
+ * @param {object[]} [params.reorder] Children to reposition, in order. With `'manual'`, each entry requires `contentId` and at least one of `moveBefore` or `moveAfter`.
+ *
+ * @returns {object} `content` is the sorted content, `movedChildren` lists the ids of the repositioned children.
+ */
+export function sort<Data = Record<string, unknown>, Type extends string = string>(params: SortContentParams): SortContentResult<Data, Type> {
+    const key = checkRequired(params, 'key');
+
+    const bean: SortContentHandler = __.newBean<SortContentHandler>('com.enonic.xp.lib.content.SortContentHandler');
+
+    bean.setKey(key);
+    bean.setChildOrder(__.nullOrValue(params.childOrder));
+    bean.setReorder(__.toScriptValue(params.reorder));
+
+    return __.toNativeObject(bean.execute<Data, Type>());
+}
+
 export interface ArchiveContentParams {
     content: string;
 }
