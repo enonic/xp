@@ -1,12 +1,16 @@
 package com.enonic.xp.repo.impl.node;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import org.elasticsearch.index.IndexNotFoundException;
+import org.jspecify.annotations.Nullable;
 
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.internal.Millis;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
 import com.enonic.xp.data.Property;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.data.ValueTypes;
@@ -45,6 +49,10 @@ public final class CreateNodeCommand
 
     private final Node knownParentNode;
 
+    private final @Nullable String presetOrderKey;
+
+    private final boolean hasPresetOrderKey;
+
     private CreateNodeCommand( final Builder builder )
     {
         super( builder );
@@ -52,6 +60,8 @@ public final class CreateNodeCommand
         this.binaryService = builder.binaryService;
         this.skipVerification = builder.skipVerification;
         this.knownParentNode = builder.knownParentNode;
+        this.presetOrderKey = builder.presetOrderKey;
+        this.hasPresetOrderKey = builder.hasPresetOrderKey;
     }
 
     public static Builder create()
@@ -71,23 +81,32 @@ public final class CreateNodeCommand
         NodePermissionsResolver.requireContextUserPermissionOrAdmin( Permission.CREATE, parentNode );
 
         final AccessControlList permissions = getAccessControlEntries( parentNode );
+        final NodeId nodeId = params.getNodeId() != null ? params.getNodeId() : new NodeId();
+        final Optional<String> manualKey = hasPresetOrderKey
+            ? Optional.empty()
+            : NodeOrderKeys.resolveManualKey( this, parentNode, nodeId, params.getInsertManualStrategy(), params.getInsertBefore(),
+                                              params.getInsertAfter() );
 
         final Long manualOrderValue = resolvePotentialManualOrderValue( parentNode );
 
         final AttachedBinaries attachedBinaries = storeAndAttachBinaries();
 
+        final Instant timestamp = Millis.now();
+        final String orderKey = resolveOrderKey( parentNode, nodeId, timestamp, manualKey );
+
         final Node.Builder nodeBuilder = Node.create()
-            .id( this.params.getNodeId() != null ? params.getNodeId() : new NodeId() )
+            .id( nodeId )
             .parentPath( params.getParent() )
             .name( params.getName() )
             .data( params.getData() )
             .indexConfigDocument( params.getIndexConfigDocument() )
             .childOrder( params.getChildOrder() != null ? params.getChildOrder() : ChildOrder.defaultOrder() )
             .manualOrderValue( manualOrderValue )
+            .orderKey( orderKey )
             .permissions( permissions )
             .nodeType( params.getNodeType() != null ? params.getNodeType() : NodeType.DEFAULT_NODE_COLLECTION )
             .attachedBinaries( attachedBinaries )
-            .timestamp( Millis.now() );
+            .timestamp( timestamp );
 
         final Node builtNode = nodeBuilder.build();
         final Attributes resolvedAttributes =
@@ -97,6 +116,16 @@ public final class CreateNodeCommand
 
         refresh( params.getRefresh() );
         return newNode;
+    }
+
+    private @Nullable String resolveOrderKey( final Node parentNode, final NodeId nodeId, final Instant timestamp,
+                                              final Optional<String> manualKey )
+    {
+        if ( hasPresetOrderKey )
+        {
+            return presetOrderKey == null ? null : OrderKeyCodec.requireValidKey( presetOrderKey );
+        }
+        return manualKey.orElseGet( () -> NodeOrderKeys.allocate( this, parentNode, nodeId, timestamp, params.getInsertManualStrategy() ) );
     }
 
     private AttachedBinaries storeAndAttachBinaries()
@@ -167,29 +196,29 @@ public final class CreateNodeCommand
 
     private Long resolvePotentialManualOrderValue( final Node parentNode )
     {
-        if ( parentNode.isRoot() )
+        final ChildOrder childOrder = parentNode.getChildOrder();
+        if ( childOrder == null || !childOrder.isManualOrder() )
         {
             return null;
         }
 
-        if ( parentNode.getChildOrder() != null && parentNode.getChildOrder().isManualOrder() )
+        final InsertManualStrategy strategy = params.getInsertManualStrategy();
+        if ( strategy == InsertManualStrategy.AUTO )
         {
-            final InsertManualStrategy insertManualStrategy = this.params.getInsertManualStrategy();
-
-            if ( InsertManualStrategy.MANUAL.equals( insertManualStrategy ) )
-            {
-                return params.getManualOrderValue();
-            }
-            else
-            {
-                return ResolveInsertOrderValueCommand.create( this )
-                    .parentPath( parentNode.path() )
-                    .build()
-                    .insert( InsertManualStrategy.LAST.equals( insertManualStrategy ) );
-            }
+            throw new IllegalArgumentException( "AUTO requires order-key sorting in a manually ordered folder" );
         }
-
-        return null;
+        if ( parentNode.isRoot() )
+        {
+            return null;
+        }
+        if ( strategy == InsertManualStrategy.MANUAL )
+        {
+            return params.getManualOrderValue();
+        }
+        return ResolveInsertOrderValueCommand.create( this )
+            .parentPath( parentNode.path() )
+            .build()
+            .insert( strategy == InsertManualStrategy.LAST );
     }
 
 
@@ -221,6 +250,10 @@ public final class CreateNodeCommand
         private boolean skipVerification;
 
         private Node knownParentNode;
+
+        private @Nullable String presetOrderKey;
+
+        private boolean hasPresetOrderKey;
 
         private Builder()
         {
@@ -256,6 +289,13 @@ public final class CreateNodeCommand
         public Builder knownParentNode( final Node knownParentNode )
         {
             this.knownParentNode = knownParentNode;
+            return this;
+        }
+
+        Builder presetOrderKey( final @Nullable String presetOrderKey )
+        {
+            this.presetOrderKey = presetOrderKey;
+            this.hasPresetOrderKey = true;
             return this;
         }
 

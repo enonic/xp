@@ -37,6 +37,13 @@ public final class ImportNodeParams
         return node;
     }
 
+    /**
+     * Returns the insertion strategy for legacy numeric manual ordering.
+     *
+     * @deprecated Supply an order key to set the placement of a newly imported node under order-key sorting.
+     * Scheduled for removal.
+     */
+    @Deprecated
     public InsertManualStrategy getInsertManualStrategy()
     {
         return insertManualStrategy;
@@ -99,6 +106,13 @@ public final class ImportNodeParams
             return this;
         }
 
+        /**
+         * Sets the insertion strategy for legacy numeric manual ordering.
+         *
+         * @deprecated Supply an order key to set the placement of a newly imported node under order-key sorting.
+         * Scheduled for removal.
+         */
+        @Deprecated
         public Builder insertManualStrategy( InsertManualStrategy insertManualStrategy )
         {
             this.insertManualStrategy = insertManualStrategy;

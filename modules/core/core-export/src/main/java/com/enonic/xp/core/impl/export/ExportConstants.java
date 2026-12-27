@@ -9,6 +9,4 @@ public class ExportConstants
     public static final String BINARY_FOLDER = "bin";
 
     public static final String ORDER_EXPORT_NAME = "manualChildOrder.txt";
-
-
 }

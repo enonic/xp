@@ -238,7 +238,7 @@ interface NodeHandler {
 
     patch(params: PatchNodeHandlerParams): PatchNodeResult;
 
-    sort<NodeData>(key: string, childOrder: string): SortNodeResult<NodeData>;
+    sort<NodeData>(key: string, childOrder: string | null, reorder: ScriptValue | null): SortNodeResult<NodeData>;
 
     get<NodeData>(params: GetNodeHandlerParams): Node<NodeData> | Node<NodeData>[] | null;
 
@@ -397,9 +397,18 @@ export interface MoveNodeParams {
     target: string;
 }
 
+export interface ReorderNodeParams {
+    nodeId: string;
+    /** ID of the sibling immediately after the new position. Supply the first sibling for a move to the top. */
+    moveBefore?: string;
+    /** ID of the sibling immediately before the new position under `'manual'` ordering. Supply the last sibling for a move to the bottom. */
+    moveAfter?: string;
+}
+
 export interface SortNodeParams {
     key: string;
-    childOrder: string;
+    childOrder?: string;
+    reorder?: ReorderNodeParams[];
 }
 
 export interface SortNodeResult<NodeData> {
@@ -662,7 +671,10 @@ export interface CommonNodeProperties {
     _childOrder: string;
     // _id: string; // Not on create
     // _indexConfig: Partial<NodeIndexConfigParams> | NodeIndexConfigParams | NodeIndexConfig; // Different on read vs write
-    _manualOrderValue?: number; // Notice optional
+    /**
+     * @deprecated Use {@link RepoConnection.sort} with `childOrder: 'manual'` and `reorder` to position children.
+     */
+    _manualOrderValue?: number;
     _name: string;
     _nodeType: string;
     // _parentPath?: string; // Only on create
@@ -696,12 +708,21 @@ export type NodePropertiesOnUpdate = CommonNodeProperties & {
 export type NodePropertiesOnPatch = CommonNodeProperties & {
     _id: string;
     _indexConfig: NodeIndexConfigParams;
+    /**
+     * Opaque key carrying the node's place among manually ordered siblings.
+     */
+    readonly _orderKey?: string;
     _parentPath?: never;
 };
 
 export type NodePropertiesOnRead = CommonNodeProperties & {
     _id: string;
     _indexConfig: NodeIndexConfig;
+    /**
+     * Opaque key carrying the node's place among manually ordered siblings. Assigned by the server on create;
+     * absent on nodes stored before order keys existed.
+     */
+    readonly _orderKey?: string;
     _parentPath?: never;
 };
 
@@ -733,7 +754,7 @@ export interface RepoConnection {
      * @param {object} [params._indexConfig] How the document should be indexed. A default value "byType" will be set if no value specified.
      * @param {object} [params._permissions] The access control list for the node. By default, the creator will have full access
      * @param {boolean} [params._inheritsPermissions] Set to true if the permissions should be inherited from the node parent. This is a meta-property and is not persisted. Default is false.
-     * @param {number} [params._manualOrderValue] Value used to order document when ordering by parent and child-order is set to manual
+     * @param {number} [params._manualOrderValue] Deprecated. Ordering value for folders using legacy manual ordering.
      * @param {string} [params._childOrder] Default ordering of children when doing getChildren if no order is given in query
      *
      * @returns {object} Node created as JSON.
@@ -860,13 +881,21 @@ export interface RepoConnection {
     move<NodeData = Record<string, unknown>>(params: MoveNodeParams): Node<NodeData>;
 
     /**
-     * Sort node's children
-
+     * Sets the ordering of a node's children, and/or moves individual children to new positions among their siblings.
+     *
+     * Use `childOrder: 'manual'` to reposition children. Move to the top with `moveBefore` set to the current first sibling,
+     * or to the bottom with `moveAfter` set to the current last sibling. For a position between two adjacent siblings, set
+     * `moveAfter` to the preceding sibling and `moveBefore` to the following sibling. When `reorder` is given without
+     * `childOrder`, the children switch to manual ordering. Manual ordering uses the children's existing order keys.
+     * A sibling used as a bound needs an order key. If an earlier entry in the same `reorder` list repositioned that
+     * sibling, the later entry uses its new key.
+     *
      * @example-ref examples/node/sort.js
      *
      * @param {object} params JSON with the parameters.
      * @param {string} params.key node's path or id
-     * @param {string} params.childOrder children order
+     * @param {string} [params.childOrder] New ordering of the children: `'manual'` for manual ordering, or an ordering expression, e.g. `'displayName ASC'`. Required unless `reorder` is given.
+     * @param {object[]} [params.reorder] Children to reposition, in order. With `'manual'`, each entry requires `nodeId` and at least one of `moveBefore` or `moveAfter`.
      * @returns {object} result with updated nodes
      */
     sort<NodeData = Record<string, unknown>>(params: SortNodeParams): SortNodeResult<NodeData>;
@@ -1128,9 +1157,8 @@ class RepoConnectionImpl
 
     sort<NodeData = Record<string, unknown>>(params: SortNodeParams): SortNodeResult<NodeData> {
         const key = checkRequired(params, 'key');
-        const childOrder = checkRequired(params, 'childOrder');
 
-        return __.toNativeObject(this.nodeHandler.sort(key, childOrder));
+        return __.toNativeObject(this.nodeHandler.sort(key, __.nullOrValue(params.childOrder), __.toScriptValue(params.reorder)));
     }
 
     query<

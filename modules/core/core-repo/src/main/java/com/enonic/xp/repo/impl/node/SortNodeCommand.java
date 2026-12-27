@@ -3,6 +3,7 @@ package com.enonic.xp.repo.impl.node;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.internal.Millis;
+import com.enonic.xp.core.internal.orderkey.OrderKeyCodec;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.node.Attributes;
@@ -40,6 +42,8 @@ public class SortNodeCommand
 
     private static final int BATCH_SIZE = 10_000;
 
+    private static final OrderKeyCodec ORDER_KEY_CODEC = new OrderKeyCodec();
+
     private final SortNodeParams params;
 
     private SortNodeCommand( final Builder builder )
@@ -63,9 +67,13 @@ public class SortNodeCommand
 
         final SortNodeResult.Builder result = SortNodeResult.create();
 
-        if ( params.getChildOrder().isManualOrder() )
+        if ( params.getChildOrder().isOrderKeyOrder() )
         {
-            if ( !node.getChildOrder().isManualOrder() )
+            reorderByOrderKeys( node.path(), params.getReorderChildNodes(), result );
+        }
+        else if ( params.getChildOrder().isManualOrder() )
+        {
+            if ( node.getChildOrder() == null || !node.getChildOrder().isManualOrder() )
             {
                 orderChildNodes( node.path(), requireNonNullElse( params.getManualOrderSeed(), node.getChildOrder() ),
                                  params.getReorderChildNodes(), result );
@@ -100,6 +108,94 @@ public class SortNodeCommand
     private void checkContextUserPermissionOrAdmin( final Node parentNode )
     {
         NodePermissionsResolver.requireContextUserPermissionOrAdmin( Permission.CREATE, parentNode );
+    }
+
+    private void reorderByOrderKeys( final NodePath parentPath, final List<ReorderChildNodeParams> reorders,
+                                     final SortNodeResult.Builder result )
+    {
+        if ( reorders.isEmpty() )
+        {
+            return;
+        }
+
+        final Map<NodeId, String> plannedKeys = new LinkedHashMap<>();
+
+        for ( final ReorderChildNodeParams reorder : reorders )
+        {
+            final NodeId moving = reorder.getNodeId();
+            final Node node = doGetById( moving );
+            if ( node == null || !parentPath.equals( node.parentPath() ) )
+            {
+                throw new IllegalArgumentException( "The node to reorder must be a child of the parent" );
+            }
+
+            plannedKeys.put( moving, placeBySiblings( parentPath, reorder, plannedKeys ) );
+        }
+
+        applyOrderKeys( parentPath, plannedKeys, result );
+    }
+
+    private void applyOrderKeys( final NodePath parentPath, final Map<NodeId, String> plannedKeys, final SortNodeResult.Builder result )
+    {
+        final InternalContext context = InternalContext.from( ContextAccessor.current() );
+        for ( final Map.Entry<NodeId, String> entry : plannedKeys.entrySet() )
+        {
+            final NodeVersionData childData = this.nodeStorageService.getNodeVersionData( entry.getKey(), context );
+            if ( childData == null || !parentPath.equals( childData.node().parentPath() ) )
+            {
+                continue;
+            }
+            final Node child = childData.node();
+            final Node updated = Node.create( child ).orderKey( entry.getValue() )
+                .data( params.getChildProcessor().process( child.data(), child.path() ) ).timestamp( Millis.now() ).build();
+            final Attributes attributes = resolveVersionAttributes( params.getVersionAttributesResolver(), child, updated,
+                                                                     context.getBranch(), childData.version().getAttributes() );
+            final Node stored = this.nodeStorageService.store( StoreNodeParams.newVersion( updated, attributes ), context ).node();
+            result.addReorderedNode( stored );
+        }
+    }
+
+    private String placeBySiblings( final NodePath parentPath, final ReorderChildNodeParams reorder, final Map<NodeId, String> plannedKeys )
+    {
+        final NodeId afterId = reorder.getMoveAfter();
+        final NodeId beforeId = reorder.getMoveBefore();
+        final String afterKey = afterId == null ? null : requireSiblingOrderKey( parentPath, afterId, plannedKeys );
+        final String beforeKey = beforeId == null ? null : requireSiblingOrderKey( parentPath, beforeId, plannedKeys );
+        final String id = reorder.getNodeId().toString();
+        if ( afterKey == null )
+        {
+            return ORDER_KEY_CODEC.before( requireNonNull( beforeKey ), id );
+        }
+        if ( beforeKey == null )
+        {
+            return ORDER_KEY_CODEC.after( afterKey, id );
+        }
+        if ( afterKey.compareTo( beforeKey ) >= 0 )
+        {
+            throw new IllegalArgumentException( "moveAfter must sort before moveBefore" );
+        }
+        return ORDER_KEY_CODEC.between( afterKey, beforeKey, id );
+    }
+
+    private String requireSiblingOrderKey( final NodePath parentPath, final NodeId id, final Map<NodeId, String> plannedKeys )
+    {
+        final String plannedKey = plannedKeys.get( id );
+        if ( plannedKey != null )
+        {
+            return plannedKey;
+        }
+
+        final Node anchor = doGetById( id );
+        if ( anchor == null || !parentPath.equals( anchor.parentPath() ) )
+        {
+            throw new IllegalArgumentException( "The reorder anchor must be a child of the parent" );
+        }
+        final String key = anchor.getOrderKey();
+        if ( key == null )
+        {
+            throw new IllegalArgumentException( "The reorder anchor must have an order key" );
+        }
+        return key;
     }
 
     private void orderChildNodes( final NodePath parentNodePath, ChildOrder baseOrder, final List<ReorderChildNodeParams> reorderChildNodes,

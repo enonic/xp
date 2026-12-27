@@ -89,3 +89,16 @@ var expected = {
 
 assert.assertJsonEquals(expected, result);
 
+// BEGIN
+// Switch to manual ordering and move a child after the last sibling.
+var reordered = repo.sort({
+    key: 'nodeid',
+    childOrder: 'manual',
+    reorder: [{
+        nodeId: 'child-node-id',
+        moveAfter: 'last-sibling-id'
+    }]
+});
+// END
+
+assert.assertEquals('nodeid', reordered.node._id);

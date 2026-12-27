@@ -127,6 +127,10 @@ public interface NodeService
 
     GetActiveNodeVersionsResult getActiveVersions( GetActiveNodeVersionsParams params );
 
+    /**
+     * Sets a node's child order and applies the requested moves. Order-key sorting writes only the requested children
+     * and the parent when its order or data changes.
+     */
     SortNodeResult sort( SortNodeParams params );
 
     /**
@@ -148,6 +152,9 @@ public interface NodeService
 
     ByteSource getBinary( NodeId nodeId, NodeVersionId nodeVersionId, BinaryReference reference );
 
+    /**
+     * Imports a node at its supplied path. A newly imported child retains its supplied order key, including an absent key.
+     */
     ImportNodeResult importNode( ImportNodeParams params );
 
     NodeCommitEntry commit( CommitNodeParams params );

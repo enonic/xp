@@ -35,6 +35,10 @@ public final class SortContentParams
         return childOrder;
     }
 
+    /**
+     * @deprecated Under order keys, switching to manual order needs no seeding. Scheduled for removal.
+     */
+    @Deprecated
     public ChildOrder getManualOrderSeed()
     {
         return manualOrderSeed;
@@ -76,12 +80,21 @@ public final class SortContentParams
             return this;
         }
 
+        /**
+         * @deprecated Under order keys, switching to manual order needs no seeding. Scheduled for removal.
+         */
+        @Deprecated
         public Builder manualOrderSeed( final ChildOrder manualOrderSeed )
         {
             this.manualOrderSeed = manualOrderSeed;
             return this;
         }
 
+        /**
+         * Adds a repositioning to the sort. {@link ChildOrder#orderKeyOrder() Order-key sorting} uses the children's existing
+         * keys, including when switching to it. Each repositioning requires at least one sibling ID, and those siblings
+         * need keys from storage or from an earlier repositioning in the same request.
+         */
         public Builder addManualOrder( final ReorderChildContentParams reorderChildParams )
         {
             this.reorderChildContents.add( reorderChildParams );

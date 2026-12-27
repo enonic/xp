@@ -14,9 +14,19 @@ public final class EditableNode
 
     public IndexConfigDocument indexConfigDocument;
 
+    /**
+     * @deprecated Manual order values are superseded by order keys and are not edited. Scheduled for removal.
+     */
+    @Deprecated
     public Long manualOrderValue;
 
     public ChildOrder childOrder;
+
+    /**
+     * The order key. Use {@link NodeService#patch(PatchNodeParams)} to set an existing node's exact placement for
+     * replication or repair. {@link NodeService#update(UpdateNodeParams)} preserves the stored key.
+     */
+    public String orderKey;
 
     public NodeType nodeType;
 
@@ -27,6 +37,7 @@ public final class EditableNode
         this.indexConfigDocument = source.getIndexConfigDocument();
         this.manualOrderValue = source.getManualOrderValue();
         this.childOrder = source.getChildOrder();
+        this.orderKey = source.getOrderKey();
         this.nodeType = source.getNodeType();
     }
 
@@ -37,6 +48,7 @@ public final class EditableNode
             .indexConfigDocument( indexConfigDocument )
             .manualOrderValue( manualOrderValue )
             .childOrder( childOrder )
+            .orderKey( orderKey )
             .nodeType( nodeType )
             .build();
     }

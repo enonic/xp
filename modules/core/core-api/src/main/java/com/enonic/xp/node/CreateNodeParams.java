@@ -1,5 +1,10 @@
 package com.enonic.xp.node;
 
+import java.util.Optional;
+
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+
 import com.google.common.io.ByteSource;
 
 import com.enonic.xp.data.PropertyTree;
@@ -32,7 +37,11 @@ public final class CreateNodeParams
 
     private final Long manualOrderValue;
 
-    private final InsertManualStrategy insertManualStrategy;
+    private final @Nullable InsertManualStrategy insertManualStrategy;
+
+    private final @Nullable NodeId insertBefore;
+
+    private final @Nullable NodeId insertAfter;
 
     private final NodeType nodeType;
 
@@ -52,7 +61,9 @@ public final class CreateNodeParams
         this.nodeId = builder.nodeId;
         this.permissions = requireNonNullElse( builder.permissions, AccessControlList.empty() );
         this.inheritPermissions = builder.inheritPermissions;
-        this.insertManualStrategy = requireNonNullElse( builder.insertManualStrategy, InsertManualStrategy.FIRST );
+        this.insertManualStrategy = builder.insertManualStrategy;
+        this.insertBefore = builder.insertBefore;
+        this.insertAfter = builder.insertAfter;
         this.manualOrderValue = builder.manualOrderValue;
         this.nodeType = builder.nodeType;
         this.binaryAttachments = builder.binaryAttachments.build();
@@ -116,14 +127,44 @@ public final class CreateNodeParams
         return inheritPermissions;
     }
 
+    /**
+     * Returns the numeric value supplied for legacy manual ordering.
+     *
+     * @deprecated Use {@link NodeService#sort(SortNodeParams)} to reposition children under order-key sorting.
+     * Scheduled for removal.
+     */
+    @Deprecated
     public Long getManualOrderValue()
     {
         return manualOrderValue;
     }
 
+    /**
+     * Returns the strategy for placing the new child under manual ordering. By default, a supplied sibling selects
+     * {@link InsertManualStrategy#MANUAL}. A request without a sibling defaults to {@link InsertManualStrategy#FIRST}.
+     */
+    @NullMarked
     public InsertManualStrategy getInsertManualStrategy()
     {
-        return insertManualStrategy;
+        return InsertManualStrategy.resolve( insertManualStrategy, insertBefore, insertAfter );
+    }
+
+    /**
+     * Returns the sibling immediately after the new child's position, if supplied.
+     */
+    @NullMarked
+    public Optional<NodeId> getInsertBefore()
+    {
+        return Optional.ofNullable( insertBefore );
+    }
+
+    /**
+     * Returns the sibling immediately before the new child's position, if supplied.
+     */
+    @NullMarked
+    public Optional<NodeId> getInsertAfter()
+    {
+        return Optional.ofNullable( insertAfter );
     }
 
     public AccessControlList getPermissions()
@@ -169,7 +210,11 @@ public final class CreateNodeParams
 
         private boolean inheritPermissions;
 
-        private InsertManualStrategy insertManualStrategy;
+        private @Nullable InsertManualStrategy insertManualStrategy;
+
+        private @Nullable NodeId insertBefore;
+
+        private @Nullable NodeId insertAfter;
 
         private Long manualOrderValue;
 
@@ -196,6 +241,8 @@ public final class CreateNodeParams
             this.permissions = createNodeParams.permissions;
             this.inheritPermissions = createNodeParams.inheritPermissions;
             this.insertManualStrategy = createNodeParams.insertManualStrategy;
+            this.insertBefore = createNodeParams.insertBefore;
+            this.insertAfter = createNodeParams.insertAfter;
             this.manualOrderValue = createNodeParams.manualOrderValue;
             this.nodeType = createNodeParams.nodeType;
             this.binaryAttachments.addAll( createNodeParams.binaryAttachments );
@@ -257,12 +304,46 @@ public final class CreateNodeParams
             return this;
         }
 
-        public Builder insertManualStrategy( final InsertManualStrategy insertManualStrategy )
+        /**
+         * Sets the strategy for placing the new child under manual ordering. A {@code null} value uses the default
+         * strategy for the request.
+         */
+        @NullMarked
+        public Builder insertManualStrategy( final @Nullable InsertManualStrategy insertManualStrategy )
         {
             this.insertManualStrategy = insertManualStrategy;
             return this;
         }
 
+        /**
+         * Places the new child immediately before the specified keyed sibling under order-key sorting.
+         * Supplying a sibling selects {@link InsertManualStrategy#MANUAL}.
+         */
+        @NullMarked
+        public Builder insertBefore( final NodeId siblingId )
+        {
+            this.insertBefore = requireNonNull( siblingId, "siblingId is required" );
+            return this;
+        }
+
+        /**
+         * Places the new child immediately after the specified keyed sibling under order-key sorting.
+         * Supplying a sibling selects {@link InsertManualStrategy#MANUAL}.
+         */
+        @NullMarked
+        public Builder insertAfter( final NodeId siblingId )
+        {
+            this.insertAfter = requireNonNull( siblingId, "siblingId is required" );
+            return this;
+        }
+
+        /**
+         * Sets the position for legacy numeric manual ordering.
+         *
+         * @deprecated Use {@link NodeService#sort(SortNodeParams)} to reposition children under order-key sorting.
+         * Scheduled for removal.
+         */
+        @Deprecated
         public Builder manualOrderValue( final Long manualOrderValue )
         {
             this.manualOrderValue = manualOrderValue;
@@ -303,9 +384,13 @@ public final class CreateNodeParams
             return this;
         }
 
+        /**
+         * Builds a creation request. Supply at most one sibling for manual placement.
+         */
         public CreateNodeParams build()
         {
             requireNonNull( parent, "parent is required" );
+            InsertManualStrategy.validateSiblingPlacement( insertManualStrategy, insertBefore, insertAfter );
 
             return new CreateNodeParams( this );
         }
