@@ -199,16 +199,16 @@ interface CreateOrUpdateApplicationDescriptorHandler {
 }
 
 /**
- * Creates or updates the application descriptor (`enonic.yaml`) persisted in system-repo, and its icon.
+ * Creates or updates the application descriptor (`enonic.yaml`) persisted in the application repository, and its icon.
  *
  * Pass an `editor` function that receives the current descriptor, as {@link getDescriptor} returns it, mutates the fields
  * it wants to change and returns it. Fields left untouched keep their value, fields set to `null` are cleared.
  * The icon is kept when left as received, removed when set to `null`, and replaced when set to `{data, mimeType}`
  * (`image/svg+xml` or `image/png`, at most 100 KB).
  *
- * An application without a node in system-repo gets one, so a descriptor can be created before any bundle is installed:
- * the editor then receives a descriptor holding only the key. Installing a bundle of the application later persists the
- * bundle's descriptor over it.
+ * An application without a node in the application repository gets one, so a descriptor can be created before any bundle is
+ * installed: the editor then receives a descriptor holding only the key. Installing a bundle of the application later persists
+ * the bundle's descriptor over it.
  *
  * Requires the `system.admin` or `system.schema.admin` role. The system applications shipped with XP are never written, nor is
  * a local application deployed from the deploy directory, nor is the descriptor of an application installed from a bundle: it
