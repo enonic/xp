@@ -336,7 +336,7 @@ public class NodeServiceImpl
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        final FindNodesByParentResult result = verifyContextDuring( () -> executeFindByParent( params ) );
+        final FindNodesByParentResult result = executeFindByParent( params );
 
         Tracer.attribute( "hits", result.getTotalHits() );
 
@@ -345,10 +345,23 @@ public class NodeServiceImpl
 
     private FindNodesByParentResult executeFindByParent( final FindNodesByParentParams params )
     {
+        final NodeQuery query = verifyContextDuring( () -> createChildrenQuery( params ) );
+        if ( query == null )
+        {
+            return FindNodesByParentResult.create().nodeIds( NodeIds.empty() ).build();
+        }
+
+        final FindNodesByQueryResult result = executeFindByQuery( query );
+
+        return FindNodesByParentResult.create().nodeIds( result.getNodeIds() ).totalHits( result.getTotalHits() ).build();
+    }
+
+    private @Nullable NodeQuery createChildrenQuery( final FindNodesByParentParams params )
+    {
         final Node parent = params.getParentPath() == null ? doGetById( params.getParentId() ) : null;
         if ( params.getParentPath() == null && parent == null )
         {
-            return FindNodesByParentResult.create().nodeIds( NodeIds.empty() ).build();
+            return null;
         }
 
         final boolean countOnly = params.isCountOnly();
@@ -370,9 +383,7 @@ public class NodeServiceImpl
             query.setOrderExpressions( parent.getChildOrder().getOrderExpressions() );
         }
 
-        final FindNodesByQueryResult result = executeFindByQuery( query.build() );
-
-        return FindNodesByParentResult.create().nodeIds( result.getNodeIds() ).totalHits( result.getTotalHits() ).build();
+        return applyChildOrderOfParent( query.build() );
     }
 
     @Override
@@ -462,7 +473,7 @@ public class NodeServiceImpl
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        final FindNodesByQueryResult result = verifyContextDuring( () -> executeFindByQuery( nodeQuery ) );
+        final FindNodesByQueryResult result = executeFindByQuery( verifyContextDuring( () -> applyChildOrderOfParent( nodeQuery ) ) );
 
         Tracer.attribute( "hits", result.getTotalHits() );
 
@@ -472,7 +483,7 @@ public class NodeServiceImpl
     private FindNodesByQueryResult executeFindByQuery( final NodeQuery nodeQuery )
     {
         return FindNodesByQueryCommand.create()
-            .query( applyChildOrderOfParent( nodeQuery ) )
+            .query( nodeQuery )
             .indexServiceInternal( this.indexServiceInternal )
             .storageService( this.nodeStorageService )
             .searchService( this.nodeSearchService )

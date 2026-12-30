@@ -41,6 +41,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -99,14 +100,25 @@ class NodeServiceImplReadTest
     }
 
     @Test
-    void query_runs_while_branch_is_verified()
+    void search_starts_after_branch_is_verified()
     {
         findByQuery();
 
+        final InOrder inOrder = inOrder( searchService, rootExists );
+        inOrder.verify( rootExists ).getAsBoolean();
+        inOrder.verify( searchService ).query( any( NodeQuery.class ), any(), any() );
+    }
+
+    @Test
+    void parent_is_read_while_branch_is_verified()
+    {
+        findByParentPath();
+
         final InOrder inOrder = inOrder( storageService, searchService, rootExists );
         inOrder.verify( storageService ).existsAsync( eq( NodeId.ROOT ), any() );
-        inOrder.verify( searchService ).query( any( NodeQuery.class ), any(), any() );
+        inOrder.verify( storageService ).get( eq( NODE.path() ), any() );
         inOrder.verify( rootExists ).getAsBoolean();
+        inOrder.verify( searchService ).query( any( NodeQuery.class ), any(), any() );
     }
 
     @Test
@@ -118,6 +130,7 @@ class NodeServiceImplReadTest
         assertThatThrownBy( this::findByQuery ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByParentPath ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByParentId ).isInstanceOf( BranchNotFoundException.class );
+        verifyNoInteractions( searchService );
     }
 
     @Test
@@ -127,11 +140,11 @@ class NodeServiceImplReadTest
         when( rootExists.getAsBoolean() ).thenThrow( notFound );
         when( storageService.get( eq( IDS ), any() ) ).thenThrow( notFound );
         when( storageService.get( eq( ID ), any() ) ).thenThrow( notFound );
-        when( searchService.query( any( NodeQuery.class ), any(), any() ) ).thenThrow( notFound );
 
         assertThatThrownBy( this::getByIds ).isInstanceOf( RepositoryNotFoundException.class );
         assertThatThrownBy( this::findByQuery ).isInstanceOf( RepositoryNotFoundException.class );
         assertThatThrownBy( this::findByParentId ).isInstanceOf( RepositoryNotFoundException.class );
+        verifyNoInteractions( searchService );
     }
 
     @Test
