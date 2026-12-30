@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import com.enonic.xp.blob.BlobKey;
 import com.enonic.xp.branch.Branch;
@@ -38,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,8 +52,8 @@ class BranchServiceImplTest
     @BeforeEach
     void setup()
     {
-        this.storageDao = Mockito.mock( StorageDao.class );
-        this.searchDao = Mockito.mock( SearchDao.class );
+        this.storageDao = mock( StorageDao.class );
+        this.searchDao = mock( SearchDao.class );
 
         this.branchService = new BranchServiceImpl( storageDao, searchDao );
     }
@@ -69,7 +69,7 @@ class BranchServiceImplTest
 
         final NodePath path = new NodePath( "/fisk" );
 
-        Mockito.when( this.storageDao.store( Mockito.isA( StoreRequest.class ) ) ).thenReturn( "123_my-branch" );
+        when( this.storageDao.store( isA( StoreRequest.class ) ) ).thenReturn( "123_my-branch" );
 
         this.branchService.store( NodeBranchEntry.create()
                                       .nodeId( NodeId.from( "123" ) )
@@ -83,7 +83,7 @@ class BranchServiceImplTest
                                       .timestamp( Instant.now() )
                                       .build(), context );
 
-        Mockito.when( this.storageDao.getById( Mockito.isA( GetByIdRequest.class ) ) )
+        when( this.storageDao.getById( isA( GetByIdRequest.class ) ) )
             .thenReturn( GetResult.create()
                              .id( "123_my-branch" )
                              .resultFieldValues( ReturnValues.create()
@@ -98,7 +98,7 @@ class BranchServiceImplTest
                                                      .build() )
                              .build() );
 
-        Mockito.when( this.searchDao.search( Mockito.isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
+        when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
 
         final NodeBranchEntry fetchEntry = this.branchService.get( path, context );
 
