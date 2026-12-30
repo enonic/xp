@@ -3,7 +3,9 @@ package com.enonic.xp.repo.impl.branch.storage;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.osgi.service.component.annotations.Activate;
@@ -121,13 +123,20 @@ public class BranchServiceImpl
     @Override
     public boolean exists( final NodeId nodeId, final InternalContext context )
     {
+        return existsAsync( nodeId, context ).getAsBoolean();
+    }
+
+    @Override
+    public BooleanSupplier existsAsync( final NodeId nodeId, final InternalContext context )
+    {
         final GetByIdRequest getByIdRequest = GetByIdRequest.create()
             .id( BranchDocumentId.asString( nodeId, context.getBranch() ) )
             .storageSettings( createStorageSettings( context.getRepositoryId() ) )
             .searchPreference( context.getSearchPreference() )
             .routing( nodeId.toString() )
             .build();
-        return !this.storageDao.getById( getByIdRequest ).isEmpty();
+        final Supplier<GetResult> result = this.storageDao.getByIdAsync( getByIdRequest );
+        return () -> !result.get().isEmpty();
     }
 
     private NodeBranchEntry doGetById( final NodeId nodeId, final InternalContext context )

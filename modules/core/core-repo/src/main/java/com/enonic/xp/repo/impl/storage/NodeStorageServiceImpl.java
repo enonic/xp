@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -327,6 +328,12 @@ public class NodeStorageServiceImpl
     public boolean exists( final NodeId nodeId, final InternalContext context )
     {
         return this.branchService.exists( nodeId, context );
+    }
+
+    @Override
+    public BooleanSupplier existsAsync( final NodeId nodeId, final InternalContext context )
+    {
+        return this.branchService.existsAsync( nodeId, context );
     }
 
     @Override

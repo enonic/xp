@@ -271,15 +271,13 @@ public class NodeServiceImpl
     @Traced("node.getByIds")
     public Nodes getByIds( final NodeIds ids )
     {
-        verifyContext();
-
         Tracer.withCurrent( trace -> {
             trace.attribute( "id", ids.stream().map( NodeId::toString ).toList() );
             trace.attribute( "repo", Objects.toString( ContextAccessor.current().getRepositoryId(), null ) );
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        return executeGetByIds( ids );
+        return verifyContextDuring( () -> executeGetByIds( ids ) );
     }
 
     private Nodes executeGetByIds( final NodeIds ids )
@@ -324,7 +322,6 @@ public class NodeServiceImpl
     @Traced("node.findByParent")
     public FindNodesByParentResult findByParent( final FindNodesByParentParams params )
     {
-        verifyContext();
         Tracer.withCurrent( trace -> {
             trace.attribute( "parent", Objects.toString( params.getParentPath() != null ? params.getParentPath() : params.getParentId(), null ) );
             if ( params.getFrom() != null )
@@ -339,7 +336,7 @@ public class NodeServiceImpl
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        final FindNodesByParentResult result = executeFindByParent( params );
+        final FindNodesByParentResult result = verifyContextDuring( () -> executeFindByParent( params ) );
 
         Tracer.attribute( "hits", result.getTotalHits() );
 
@@ -348,8 +345,8 @@ public class NodeServiceImpl
 
     private FindNodesByParentResult executeFindByParent( final FindNodesByParentParams params )
     {
-        final NodePath parentPath = resolveFindByParentPath( params );
-        if ( parentPath == null )
+        final Node parent = params.getParentPath() == null ? doGetById( params.getParentId() ) : null;
+        if ( params.getParentPath() == null && parent == null )
         {
             return FindNodesByParentResult.create().nodeIds( NodeIds.empty() ).build();
         }
@@ -357,7 +354,7 @@ public class NodeServiceImpl
         final boolean countOnly = params.isCountOnly();
 
         final NodeQuery.Builder query = NodeQuery.create()
-            .parent( parentPath )
+            .parent( parent == null ? params.getParentPath() : parent.path() )
             .recursive( params.isRecursive() )
             .addQueryFilters( params.getQueryFilters() )
             .from( countOnly ? 0 : params.getFrom() )
@@ -368,20 +365,14 @@ public class NodeServiceImpl
         {
             query.setOrderExpressions( childOrder.getOrderExpressions() );
         }
+        else if ( parent != null && !params.isRecursive() && !countOnly )
+        {
+            query.setOrderExpressions( parent.getChildOrder().getOrderExpressions() );
+        }
 
         final FindNodesByQueryResult result = executeFindByQuery( query.build() );
 
         return FindNodesByParentResult.create().nodeIds( result.getNodeIds() ).totalHits( result.getTotalHits() ).build();
-    }
-
-    private @Nullable NodePath resolveFindByParentPath( final FindNodesByParentParams params )
-    {
-        if ( params.getParentPath() != null )
-        {
-            return params.getParentPath();
-        }
-        final Node parent = doGetById( params.getParentId() );
-        return parent == null ? null : parent.path();
     }
 
     @Override
@@ -462,7 +453,6 @@ public class NodeServiceImpl
     @Traced("node.findByQuery")
     public FindNodesByQueryResult findByQuery( final NodeQuery nodeQuery )
     {
-        verifyContext();
         Tracer.withCurrent( trace -> {
             trace.attribute( "query", Objects.toString( nodeQuery.getQuery(), null ) );
             trace.attribute( "filter", Objects.toString( nodeQuery.getQueryFilters(), null ) );
@@ -472,7 +462,7 @@ public class NodeServiceImpl
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        final FindNodesByQueryResult result = executeFindByQuery( nodeQuery );
+        final FindNodesByQueryResult result = verifyContextDuring( () -> executeFindByQuery( nodeQuery ) );
 
         Tracer.attribute( "hits", result.getTotalHits() );
 
@@ -1076,6 +1066,26 @@ public class NodeServiceImpl
     {
         final Context currentContext = ContextAccessor.current();
         verifyBranches( currentContext.getBranch() );
+    }
+
+    private <T> T verifyContextDuring( final Supplier<T> action )
+    {
+        final Context currentContext = ContextAccessor.current();
+        final Runnable verification =
+            NodeHelper.verifyBranchExistsAsync( this.nodeStorageService, currentContext.getRepositoryId(), currentContext.getBranch() );
+
+        final T result;
+        try
+        {
+            result = action.get();
+        }
+        catch ( RuntimeException e )
+        {
+            verification.run();
+            throw e;
+        }
+        verification.run();
+        return result;
     }
 
     private void verifyBranches( final Branch... branches )

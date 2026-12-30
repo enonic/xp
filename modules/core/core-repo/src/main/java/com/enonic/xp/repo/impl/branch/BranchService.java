@@ -1,6 +1,7 @@
 package com.enonic.xp.repo.impl.branch;
 
 import java.util.Collection;
+import java.util.function.BooleanSupplier;
 
 import com.enonic.xp.branch.Branches;
 import com.enonic.xp.node.NodeId;
@@ -21,6 +22,8 @@ public interface BranchService
     NodeBranchEntry get( NodeId nodeId, InternalContext context );
 
     boolean exists( NodeId nodeId, InternalContext context );
+
+    BooleanSupplier existsAsync( NodeId nodeId, InternalContext context );
 
     NodeBranchEntries get( Iterable<NodeId> nodeIds, InternalContext context );
 

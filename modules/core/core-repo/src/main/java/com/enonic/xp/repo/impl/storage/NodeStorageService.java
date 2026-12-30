@@ -3,6 +3,7 @@ package com.enonic.xp.repo.impl.storage;
 
 import java.util.Collection;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import com.enonic.xp.node.Attributes;
 import com.enonic.xp.node.Node;
@@ -64,6 +65,8 @@ public interface NodeStorageService
     NodeBranchEntries getNodeBranchEntries( NodeIds nodeIds, InternalContext context );
 
     boolean exists( NodeId nodeId, InternalContext context );
+
+    BooleanSupplier existsAsync( NodeId nodeId, InternalContext context );
 
     NodeVersion getVersion( NodeVersionId nodeVersionId, InternalContext context );
 
