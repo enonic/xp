@@ -898,5 +898,57 @@ class PropertyTreeTest
         assertEquals( "becomestring", result.getString( "myObject" ) );
     }
 
-}
+    @Test
+    void copied_properties_belong_to_copy()
+    {
+        final PropertyTree original = new PropertyTree();
+        original.addSet( "outer" ).addSet( "inner" ).addStrings( "name", "a", "b" );
 
+        final PropertyTree copy = original.copy();
+        final Property property = copy.getProperty( "outer.inner.name[1]" );
+
+        assertEquals( original, copy );
+        assertEquals( "outer.inner.name[1]", property.getPath().toString() );
+        assertSame( copy, property.getParent().getTree() );
+        assertSame( copy.getSet( "outer.inner" ), property.getParent() );
+    }
+
+    @Test
+    void changes_of_copy_do_not_affect_original()
+    {
+        final PropertyTree original = new PropertyTree();
+        original.addSet( "set" ).addStrings( "name", "a", "b" );
+
+        final PropertyTree copy = original.copy();
+        copy.getProperty( "set.name" ).setValue( ValueFactory.newString( "changed" ) );
+        copy.getSet( "set" ).addString( "name", "c" );
+        copy.removeProperty( "set.name[1]" );
+
+        assertThat( original.getSet( "set" ).getStrings( "name" ) ).containsExactly( "a", "b" );
+        assertThat( copy.getSet( "set" ).getStrings( "name" ) ).containsExactly( "changed", "c" );
+    }
+
+    @Test
+    void copy_numbers_properties_from_zero()
+    {
+        final PropertyTree original = new PropertyTree();
+        original.addStrings( "name", "a", "b" );
+        original.removeProperty( "name[0]" );
+
+        assertEquals( 0, original.copy().getProperty( "name" ).getIndex() );
+    }
+
+    @Test
+    void copy_keeps_null_set_and_type_of_empty_array()
+    {
+        final PropertyTree original = new PropertyTree();
+        original.addSet( "nullSet", null );
+        original.getRoot().ensureProperty( "empty", ValueTypes.LONG );
+
+        final PropertyTree copy = original.copy();
+
+        assertEquals( original, copy );
+        assertNull( copy.getSet( "nullSet" ) );
+        assertEquals( ValueTypes.LONG, copy.getRoot().getPropertyArray( "empty" ).getValueType() );
+    }
+}

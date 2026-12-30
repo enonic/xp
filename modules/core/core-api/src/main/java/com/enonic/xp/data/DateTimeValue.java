@@ -10,15 +10,10 @@ final class DateTimeValue
         super( ValueTypes.DATE_TIME, value );
     }
 
-    DateTimeValue( final DateTimeValue source )
-    {
-        super( ValueTypes.DATE_TIME, source.getObject() );
-    }
-
     @Override
     Value copy( final PropertyTree tree )
     {
-        return new DateTimeValue( this );
+        return this;
     }
 
     @Override
