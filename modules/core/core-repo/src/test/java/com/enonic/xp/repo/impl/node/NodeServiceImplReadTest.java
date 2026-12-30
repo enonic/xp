@@ -24,7 +24,6 @@ import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIds;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodeQuery;
-import com.enonic.xp.node.Nodes;
 import com.enonic.xp.repo.impl.binary.BinaryService;
 import com.enonic.xp.repo.impl.index.IndexServiceInternal;
 import com.enonic.xp.repo.impl.search.NodeSearchService;
@@ -50,8 +49,6 @@ class NodeServiceImplReadTest
     private static final Context CONTEXT = ContextBuilder.create().repositoryId( "my-repo" ).branch( "my-branch" ).build();
 
     private static final NodeId ID = NodeId.from( "my-node" );
-
-    private static final NodeIds IDS = NodeIds.from( ID );
 
     private static final Node NODE =
         Node.create().id( ID ).name( "my-node" ).parentPath( NodePath.ROOT ).childOrder( ChildOrder.path() ).timestamp( Instant.EPOCH ).build();
@@ -84,19 +81,7 @@ class NodeServiceImplReadTest
         nodeService = new NodeServiceImpl( indexServiceInternal, storageService, searchService, eventPublisher, binaryService );
         lenient().when( storageService.existsAsync( eq( NodeId.ROOT ), any() ) ).thenReturn( rootExists );
         lenient().when( rootExists.getAsBoolean() ).thenReturn( true );
-        lenient().when( storageService.get( eq( IDS ), any() ) ).thenReturn( Nodes.from( NODE ) );
         lenient().when( searchService.query( any( NodeQuery.class ), any(), any() ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
-    }
-
-    @Test
-    void nodes_are_read_while_branch_is_verified()
-    {
-        assertThat( getByIds() ).containsExactly( NODE );
-
-        final InOrder inOrder = inOrder( storageService, rootExists );
-        inOrder.verify( storageService ).existsAsync( eq( NodeId.ROOT ), any() );
-        inOrder.verify( storageService ).get( eq( IDS ), any() );
-        inOrder.verify( rootExists ).getAsBoolean();
     }
 
     @Test
@@ -122,11 +107,10 @@ class NodeServiceImplReadTest
     }
 
     @Test
-    void nodes_left_behind_in_removed_branch()
+    void parent_left_behind_in_removed_branch()
     {
         when( rootExists.getAsBoolean() ).thenReturn( false );
 
-        assertThatThrownBy( this::getByIds ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByQuery ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByParentPath ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByParentId ).isInstanceOf( BranchNotFoundException.class );
@@ -138,22 +122,30 @@ class NodeServiceImplReadTest
     {
         final IndexNotFoundException notFound = new IndexNotFoundException( "storage-my-repo" );
         when( rootExists.getAsBoolean() ).thenThrow( notFound );
-        when( storageService.get( eq( IDS ), any() ) ).thenThrow( notFound );
         when( storageService.get( eq( ID ), any() ) ).thenThrow( notFound );
 
-        assertThatThrownBy( this::getByIds ).isInstanceOf( RepositoryNotFoundException.class );
         assertThatThrownBy( this::findByQuery ).isInstanceOf( RepositoryNotFoundException.class );
         assertThatThrownBy( this::findByParentId ).isInstanceOf( RepositoryNotFoundException.class );
         verifyNoInteractions( searchService );
     }
 
     @Test
+    void nodes_are_not_read_when_branch_is_missing()
+    {
+        when( storageService.exists( eq( NodeId.ROOT ), any() ) ).thenReturn( false );
+
+        assertThatThrownBy( () -> CONTEXT.callWith( () -> nodeService.getByIds( NodeIds.from( ID ) ) ) ).isInstanceOf(
+            BranchNotFoundException.class );
+        verify( storageService, never() ).get( any( NodeIds.class ), any() );
+    }
+
+    @Test
     void failure_in_existing_branch()
     {
         final IllegalStateException failure = new IllegalStateException( "Blob record not found" );
-        when( storageService.get( eq( IDS ), any() ) ).thenThrow( failure );
+        when( storageService.get( eq( ID ), any() ) ).thenThrow( failure );
 
-        assertThatThrownBy( this::getByIds ).isSameAs( failure );
+        assertThatThrownBy( this::findByParentId ).isSameAs( failure );
     }
 
     @Test
@@ -176,11 +168,6 @@ class NodeServiceImplReadTest
         assertThat( findByParentId().getNodeIds() ).isEmpty();
 
         verify( searchService, never() ).query( any( NodeQuery.class ), any(), any() );
-    }
-
-    private Nodes getByIds()
-    {
-        return CONTEXT.callWith( () -> nodeService.getByIds( IDS ) );
     }
 
     private Object findByQuery()

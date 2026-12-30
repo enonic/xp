@@ -271,13 +271,15 @@ public class NodeServiceImpl
     @Traced("node.getByIds")
     public Nodes getByIds( final NodeIds ids )
     {
+        verifyContext();
+
         Tracer.withCurrent( trace -> {
             trace.attribute( "id", ids.stream().map( NodeId::toString ).toList() );
             trace.attribute( "repo", Objects.toString( ContextAccessor.current().getRepositoryId(), null ) );
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        return verifyContextDuring( () -> executeGetByIds( ids ) );
+        return executeGetByIds( ids );
     }
 
     private Nodes executeGetByIds( final NodeIds ids )
