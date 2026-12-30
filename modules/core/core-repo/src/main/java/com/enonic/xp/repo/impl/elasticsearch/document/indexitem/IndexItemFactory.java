@@ -25,12 +25,18 @@ public class IndexItemFactory
 {
     public static List<IndexItem<?>> create( final IndexPath indexPath, final Value value, final IndexConfigDocument indexConfigDocument )
     {
+        return create( indexPath, value, indexConfigDocument.getConfigForPath( indexPath ), indexConfigDocument.getAllTextConfig() );
+    }
+
+    public static List<IndexItem<?>> create( final IndexPath indexPath, final Value value, final IndexConfig indexConfig,
+                                             final AllTextIndexConfig allTextConfig )
+    {
         requireNonNull( indexPath );
         requireNonNull( value );
 
-        Value processedPropertyValue = applyValueProcessors( value, indexConfigDocument.getConfigForPath( indexPath ) );
+        final Value processedPropertyValue = applyValueProcessors( value, indexConfig );
 
-        return createItems( indexPath, indexConfigDocument, processedPropertyValue );
+        return createItems( indexPath, indexConfig, allTextConfig, processedPropertyValue );
     }
 
     private static Value applyValueProcessors( final Value value, final IndexConfig indexConfig )
@@ -44,19 +50,17 @@ public class IndexItemFactory
         return processedPropertyValue;
     }
 
-    private static List<IndexItem<?>> createItems( final IndexPath indexPath, final IndexConfigDocument indexConfigDocument,
-                                                   final Value processedPropertyValue )
+    private static List<IndexItem<?>> createItems( final IndexPath indexPath, final IndexConfig indexConfig,
+                                                   final AllTextIndexConfig allTextConfig, final Value processedPropertyValue )
     {
         final ImmutableList.Builder<IndexItem<?>> items = ImmutableList.builder();
-
-        final IndexConfig indexConfig = indexConfigDocument.getConfigForPath( indexPath );
 
         if ( indexConfig.isEnabled() )
         {
             items.addAll( create( indexPath, processedPropertyValue ) );
             items.addAll( createFullText( indexPath, processedPropertyValue, indexConfig ) );
             items.addAll( createOrderBy( indexPath, processedPropertyValue, indexConfig ) );
-            items.addAll( createAllText( processedPropertyValue, indexConfig, indexConfigDocument.getAllTextConfig() ) );
+            items.addAll( createAllText( processedPropertyValue, indexConfig, allTextConfig ) );
             items.addAll( createStemmed( indexPath, processedPropertyValue, indexConfig ) );
 
             if ( indexConfig.isPath() )
