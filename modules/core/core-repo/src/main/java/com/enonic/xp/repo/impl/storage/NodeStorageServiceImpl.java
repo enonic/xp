@@ -3,6 +3,7 @@ package com.enonic.xp.repo.impl.storage;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -104,10 +105,24 @@ public class NodeStorageServiceImpl
     @Override
     public void push( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
     {
-        final IndexDocument document =
-            NodeStoreDocumentFactory.from( this.nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context ), nodeBranchEntry );
+        final IndexDocument document = createIndexDocument( nodeBranchEntry, context );
         this.branchService.push( nodeBranchEntry, context );
         this.indexDataService.store( document, context );
+    }
+
+    @Override
+    public void pushAll( final Collection<NodeBranchEntry> nodeBranchEntries, final InternalContext context )
+    {
+        final List<IndexDocument> documents =
+            nodeBranchEntries.stream().map( nodeBranchEntry -> createIndexDocument( nodeBranchEntry, context ) ).toList();
+        this.branchService.pushAll( nodeBranchEntries, context );
+        this.indexDataService.storeAll( documents, context );
+    }
+
+    private IndexDocument createIndexDocument( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
+    {
+        return NodeStoreDocumentFactory.from( this.nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context ),
+                                              nodeBranchEntry );
     }
 
     @Override
@@ -353,6 +368,12 @@ public class NodeStorageServiceImpl
     public NodeBranchEntry getNodeBranchEntry( final NodePath nodePath, final InternalContext context )
     {
         return this.branchService.get( nodePath, context );
+    }
+
+    @Override
+    public NodeBranchEntries getNodeBranchEntriesByPaths( final NodePaths nodePaths, final InternalContext context )
+    {
+        return this.branchService.getByPaths( nodePaths, context );
     }
 
     @Override

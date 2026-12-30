@@ -18,6 +18,7 @@ import com.enonic.xp.branch.Branch;
 import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
 import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.node.NodeVersion;
 import com.enonic.xp.node.NodeVersionId;
@@ -40,9 +41,11 @@ import com.enonic.xp.security.auth.AuthenticationInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -195,6 +198,79 @@ class BranchServiceImplTest
             NodeStorageException.class );
         assertThat( this.branchService.get( path, context ) ).isNull();
         verify( this.storageDao, never() ).getById( any() );
+    }
+
+    @Test
+    void cached_paths_are_read_in_one_request()
+    {
+        final InternalContext context = createContext();
+        this.branchService.pushAll( List.of( createEntry( "1", "/a" ), createEntry( "2", "/b" ) ), context );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ), createResult( "2", "/b" ) ) );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).getKeys() ).containsExactly( NodeId.from( "1" ),
+                                                                                                                       NodeId.from( "2" ) );
+        verify( this.storageDao ).getByIds( any() );
+        verify( this.searchDao, never() ).search( any() );
+    }
+
+    @Test
+    void unknown_and_outdated_paths_are_searched_together()
+    {
+        final InternalContext context = createContext();
+        this.branchService.pushAll( List.of( createEntry( "1", "/a" ) ), context );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/moved" ) ) );
+        when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create()
+                                                                                    .hits( List.of( SearchHit.create()
+                                                                                                        .id( "3_my-branch" )
+                                                                                                        .returnValues(
+                                                                                                            createValues( "3", "/a" ) )
+                                                                                                        .build() ) )
+                                                                                    .totalHits( 1 )
+                                                                                    .build() );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).getKeys() ).containsExactly(
+            NodeId.from( "3" ) );
+        verify( this.storageDao ).refresh( any() );
+        verify( this.searchDao ).search( any() );
+    }
+
+    @Test
+    void no_paths()
+    {
+        assertThat( this.branchService.getByPaths( NodePaths.empty(), createContext() ).getSet() ).isEmpty();
+
+        verifyNoMoreInteractions( this.storageDao, this.searchDao );
+    }
+
+    @Test
+    void path_is_taken_while_entries_are_pushed()
+    {
+        final InternalContext context = createContext();
+        doAnswer( _ -> {
+            assertThatThrownBy( () -> this.branchService.storeWithVersion( createVersion( "2", "/a" ), context ) ).isInstanceOf(
+                NodeAlreadyExistAtPathException.class );
+            return null;
+        } ).when( this.storageDao ).storeAll( any() );
+
+        this.branchService.pushAll( List.of( createEntry( "1", "/a" ) ), context );
+
+        verify( this.storageDao ).storeAll( any() );
+    }
+
+    @Test
+    void path_is_free_after_failed_push()
+    {
+        final InternalContext context = createContext();
+        final NodeStorageException failure = new NodeStorageException( "failed" );
+        doThrow( failure ).doNothing().when( this.storageDao ).storeAll( any() );
+
+        assertThatThrownBy( () -> this.branchService.pushAll( List.of( createEntry( "1", "/a" ) ), context ) ).isSameAs( failure );
+        assertDoesNotThrow( () -> this.branchService.storeWithVersion( createVersion( "2", "/a" ), context ) );
+    }
+
+    private static NodeBranchEntry createEntry( final String id, final String path )
+    {
+        return NodeBranchEntry.fromNodeVersion( createVersion( id, path ) );
     }
 
     private static NodeVersion createVersion( final String id, final String path )
