@@ -35,10 +35,15 @@ public final class FindNearestContentByPathCommand
             return content;
         }
 
+        if ( contentPath.isRoot() )
+        {
+            return null;
+        }
+
         //Resolves the closest content, starting from the root.
         Content foundContent = null;
         ContentPath nextContentPath = ContentPath.ROOT;
-        for ( final ContentName contentName : contentPath )
+        for ( final ContentName contentName : contentPath.getParentPath() )
         {
             final ContentPath currentContentPath = ContentPath.from( nextContentPath, contentName );
 
