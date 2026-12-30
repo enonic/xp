@@ -32,6 +32,7 @@ import com.enonic.xp.repo.impl.search.SearchDao;
 import com.enonic.xp.repo.impl.search.SearchRequest;
 import com.enonic.xp.repo.impl.search.result.SearchHit;
 import com.enonic.xp.repo.impl.search.result.SearchResult;
+import com.enonic.xp.repo.impl.storage.DeleteRequests;
 import com.enonic.xp.repo.impl.storage.GetByIdRequest;
 import com.enonic.xp.repo.impl.storage.GetResult;
 import com.enonic.xp.repo.impl.storage.StorageDao;
@@ -46,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -266,6 +268,37 @@ class BranchServiceImplTest
 
         assertThatThrownBy( () -> this.branchService.pushAll( List.of( createEntry( "1", "/a" ) ), context ) ).isSameAs( failure );
         assertDoesNotThrow( () -> this.branchService.storeWithVersion( createVersion( "2", "/a" ), context ) );
+    }
+
+    @Test
+    void ancestors_stay_when_delete_fails()
+    {
+        final NodeStorageException failure = new NodeStorageException( "failed" );
+        doNothing().doThrow( failure ).when( this.storageDao ).delete( any() );
+
+        assertThatThrownBy( () -> this.branchService.delete(
+            List.of( createEntry( "4", "/a/c" ), createEntry( "3", "/a/b/c" ), createEntry( "2", "/a/b" ), createEntry( "1", "/a" ) ),
+            createContext() ) ).isSameAs( failure );
+
+        final ArgumentCaptor<DeleteRequests> captor = ArgumentCaptor.captor();
+        verify( this.storageDao, times( 2 ) ).delete( captor.capture() );
+        assertThat( captor.getAllValues() ).extracting( requests -> requests.getIds().stream().map( id -> id.routing ).toList() )
+            .containsExactly( List.of( "3" ), List.of( "4", "2" ) );
+    }
+
+    @Test
+    void descendants_are_not_stored_when_parent_fails()
+    {
+        final NodeStorageException failure = new NodeStorageException( "failed" );
+        doThrow( failure ).when( this.storageDao ).storeAll( any() );
+
+        assertThatThrownBy(
+            () -> this.branchService.pushAll( List.of( createEntry( "1", "/a" ), createEntry( "2", "/a/b" ) ), createContext() ) ).isSameAs(
+            failure );
+
+        final ArgumentCaptor<List<StoreRequest>> captor = ArgumentCaptor.captor();
+        verify( this.storageDao ).storeAll( captor.capture() );
+        assertThat( captor.getValue() ).extracting( StoreRequest::getRouting ).containsExactly( "1" );
     }
 
     private static NodeBranchEntry createEntry( final String id, final String path )

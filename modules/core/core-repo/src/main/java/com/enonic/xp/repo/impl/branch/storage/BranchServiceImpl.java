@@ -6,8 +6,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -101,8 +103,11 @@ public class BranchServiceImpl
         cache.putAll( entriesByPath );
         try
         {
-            this.storageDao.storeAll(
-                nodeBranchEntries.stream().map( entry -> BranchStorageRequestFactory.create( entry, repositoryId, branch ) ).toList() );
+            for ( final List<NodeBranchEntry> level : groupByDepth( nodeBranchEntries ).values() )
+            {
+                this.storageDao.storeAll(
+                    level.stream().map( entry -> BranchStorageRequestFactory.create( entry, repositoryId, branch ) ).toList() );
+            }
         }
         catch ( RuntimeException e )
         {
@@ -139,12 +144,15 @@ public class BranchServiceImpl
 
         try
         {
-            storageDao.delete( DeleteRequests.create()
-                                   .ids( entries.stream()
-                                             .map( entry -> BranchDocumentId.asRoutableId( entry.getNodeId(), branch ) )
-                                             .collect( Collectors.toList() ) )
-                                   .settings( createStorageSettings( repositoryId ) )
-                                   .build() );
+            for ( final List<NodeBranchEntry> level : groupByDepth( entries ).descendingMap().values() )
+            {
+                storageDao.delete( DeleteRequests.create()
+                                       .ids( level.stream()
+                                                 .map( entry -> BranchDocumentId.asRoutableId( entry.getNodeId(), branch ) )
+                                                 .toList() )
+                                       .settings( createStorageSettings( repositoryId ) )
+                                       .build() );
+            }
         }
         finally
         {
@@ -368,6 +376,12 @@ public class BranchServiceImpl
             .stream()
             .map( hit -> Branch.from( hit.getId().substring( hit.getId().lastIndexOf( '_' ) + 1 ) ) )
             .collect( Branches.collector() );
+    }
+
+    private static NavigableMap<Integer, List<NodeBranchEntry>> groupByDepth( final Collection<NodeBranchEntry> entries )
+    {
+        return entries.stream()
+            .collect( Collectors.groupingBy( entry -> entry.getNodePath().getParentPaths().size(), TreeMap::new, Collectors.toList() ) );
     }
 
     private static StorageSource createStorageSettings( final RepositoryId repositoryId )
