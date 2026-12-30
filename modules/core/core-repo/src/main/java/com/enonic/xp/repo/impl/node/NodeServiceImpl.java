@@ -360,32 +360,45 @@ public class NodeServiceImpl
 
     private @Nullable NodeQuery createChildrenQuery( final FindNodesByParentParams params )
     {
-        final Node parent = params.getParentPath() == null ? doGetById( params.getParentId() ) : null;
-        if ( params.getParentPath() == null && parent == null )
+        if ( params.getParentPath() != null )
+        {
+            return applyChildOrderOfParent( createChildrenQuery( params, params.getParentPath(), params.getChildOrder() ) );
+        }
+
+        final Node parent = doGetById( params.getParentId() );
+        if ( parent == null )
         {
             return null;
         }
 
+        final boolean inheritsOrder = isNullOrEmpty( params.getChildOrder() ) && !params.isRecursive() && !params.isCountOnly();
+        return applyChildOrderOfParent(
+            createChildrenQuery( params, parent.path(), inheritsOrder ? parent.getChildOrder() : params.getChildOrder() ) );
+    }
+
+    private static NodeQuery createChildrenQuery( final FindNodesByParentParams params, final NodePath parentPath,
+                                                  final @Nullable ChildOrder childOrder )
+    {
         final boolean countOnly = params.isCountOnly();
 
         final NodeQuery.Builder query = NodeQuery.create()
-            .parent( parent == null ? params.getParentPath() : parent.path() )
+            .parent( parentPath )
             .recursive( params.isRecursive() )
             .addQueryFilters( params.getQueryFilters() )
             .from( countOnly ? 0 : params.getFrom() )
             .size( countOnly ? 0 : params.getSize() );
 
-        final ChildOrder childOrder = params.getChildOrder();
-        if ( childOrder != null && !childOrder.isEmpty() )
+        if ( !isNullOrEmpty( childOrder ) )
         {
             query.setOrderExpressions( childOrder.getOrderExpressions() );
         }
-        else if ( parent != null && !params.isRecursive() && !countOnly )
-        {
-            query.setOrderExpressions( parent.getChildOrder().getOrderExpressions() );
-        }
 
-        return applyChildOrderOfParent( query.build() );
+        return query.build();
+    }
+
+    private static boolean isNullOrEmpty( final @Nullable ChildOrder childOrder )
+    {
+        return childOrder == null || childOrder.isEmpty();
     }
 
     @Override
