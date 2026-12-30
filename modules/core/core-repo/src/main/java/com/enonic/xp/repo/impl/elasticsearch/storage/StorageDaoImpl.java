@@ -21,6 +21,8 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
+import com.google.common.base.Throwables;
+
 import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.repo.impl.SearchPreference;
 import com.enonic.xp.repo.impl.StorageName;
@@ -186,6 +188,12 @@ public class StorageDaoImpl
         for ( int i = 0; i < multiGetItemResponses.length; i++ )
         {
             MultiGetItemResponse multiGetItemResponse = multiGetItemResponses[i];
+            if ( multiGetItemResponse.isFailed() )
+            {
+                final Throwable failure = multiGetItemResponse.getFailure().getFailure();
+                Throwables.throwIfUnchecked( failure );
+                throw new NodeStorageException( "Cannot get node " + multiGetItemResponse.getId(), failure );
+            }
             result.add( GetResultFactory.create( multiGetItemResponse.getResponse(), requests.getRequests().get( i ).getReturnFields() ) );
         }
         return result;
