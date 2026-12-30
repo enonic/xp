@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import com.enonic.xp.support.AbstractEqualsTest;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -110,4 +111,22 @@ class PropertyPathTest
         assertEquals( "a.b.c.d.e", PropertyPath.from( "a.b.c", "d", "e" ).toString() );
     }
 
+    @Test
+    void removeFirstPathElement()
+    {
+        assertEquals( PropertyPath.from( "b[1].c" ), PropertyPath.from( "a.b[1].c" ).removeFirstPathElement() );
+        assertEquals( 0, PropertyPath.from( "a" ).removeFirstPathElement().elementCount() );
+        assertEquals( 0, PropertyPath.ROOT.removeFirstPathElement().elementCount() );
+        assertTrue( PropertyPath.ROOT.removeFirstPathElement().isRelative() );
+    }
+
+    @Test
+    void single_element()
+    {
+        assertEquals( PropertyPath.Element.from( "a", 2 ), PropertyPath.from( "a[2]" ).getFirstElement() );
+        assertEquals( 1, PropertyPath.from( "a" ).elementCount() );
+        assertEquals( 0, PropertyPath.from( "" ).elementCount() );
+        assertEquals( 0, PropertyPath.from( "." ).elementCount() );
+        assertThatThrownBy( () -> PropertyPath.from( "a]" ) ).isInstanceOf( IllegalArgumentException.class );
+    }
 }

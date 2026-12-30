@@ -152,15 +152,7 @@ public final class PropertyPath
 
     public PropertyPath removeFirstPathElement()
     {
-        final ImmutableList.Builder<Element> builder = ImmutableList.builder();
-        for ( int i = 0; i < elements.size(); i++ )
-        {
-            if ( i > 0 )
-            {
-                builder.add( elements.get( i ) );
-            }
-        }
-        return new PropertyPath( builder.build() );
+        return new PropertyPath( elements.subList( Math.min( 1, elements.size() ), elements.size() ) );
     }
 
     @Override
@@ -193,6 +185,11 @@ public final class PropertyPath
 
     private static ImmutableList<Element> splitPathIntoElements( final String path )
     {
+        if ( !path.isEmpty() && !path.contains( ELEMENT_DIVIDER ) )
+        {
+            return ImmutableList.of( new Element( path ) );
+        }
+
         List<Element> elements = new ArrayList<>();
 
         StringTokenizer st = new StringTokenizer( path, ELEMENT_DIVIDER );

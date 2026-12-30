@@ -10,15 +10,10 @@ final class ReferenceValue
         super( ValueTypes.REFERENCE, value );
     }
 
-    ReferenceValue( final ReferenceValue source )
-    {
-        super( ValueTypes.REFERENCE, source.getObject() );
-    }
-
     @Override
     Value copy( final PropertyTree tree )
     {
-        return new ReferenceValue( this );
+        return this;
     }
 
     @Override
