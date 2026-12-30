@@ -3,6 +3,7 @@ package com.enonic.xp.repo.impl.branch.storage;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -20,6 +21,7 @@ import com.enonic.xp.data.ValueFactory;
 import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodeVersion;
 import com.enonic.xp.query.filter.ValueFilter;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
@@ -39,7 +41,9 @@ import com.enonic.xp.repo.impl.storage.GetByIdsRequest;
 import com.enonic.xp.repo.impl.storage.GetResult;
 import com.enonic.xp.repo.impl.storage.StaticStorageType;
 import com.enonic.xp.repo.impl.storage.StorageDao;
+import com.enonic.xp.repo.impl.storage.StoreRequest;
 import com.enonic.xp.repo.impl.storage.StoreStorageName;
+import com.enonic.xp.repo.impl.version.VersionStorageDocFactory;
 import com.enonic.xp.repository.RepositoryId;
 
 @Component
@@ -77,6 +81,19 @@ public class BranchServiceImpl
     @Override
     public void store( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
     {
+        doStore( nodeBranchEntry, context, this.storageDao::store );
+    }
+
+    @Override
+    public void storeWithVersion( final NodeVersion nodeVersion, final InternalContext context )
+    {
+        final StoreRequest versionRequest = VersionStorageDocFactory.create( nodeVersion, context.getRepositoryId() );
+        doStore( NodeBranchEntry.fromNodeVersion( nodeVersion ), context,
+                 branchRequest -> this.storageDao.storeAll( List.of( versionRequest, branchRequest ) ) );
+    }
+
+    private void doStore( final NodeBranchEntry nodeBranchEntry, final InternalContext context, final Consumer<StoreRequest> storeFunction )
+    {
         final RepositoryId repositoryId = context.getRepositoryId();
         final Branch branch = context.getBranch();
 
@@ -85,8 +102,7 @@ public class BranchServiceImpl
             {
                 throw new NodeAlreadyExistAtPathException( nodeBranchEntry.getNodePath(), repositoryId, branch );
             }
-
-            this.storageDao.store( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
+            storeFunction.accept( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
             return nodeBranchEntry;
         } );
     }

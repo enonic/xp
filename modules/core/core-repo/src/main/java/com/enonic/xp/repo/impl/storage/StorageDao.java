@@ -8,6 +8,8 @@ public interface StorageDao
 {
     String store( StoreRequest request );
 
+    void storeAll( List<StoreRequest> requests );
+
     void store( IndexStoreRequest request );
 
     void delete( DeleteRequests request );
