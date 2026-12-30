@@ -10,10 +10,15 @@ final class LocalDateValue
         super( ValueTypes.LOCAL_DATE, value );
     }
 
+    LocalDateValue( final LocalDateValue source )
+    {
+        super( ValueTypes.LOCAL_DATE, source.getObject() );
+    }
+
     @Override
     Value copy( final PropertyTree tree )
     {
-        return this;
+        return new LocalDateValue( this );
     }
 
     @Override

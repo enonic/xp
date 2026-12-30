@@ -46,7 +46,7 @@ public final class PropertyArray
         this.array = new ArrayList<>( source.array.size() );
         for ( final Property sourceProperty : source.array )
         {
-            addValue( sourceProperty.getValue().copy( parent.getTree() ) );
+            array.add( sourceProperty.copyTo( parent ) );
         }
     }
 

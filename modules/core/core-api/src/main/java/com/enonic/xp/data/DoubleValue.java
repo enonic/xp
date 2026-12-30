@@ -8,9 +8,14 @@ final class DoubleValue
         super( ValueTypes.DOUBLE, value );
     }
 
+    DoubleValue( final DoubleValue source )
+    {
+        super( ValueTypes.DOUBLE, source.getObject() );
+    }
+
     @Override
     Value copy( final PropertyTree tree )
     {
-        return this;
+        return new DoubleValue( this );
     }
 }

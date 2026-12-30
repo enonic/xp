@@ -8,9 +8,14 @@ final class LongValue
         super( ValueTypes.LONG, value );
     }
 
+    LongValue( final LongValue source )
+    {
+        super( ValueTypes.LONG, source.getObject() );
+    }
+
     @Override
     public Value copy( final PropertyTree tree )
     {
-        return this;
+        return new LongValue( this );
     }
 }

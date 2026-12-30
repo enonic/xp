@@ -10,10 +10,15 @@ final class GeoPointValue
         super( ValueTypes.GEO_POINT, value );
     }
 
+    GeoPointValue( final GeoPointValue source )
+    {
+        super( ValueTypes.GEO_POINT, source.getObject() );
+    }
+
     @Override
     Value copy( final PropertyTree tree )
     {
-        return this;
+        return new GeoPointValue( this );
     }
 
     @Override

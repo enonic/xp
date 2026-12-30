@@ -10,10 +10,15 @@ final class LinkValue
         super( ValueTypes.LINK, value );
     }
 
+    LinkValue( final LinkValue source )
+    {
+        super( ValueTypes.LINK, source.getObject() );
+    }
+
     @Override
     Value copy( final PropertyTree tree )
     {
-        return this;
+        return new LinkValue( this );
     }
 
     @Override

@@ -10,10 +10,15 @@ final class BinaryReferenceValue
         super( ValueTypes.BINARY_REFERENCE, value );
     }
 
+    BinaryReferenceValue( final BinaryReferenceValue source )
+    {
+        super( ValueTypes.BINARY_REFERENCE, source.getObject() );
+    }
+
     @Override
     Value copy( final PropertyTree tree )
     {
-        return this;
+        return new BinaryReferenceValue( this );
     }
 
     @Override

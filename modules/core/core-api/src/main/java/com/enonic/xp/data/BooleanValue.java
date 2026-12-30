@@ -8,9 +8,14 @@ final class BooleanValue
         super( ValueTypes.BOOLEAN, value );
     }
 
+    BooleanValue( final BooleanValue source )
+    {
+        super( ValueTypes.BOOLEAN, source.getObject() );
+    }
+
     @Override
     Value copy( final PropertyTree tree )
     {
-        return this;
+        return new BooleanValue( this );
     }
 }

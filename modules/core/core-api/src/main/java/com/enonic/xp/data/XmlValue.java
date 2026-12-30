@@ -8,9 +8,14 @@ final class XmlValue
         super( ValueTypes.XML, value );
     }
 
+    XmlValue( final XmlValue source )
+    {
+        super( ValueTypes.XML, source.getObject() );
+    }
+
     @Override
     public Value copy( final PropertyTree tree )
     {
-        return this;
+        return new XmlValue( this );
     }
 }

@@ -8,9 +8,14 @@ final class StringValue
         super( ValueTypes.STRING, value );
     }
 
+    StringValue( final StringValue source )
+    {
+        super( ValueTypes.STRING, source.getObject() );
+    }
+
     @Override
     public Value copy( final PropertyTree tree )
     {
-        return this;
+        return new StringValue( this );
     }
 }
