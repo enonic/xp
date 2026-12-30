@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -51,8 +50,6 @@ import com.enonic.xp.security.acl.Permission;
 public class NodeStorageServiceImpl
     implements NodeStorageService
 {
-    private static final int MAX_ATTRIBUTE_KEY_LENGTH = 10_000;
-
     private final VersionService versionService;
 
     private final BranchService branchService;
@@ -98,15 +95,7 @@ public class NodeStorageServiceImpl
 
         final NodeBranchEntry nodeBranchEntry = NodeBranchEntry.fromNodeVersion( nodeVersion );
 
-        if ( hasIndexableAttributeKeys( params.getVersionAttributes() ) )
-        {
-            this.branchService.storeWithVersion( nodeVersion, context );
-        }
-        else
-        {
-            this.versionService.store( nodeVersion, context );
-            this.branchService.store( nodeBranchEntry, context );
-        }
+        this.branchService.storeWithVersion( nodeVersion, context );
         this.indexDataService.store( NodeStoreDocumentFactory.from( nodeStoreVersion, nodeBranchEntry ), context );
 
         return new NodeVersionData( Node.create( node ).timestamp( timestamp ).nodeVersionId( nodeVersionId ).build(), nodeVersion );
@@ -393,11 +382,6 @@ public class NodeStorageServiceImpl
             .filter( entry -> canRead( entry.getValue().permissions(), context ) )
             .map( entry -> NodeFactory.create( entry.getValue(), entry.getKey() ) )
             .collect( Nodes.collector() );
-    }
-
-    private static boolean hasIndexableAttributeKeys( final @Nullable Attributes attributes )
-    {
-        return attributes == null || attributes.entrySet().stream().allMatch( entry -> entry.getKey().length() <= MAX_ATTRIBUTE_KEY_LENGTH );
     }
 
     private boolean canRead( final AccessControlList permissions, final InternalContext context )

@@ -13,8 +13,6 @@ import com.enonic.xp.repository.RepositoryId;
 
 public interface BranchService
 {
-    void store( NodeBranchEntry nodeBranchEntry, InternalContext context );
-
     void storeWithVersion( NodeVersion nodeVersion, InternalContext context );
 
     void delete( Collection<NodeBranchEntry> nodeBranchEntries, InternalContext context );

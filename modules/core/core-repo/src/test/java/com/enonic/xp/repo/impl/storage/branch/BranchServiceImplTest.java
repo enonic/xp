@@ -46,6 +46,7 @@ import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -78,19 +79,7 @@ class BranchServiceImplTest
 
         final NodePath path = new NodePath( "/fisk" );
 
-        when( this.storageDao.store( isA( StoreRequest.class ) ) ).thenReturn( "123_my-branch" );
-
-        this.branchService.store( NodeBranchEntry.create()
-                                      .nodeId( NodeId.from( "123" ) )
-                                      .nodePath( path )
-                                      .nodeVersionId( NodeVersionId.from( "nodeversionid" ) )
-                                      .nodeVersionKey( NodeVersionKey.create()
-                                                           .nodeBlobKey( BlobKey.from( "nodeBlobKey" ) )
-                                                           .indexConfigBlobKey( BlobKey.from( "indexConfigBlobKey" ) )
-                                                           .accessControlBlobKey( BlobKey.from( "accessControlBlobKey" ) )
-                                                           .build() )
-                                      .timestamp( Instant.now() )
-                                      .build(), context );
+        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
 
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) )
             .thenReturn( GetResult.create()
@@ -120,7 +109,7 @@ class BranchServiceImplTest
     {
         final InternalContext context = createContext();
         final NodePath path = new NodePath( "/fisk" );
-        this.branchService.store( createEntry( "123", path ), context );
+        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
 
         final CyclicBarrier bothReading = new CyclicBarrier( 2 );
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenAnswer( invocation -> {
@@ -143,7 +132,7 @@ class BranchServiceImplTest
     {
         final InternalContext context = createContext();
         final NodePath path = new NodePath( "/fisk" );
-        this.branchService.store( createEntry( "123", path ), context );
+        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
 
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenReturn( createResult( "123", "/moved" ) );
         when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create()
@@ -163,7 +152,7 @@ class BranchServiceImplTest
     {
         final InternalContext context = createContext();
         final NodePath path = new NodePath( "/fisk" );
-        this.branchService.store( createEntry( "123", path ), context );
+        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
 
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenReturn( GetResult.empty() );
         when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
@@ -187,11 +176,11 @@ class BranchServiceImplTest
     void nothing_is_stored_when_path_belongs_to_another_node()
     {
         final InternalContext context = createContext();
-        this.branchService.store( createEntry( "123", new NodePath( "/fisk" ) ), context );
+        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
 
         assertThatThrownBy( () -> this.branchService.storeWithVersion( createVersion( "456", "/fisk" ), context ) ).isInstanceOf(
             NodeAlreadyExistAtPathException.class );
-        verify( this.storageDao, never() ).storeAll( any() );
+        verify( this.storageDao, times( 1 ) ).storeAll( any() );
     }
 
     @Test
@@ -230,21 +219,6 @@ class BranchServiceImplTest
             .branch( Branch.from( "my-branch" ) )
             .repositoryId( RepositoryId.from( "my-repo" ) )
             .principalsKeys( AuthenticationInfo.unAuthenticated().getPrincipals() )
-            .build();
-    }
-
-    private static NodeBranchEntry createEntry( final String id, final NodePath path )
-    {
-        return NodeBranchEntry.create()
-            .nodeId( NodeId.from( id ) )
-            .nodePath( path )
-            .nodeVersionId( NodeVersionId.from( "nodeversionid" ) )
-            .nodeVersionKey( NodeVersionKey.create()
-                                 .nodeBlobKey( BlobKey.from( "nodeBlobKey" ) )
-                                 .indexConfigBlobKey( BlobKey.from( "indexConfigBlobKey" ) )
-                                 .accessControlBlobKey( BlobKey.from( "accessControlBlobKey" ) )
-                                 .build() )
-            .timestamp( Instant.now() )
             .build();
     }
 

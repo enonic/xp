@@ -3,7 +3,6 @@ package com.enonic.xp.repo.impl.branch.storage;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -41,7 +40,6 @@ import com.enonic.xp.repo.impl.storage.GetByIdsRequest;
 import com.enonic.xp.repo.impl.storage.GetResult;
 import com.enonic.xp.repo.impl.storage.StaticStorageType;
 import com.enonic.xp.repo.impl.storage.StorageDao;
-import com.enonic.xp.repo.impl.storage.StoreRequest;
 import com.enonic.xp.repo.impl.storage.StoreStorageName;
 import com.enonic.xp.repo.impl.version.VersionStorageDocFactory;
 import com.enonic.xp.repository.RepositoryId;
@@ -79,30 +77,20 @@ public class BranchServiceImpl
     }
 
     @Override
-    public void store( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
-    {
-        doStore( nodeBranchEntry, context, this.storageDao::store );
-    }
-
-    @Override
     public void storeWithVersion( final NodeVersion nodeVersion, final InternalContext context )
-    {
-        final StoreRequest versionRequest = VersionStorageDocFactory.create( nodeVersion, context.getRepositoryId() );
-        doStore( NodeBranchEntry.fromNodeVersion( nodeVersion ), context,
-                 branchRequest -> this.storageDao.storeAll( List.of( versionRequest, branchRequest ) ) );
-    }
-
-    private void doStore( final NodeBranchEntry nodeBranchEntry, final InternalContext context, final Consumer<StoreRequest> storeFunction )
     {
         final RepositoryId repositoryId = context.getRepositoryId();
         final Branch branch = context.getBranch();
+        final NodeBranchEntry nodeBranchEntry = NodeBranchEntry.fromNodeVersion( nodeVersion );
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             if ( inCache != null && !inCache.getNodeId().equals( nodeBranchEntry.getNodeId() ) )
             {
                 throw new NodeAlreadyExistAtPathException( nodeBranchEntry.getNodePath(), repositoryId, branch );
             }
-            storeFunction.accept( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
+            this.storageDao.storeAll( List.of( VersionStorageDocFactory.create( nodeVersion, cK.getRepositoryId() ),
+                                               BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(),
+                                                                                   cK.getBranch() ) ) );
             return nodeBranchEntry;
         } );
     }
