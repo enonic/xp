@@ -6,10 +6,10 @@ import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.data.PropertyVisitor;
 import com.enonic.xp.data.ValueFactory;
 import com.enonic.xp.data.ValueTypes;
+import com.enonic.xp.index.AllTextIndexConfig;
 import com.enonic.xp.index.IndexConfig;
 import com.enonic.xp.index.IndexConfigDocument;
 import com.enonic.xp.index.IndexPath;
-import com.enonic.xp.index.PatternIndexConfigDocument;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIndexPath;
 import com.enonic.xp.node.NodePath;
@@ -33,6 +33,8 @@ public class NodeStoreDocumentFactory
 
     private final IndexConfigDocument indexConfigDocument;
 
+    private final AllTextIndexConfig allTextConfig;
+
     private final NodeType nodeType;
 
     private final AccessControlList permissions;
@@ -51,6 +53,7 @@ public class NodeStoreDocumentFactory
     {
         this.nodeId = builder.nodeId;
         this.indexConfigDocument = builder.indexConfigDocument;
+        this.allTextConfig = this.indexConfigDocument.getAllTextConfig();
         this.nodeType = requireNonNullElse( builder.nodeType, NodeType.DEFAULT_NODE_COLLECTION );
         this.permissions = requireNonNullElse( builder.permissions, AccessControlList.empty() );
         this.data = requireNonNullElseGet( builder.data, PropertyTree::new );
@@ -99,28 +102,28 @@ public class NodeStoreDocumentFactory
     private void addNodeMetaData( final IndexItems.Builder builder )
     {
         builder.add( IndexItemFactory.create( NodeIndexPath.VERSION, ValueFactory.newString( this.versionId.toString() ),
-                                              createDefaultDocument( IndexConfig.MINIMAL ) ) );
+                                              IndexConfig.MINIMAL, this.allTextConfig ) );
         builder.add( IndexItemFactory.create( NodeIndexPath.TIMESTAMP, ValueFactory.newDateTime( this.timestamp ),
-                                              createDefaultDocument( IndexConfig.MINIMAL ) ) );
+                                              IndexConfig.MINIMAL, this.allTextConfig ) );
 
         builder.add( IndexItemFactory.create( NodeIndexPath.PATH, ValueFactory.newString( this.nodePath.toString() ),
-                                              createDefaultDocument( IndexConfig.PATH ) ) );
+                                              IndexConfig.PATH, this.allTextConfig ) );
         if ( !this.nodePath.isRoot() )
         {
             builder.add(
                 IndexItemFactory.create( NodeIndexPath.PARENT_PATH, ValueFactory.newString( this.nodePath.getParentPath().toString() ),
-                                         createDefaultDocument( IndexConfig.MINIMAL ) ) );
+                                         IndexConfig.MINIMAL, this.allTextConfig ) );
             builder.add( IndexItemFactory.create( NodeIndexPath.NAME, ValueFactory.newString( this.nodePath.getName().toString() ),
-                                                  createDefaultDocument( IndexConfig.FULLTEXT ) ) );
+                                                  IndexConfig.FULLTEXT, this.allTextConfig ) );
         }
 
         if ( this.manualOrderValue != null )
         {
             builder.add( IndexItemFactory.create( NodeIndexPath.MANUAL_ORDER_VALUE, ValueFactory.newLong( this.manualOrderValue ),
-                                                  createDefaultDocument( IndexConfig.MINIMAL ) ) );
+                                                  IndexConfig.MINIMAL, this.allTextConfig ) );
         }
         builder.add( IndexItemFactory.create( NodeIndexPath.NODE_TYPE, ValueFactory.newString( this.nodeType.toString() ),
-                                              createDefaultDocument( IndexConfig.MINIMAL ) ) );
+                                              IndexConfig.MINIMAL, this.allTextConfig ) );
         builder.add( AccessControlListStoreDocumentFactory.create( this.permissions ) );
     }
 
@@ -141,12 +144,12 @@ public class NodeStoreDocumentFactory
                         throw new RuntimeException( "Missing index configuration for data " + property.getPath() );
                     }
 
-                    builder.add( IndexItemFactory.create( indexPath, property.getValue(), indexConfigDocument ) );
+                    builder.add( IndexItemFactory.create( indexPath, property.getValue(), configForData, allTextConfig ) );
 
                     if ( property.getType().equals( ValueTypes.REFERENCE ) )
                     {
                         builder.add( IndexItemFactory.create( NodeIndexPath.REFERENCE, property.getValue(),
-                                                              createDefaultDocument( IndexConfig.MINIMAL ) ) );
+                                                              IndexConfig.MINIMAL, allTextConfig ) );
                     }
                 }
             }
@@ -154,14 +157,6 @@ public class NodeStoreDocumentFactory
         };
 
         visitor.traverse( this.data );
-    }
-
-    private IndexConfigDocument createDefaultDocument( final IndexConfig indexConfig )
-    {
-        return PatternIndexConfigDocument.create()
-            .defaultConfig( indexConfig )
-            .allTextConfig( this.indexConfigDocument.getAllTextConfig() )
-            .build();
     }
 
     public static final class Builder
