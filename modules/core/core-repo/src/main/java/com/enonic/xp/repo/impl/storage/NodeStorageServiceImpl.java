@@ -95,7 +95,8 @@ public class NodeStorageServiceImpl
 
         final NodeBranchEntry nodeBranchEntry = NodeBranchEntry.fromNodeVersion( nodeVersion );
 
-        this.branchService.storeWithVersion( nodeVersion, context );
+        this.versionService.store( nodeVersion, context );
+        this.branchService.store( nodeBranchEntry, context );
         this.indexDataService.store( NodeStoreDocumentFactory.from( nodeStoreVersion, nodeBranchEntry ), context );
 
         return new NodeVersionData( Node.create( node ).timestamp( timestamp ).nodeVersionId( nodeVersionId ).build(), nodeVersion );

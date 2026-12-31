@@ -10,16 +10,11 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import com.enonic.xp.blob.BlobKey;
-import com.enonic.xp.blob.BlobKeys;
 import com.enonic.xp.branch.Branch;
-import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
-import com.enonic.xp.node.NodeStorageException;
-import com.enonic.xp.node.NodeVersion;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.repo.impl.InternalContext;
@@ -39,16 +34,11 @@ import com.enonic.xp.repository.RepositoryId;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class BranchServiceImplTest
@@ -79,7 +69,19 @@ class BranchServiceImplTest
 
         final NodePath path = new NodePath( "/fisk" );
 
-        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
+        when( this.storageDao.store( isA( StoreRequest.class ) ) ).thenReturn( "123_my-branch" );
+
+        this.branchService.store( NodeBranchEntry.create()
+                                      .nodeId( NodeId.from( "123" ) )
+                                      .nodePath( path )
+                                      .nodeVersionId( NodeVersionId.from( "nodeversionid" ) )
+                                      .nodeVersionKey( NodeVersionKey.create()
+                                                           .nodeBlobKey( BlobKey.from( "nodeBlobKey" ) )
+                                                           .indexConfigBlobKey( BlobKey.from( "indexConfigBlobKey" ) )
+                                                           .accessControlBlobKey( BlobKey.from( "accessControlBlobKey" ) )
+                                                           .build() )
+                                      .timestamp( Instant.now() )
+                                      .build(), context );
 
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) )
             .thenReturn( GetResult.create()
@@ -109,7 +111,7 @@ class BranchServiceImplTest
     {
         final InternalContext context = createContext();
         final NodePath path = new NodePath( "/fisk" );
-        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
+        this.branchService.store( createEntry( "123", path ), context );
 
         final CyclicBarrier bothReading = new CyclicBarrier( 2 );
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenAnswer( invocation -> {
@@ -132,7 +134,7 @@ class BranchServiceImplTest
     {
         final InternalContext context = createContext();
         final NodePath path = new NodePath( "/fisk" );
-        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
+        this.branchService.store( createEntry( "123", path ), context );
 
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenReturn( createResult( "123", "/moved" ) );
         when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create()
@@ -152,7 +154,7 @@ class BranchServiceImplTest
     {
         final InternalContext context = createContext();
         final NodePath path = new NodePath( "/fisk" );
-        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
+        this.branchService.store( createEntry( "123", path ), context );
 
         when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenReturn( GetResult.empty() );
         when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
@@ -161,64 +163,27 @@ class BranchServiceImplTest
         verify( this.storageDao ).refresh( any() );
     }
 
-    @Test
-    void version_is_stored_before_branch_entry_in_one_request()
-    {
-        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), createContext() );
-
-        final ArgumentCaptor<List<StoreRequest>> captor = ArgumentCaptor.captor();
-        verify( this.storageDao ).storeAll( captor.capture() );
-        assertThat( captor.getValue() ).extracting( StoreRequest::getId ).containsExactly( "nodeversionid", "123_my-branch" );
-        verifyNoMoreInteractions( this.storageDao );
-    }
-
-    @Test
-    void nothing_is_stored_when_path_belongs_to_another_node()
-    {
-        final InternalContext context = createContext();
-        this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context );
-
-        assertThatThrownBy( () -> this.branchService.storeWithVersion( createVersion( "456", "/fisk" ), context ) ).isInstanceOf(
-            NodeAlreadyExistAtPathException.class );
-        verify( this.storageDao, times( 1 ) ).storeAll( any() );
-    }
-
-    @Test
-    void path_is_not_cached_when_store_fails()
-    {
-        final InternalContext context = createContext();
-        final NodePath path = new NodePath( "/fisk" );
-        doThrow( new NodeStorageException( "failed" ) ).when( this.storageDao ).storeAll( any() );
-        when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
-
-        assertThatThrownBy( () -> this.branchService.storeWithVersion( createVersion( "123", "/fisk" ), context ) ).isInstanceOf(
-            NodeStorageException.class );
-        assertThat( this.branchService.get( path, context ) ).isNull();
-        verify( this.storageDao, never() ).getById( any() );
-    }
-
-    private static NodeVersion createVersion( final String id, final String path )
-    {
-        return NodeVersion.create()
-            .nodeId( NodeId.from( id ) )
-            .nodePath( new NodePath( path ) )
-            .nodeVersionId( NodeVersionId.from( "nodeversionid" ) )
-            .nodeVersionKey( NodeVersionKey.create()
-                                 .nodeBlobKey( BlobKey.from( "nodeBlobKey" ) )
-                                 .indexConfigBlobKey( BlobKey.from( "indexConfigBlobKey" ) )
-                                 .accessControlBlobKey( BlobKey.from( "accessControlBlobKey" ) )
-                                 .build() )
-            .binaryBlobKeys( BlobKeys.empty() )
-            .timestamp( Instant.now() )
-            .build();
-    }
-
     private static InternalContext createContext()
     {
         return InternalContext.create()
             .branch( Branch.from( "my-branch" ) )
             .repositoryId( RepositoryId.from( "my-repo" ) )
             .principalsKeys( AuthenticationInfo.unAuthenticated().getPrincipals() )
+            .build();
+    }
+
+    private static NodeBranchEntry createEntry( final String id, final NodePath path )
+    {
+        return NodeBranchEntry.create()
+            .nodeId( NodeId.from( id ) )
+            .nodePath( path )
+            .nodeVersionId( NodeVersionId.from( "nodeversionid" ) )
+            .nodeVersionKey( NodeVersionKey.create()
+                                 .nodeBlobKey( BlobKey.from( "nodeBlobKey" ) )
+                                 .indexConfigBlobKey( BlobKey.from( "indexConfigBlobKey" ) )
+                                 .accessControlBlobKey( BlobKey.from( "accessControlBlobKey" ) )
+                                 .build() )
+            .timestamp( Instant.now() )
             .build();
     }
 

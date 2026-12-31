@@ -11,6 +11,7 @@ import com.enonic.xp.branch.Branch;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.repo.impl.NodeStoreVersion;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
@@ -27,10 +28,11 @@ import com.enonic.xp.security.acl.AccessControlList;
 import com.enonic.xp.security.acl.Permission;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -146,12 +148,13 @@ class NodeStorageServiceImplTest
     }
 
     @Test
-    void version_and_branch_entry_are_stored_together()
+    void branch_entry_is_not_stored_when_version_fails()
     {
-        instance.store( createStoreParams(), context );
+        final NodeStorageException failure = new NodeStorageException( "failed" );
+        doThrow( failure ).when( versionService ).store( any(), any() );
 
-        verify( branchService ).storeWithVersion( any(), eq( context ) );
-        verifyNoInteractions( versionService );
+        assertThatThrownBy( () -> instance.store( createStoreParams(), context ) ).isSameAs( failure );
+        verifyNoInteractions( branchService );
     }
 
     private StoreNodeParams createStoreParams()

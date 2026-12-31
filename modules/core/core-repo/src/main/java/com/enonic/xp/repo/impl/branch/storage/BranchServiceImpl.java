@@ -20,7 +20,6 @@ import com.enonic.xp.data.ValueFactory;
 import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
-import com.enonic.xp.node.NodeVersion;
 import com.enonic.xp.query.filter.ValueFilter;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
@@ -41,7 +40,6 @@ import com.enonic.xp.repo.impl.storage.GetResult;
 import com.enonic.xp.repo.impl.storage.StaticStorageType;
 import com.enonic.xp.repo.impl.storage.StorageDao;
 import com.enonic.xp.repo.impl.storage.StoreStorageName;
-import com.enonic.xp.repo.impl.version.VersionStorageDocFactory;
 import com.enonic.xp.repository.RepositoryId;
 
 @Component
@@ -77,20 +75,18 @@ public class BranchServiceImpl
     }
 
     @Override
-    public void storeWithVersion( final NodeVersion nodeVersion, final InternalContext context )
+    public void store( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
     {
         final RepositoryId repositoryId = context.getRepositoryId();
         final Branch branch = context.getBranch();
-        final NodeBranchEntry nodeBranchEntry = NodeBranchEntry.fromNodeVersion( nodeVersion );
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             if ( inCache != null && !inCache.getNodeId().equals( nodeBranchEntry.getNodeId() ) )
             {
                 throw new NodeAlreadyExistAtPathException( nodeBranchEntry.getNodePath(), repositoryId, branch );
             }
-            this.storageDao.storeAll( List.of( VersionStorageDocFactory.create( nodeVersion, cK.getRepositoryId() ),
-                                               BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(),
-                                                                                   cK.getBranch() ) ) );
+
+            this.storageDao.store( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
             return nodeBranchEntry;
         } );
     }

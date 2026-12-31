@@ -4,9 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import org.elasticsearch.action.bulk.BulkItemResponse;
-import org.elasticsearch.action.bulk.BulkRequest;
-import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteAction;
 import org.elasticsearch.action.delete.DeleteRequestBuilder;
 import org.elasticsearch.action.get.GetRequest;
@@ -64,7 +61,18 @@ public class StorageDaoImpl
         final String id = request.getId();
         try
         {
-            final IndexRequest req = createIndexRequest( request ).refresh( request.isForceRefresh() );
+            final IndexRequest req = Requests.indexRequest()
+                .id( id )
+                .index( storage.getStorageName().getName() )
+                .type( storage.getStorageType().getName() )
+                .source( XContentBuilderFactory.create( request ) )
+                .refresh( request.isForceRefresh() )
+                .routing( request.getRouting() );
+
+            if ( request.getParent() != null )
+            {
+                req.parent( request.getParent() );
+            }
             return this.client.index( req ).actionGet( request.getTimeout(), TimeUnit.SECONDS ).getId();
         }
         catch ( ClusterBlockException e )
@@ -75,66 +83,6 @@ public class StorageDaoImpl
         {
             throw new NodeStorageException( "Cannot store node " + id + " in " + storage, e );
         }
-    }
-
-    @Override
-    public void storeAll( final List<StoreRequest> requests )
-    {
-        if ( requests.isEmpty() )
-        {
-            return;
-        }
-
-        final BulkResponse response;
-        try
-        {
-            final BulkRequest bulkRequest =
-                new BulkRequest().refresh( requests.stream().anyMatch( StoreRequest::isForceRefresh ) );
-            for ( final StoreRequest request : requests )
-            {
-                bulkRequest.add( createIndexRequest( request ) );
-            }
-
-            final int timeout = requests.stream().mapToInt( StoreRequest::getTimeout ).max().orElseThrow();
-            response = this.client.bulk( bulkRequest ).actionGet( timeout, TimeUnit.SECONDS );
-        }
-        catch ( Exception e )
-        {
-            throw storeFailure( requests.getFirst(), e );
-        }
-
-        for ( final BulkItemResponse item : response )
-        {
-            if ( item.isFailed() )
-            {
-                throw storeFailure( requests.get( item.getItemId() ), item.getFailure().getCause() );
-            }
-        }
-    }
-
-    private static IndexRequest createIndexRequest( final StoreRequest request )
-        throws Exception
-    {
-        final StorageSource storage = request.getStorage();
-        final IndexRequest indexRequest = Requests.indexRequest()
-            .id( request.getId() )
-            .index( storage.getStorageName().getName() )
-            .type( storage.getStorageType().getName() )
-            .source( XContentBuilderFactory.create( request ) )
-            .routing( request.getRouting() );
-
-        if ( request.getParent() != null )
-        {
-            indexRequest.parent( request.getParent() );
-        }
-        return indexRequest;
-    }
-
-    private static NodeStorageException storeFailure( final StoreRequest request, final Throwable cause )
-    {
-        return cause instanceof ClusterBlockException
-            ? new NodeStorageException( "Cannot store node " + request.getId() + ", Repository in 'READ-ONLY mode'" )
-            : new NodeStorageException( "Cannot store node " + request.getId() + " in " + request.getStorage(), cause );
     }
 
     @Override
