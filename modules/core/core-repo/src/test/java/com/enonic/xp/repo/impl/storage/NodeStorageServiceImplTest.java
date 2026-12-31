@@ -5,11 +5,13 @@ import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.blob.BlobKey;
 import com.enonic.xp.blob.BlobKeys;
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.repo.impl.NodeStoreVersion;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
@@ -26,12 +28,15 @@ import com.enonic.xp.security.acl.AccessControlList;
 import com.enonic.xp.security.acl.Permission;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -40,6 +45,8 @@ class NodeStorageServiceImplTest
     private NodeStorageServiceImpl instance;
 
     private VersionService versionService;
+
+    private BranchService branchService;
 
     private NodeVersionService nodeVersionService;
 
@@ -54,7 +61,7 @@ class NodeStorageServiceImplTest
     {
         versionService = mock( VersionService.class );
         nodeVersionService = mock( NodeVersionService.class );
-        BranchService branchService = mock( BranchService.class );
+        branchService = mock( BranchService.class );
         CommitService commitService = mock( CommitService.class );
         IndexDataService indexDataService = mock( IndexDataService.class );
 
@@ -138,5 +145,24 @@ class NodeStorageServiceImplTest
         verify( nodeVersionService, times( 1 ) ).get( any( NodeVersionKey.class ), any( InternalContext.class ) );
 
         verifyNoMoreInteractions( versionService, nodeVersionService );
+    }
+
+    @Test
+    void branch_entry_is_not_stored_when_version_fails()
+    {
+        final NodeStorageException failure = new NodeStorageException( "failed" );
+        doThrow( failure ).when( versionService ).store( any(), any() );
+
+        assertThatThrownBy( () -> instance.store( createStoreParams(), context ) ).isSameAs( failure );
+        verifyNoInteractions( branchService );
+    }
+
+    private StoreNodeParams createStoreParams()
+    {
+        when( nodeVersionService.store( any(), any() ) ).thenReturn( versionKey );
+        when( versionKey.getNodeBlobKey() ).thenReturn( BlobKey.from( "node" ) );
+
+        final Node node = Node.create().id( NodeId.from( "nodeid1" ) ).name( "node1" ).parentPath( NodePath.ROOT ).build();
+        return StoreNodeParams.newVersion( node );
     }
 }

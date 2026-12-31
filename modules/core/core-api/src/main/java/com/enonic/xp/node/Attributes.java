@@ -4,12 +4,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableMap;
 
 import com.enonic.xp.util.GenericValue;
 
 public final class Attributes
 {
+    private static final int MAX_KEY_LENGTH = 255;
+
     private final ImmutableMap<String, GenericValue> attrs;
 
     private Attributes( final ImmutableMap<String, GenericValue> list )
@@ -48,17 +51,33 @@ public final class Attributes
     {
         private final ImmutableMap.Builder<String, GenericValue> builder = ImmutableMap.builder();
 
+        /**
+         * Adds an attribute.
+         *
+         * @param key   attribute key, at most 255 characters
+         * @param value attribute value
+         * @return this builder
+         * @throws IllegalArgumentException if the key is too long
+         */
         public Builder attribute( final String key, final GenericValue value )
         {
+            checkKey( key );
             builder.put( key, value );
             return this;
         }
 
+        /**
+         * Adds all given attributes.
+         *
+         * @param values attributes to add, each key at most 255 characters
+         * @return this builder
+         * @throws IllegalArgumentException if a key is too long
+         */
         public Builder addAll( final Iterable<Map.Entry<String, GenericValue>> values )
         {
             for ( var value : values )
             {
-                builder.put( value.getKey(), value.getValue() );
+                attribute( value.getKey(), value.getValue() );
             }
             return this;
         }
@@ -71,6 +90,11 @@ public final class Attributes
         public Attributes buildKeepingLast()
         {
             return new Attributes( builder.buildKeepingLast() );
+        }
+
+        private static void checkKey( final String key )
+        {
+            Preconditions.checkArgument( key.length() <= MAX_KEY_LENGTH, "Attribute key cannot exceed %s characters", MAX_KEY_LENGTH );
         }
     }
 }

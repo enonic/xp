@@ -11,8 +11,8 @@ import com.enonic.xp.core.internal.Millis;
 import com.enonic.xp.node.AttachedBinaries;
 import com.enonic.xp.node.Attributes;
 import com.enonic.xp.node.EditableNode;
+import com.enonic.xp.node.GetActiveNodeVersionsResult;
 import com.enonic.xp.node.Node;
-import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.node.NodeVersion;
 import com.enonic.xp.node.NodeVersionId;
@@ -80,7 +80,7 @@ public final class PatchNodeCommand
 
         final InternalContext internalContext = InternalContext.create( ContextAccessor.current() ).build();
 
-        doPatchNode( persistedNode.id(), internalContext );
+        doPatchNode( persistedNode, internalContext );
 
         final PatchNodeResult result = results.build();
 
@@ -114,9 +114,9 @@ public final class PatchNodeCommand
                 contextNode.getNodeVersionId().equals( branchResult.node().getNodeVersionId() ) );
     }
 
-    private void doPatchNode( NodeId nodeId, InternalContext internalContext )
+    private void doPatchNode( final Node persistedNode, final InternalContext internalContext )
     {
-        final Map<Branch, NodeVersion> activeNodeMap = getActiveNodes( nodeId );
+        final Map<Branch, NodeVersion> activeNodeMap = getActiveNodes( persistedNode, internalContext );
 
         for ( Map.Entry<Branch, NodeVersion> versionEntry : activeNodeMap.entrySet() )
         {
@@ -179,10 +179,19 @@ public final class PatchNodeCommand
         }
     }
 
-    private Map<Branch, NodeVersion> getActiveNodes( NodeId nodeId )
+    private Map<Branch, NodeVersion> getActiveNodes( final Node persistedNode, final InternalContext internalContext )
     {
+        if ( this.branches.getSize() == 1 )
+        {
+            return GetActiveNodeVersionsResult.create()
+                .add( internalContext.getBranch(),
+                      this.nodeStorageService.getVersion( persistedNode.getNodeVersionId(), internalContext ) )
+                .build()
+                .getNodeVersions();
+        }
+
         return GetActiveNodeVersionsCommand.create()
-            .nodeId( nodeId )
+            .nodeId( persistedNode.id() )
             .branches( this.branches )
             .indexServiceInternal( this.indexServiceInternal )
             .storageService( this.nodeStorageService )
