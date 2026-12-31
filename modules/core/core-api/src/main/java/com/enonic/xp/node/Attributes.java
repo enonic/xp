@@ -5,14 +5,13 @@ import java.util.Objects;
 import java.util.Set;
 
 import com.google.common.base.Preconditions;
-import com.google.common.base.Utf8;
 import com.google.common.collect.ImmutableMap;
 
 import com.enonic.xp.util.GenericValue;
 
 public final class Attributes
 {
-    private static final int MAX_KEY_BYTES = 32_766;
+    private static final int MAX_KEY_LENGTH = 255;
 
     private final ImmutableMap<String, GenericValue> attrs;
 
@@ -55,10 +54,10 @@ public final class Attributes
         /**
          * Adds an attribute.
          *
-         * @param key   attribute key, at most 32766 bytes in UTF-8
+         * @param key   attribute key, at most 255 characters
          * @param value attribute value
          * @return this builder
-         * @throws IllegalArgumentException if the key is too long or has an unpaired surrogate
+         * @throws IllegalArgumentException if the key is too long
          */
         public Builder attribute( final String key, final GenericValue value )
         {
@@ -70,9 +69,9 @@ public final class Attributes
         /**
          * Adds all given attributes.
          *
-         * @param values attributes to add, each key at most 32766 bytes in UTF-8
+         * @param values attributes to add, each key at most 255 characters
          * @return this builder
-         * @throws IllegalArgumentException if a key is too long or has an unpaired surrogate
+         * @throws IllegalArgumentException if a key is too long
          */
         public Builder addAll( final Iterable<Map.Entry<String, GenericValue>> values )
         {
@@ -95,8 +94,7 @@ public final class Attributes
 
         private static void checkKey( final String key )
         {
-            Preconditions.checkArgument( Utf8.encodedLength( key ) <= MAX_KEY_BYTES, "Attribute key cannot be longer than %s bytes",
-                                         MAX_KEY_BYTES );
+            Preconditions.checkArgument( key.length() <= MAX_KEY_LENGTH, "Attribute key cannot exceed %s characters", MAX_KEY_LENGTH );
         }
     }
 }
