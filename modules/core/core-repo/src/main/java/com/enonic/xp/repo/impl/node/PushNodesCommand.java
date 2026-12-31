@@ -11,8 +11,6 @@ import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
-import com.google.common.collect.Lists;
-
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
@@ -50,8 +48,6 @@ import static java.util.Objects.requireNonNullElse;
 public class PushNodesCommand
     extends AbstractNodeCommand
 {
-    private static final int BATCH_SIZE = 20;
-
     private final PushNodeParams params;
 
     private final PushNodesListener pushListener;
@@ -176,17 +172,14 @@ public class PushNodesCommand
 
         final InternalContext targetContext = InternalContext.create( internalContext ).branch( params.getTarget() ).build();
 
-        for ( final List<SuccessfulPush> batch : Lists.partition( toPushEntries, BATCH_SIZE ) )
+        for ( SuccessfulPush toPush : toPushEntries )
         {
-            this.nodeStorageService.pushAll( batch.stream().map( SuccessfulPush::entry ).toList(), targetContext );
-            for ( final SuccessfulPush pushed : batch )
+            this.nodeStorageService.push( toPush.entry, targetContext );
+            if ( toPush.originalPath != null && !toPush.originalPath.equals( toPush.entry.getNodePath() ) )
             {
-                if ( pushed.originalPath != null && !pushed.originalPath.equals( pushed.entry.getNodePath() ) )
-                {
-                    this.nodeStorageService.invalidatePath( pushed.originalPath, targetContext );
-                }
-                pushListener.nodesPushed( 1 );
+                this.nodeStorageService.invalidatePath( toPush.originalPath, targetContext );
             }
+            pushListener.nodesPushed( 1 );
         }
         refresh( RefreshMode.ALL );
 
