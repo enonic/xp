@@ -26,6 +26,7 @@ import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -71,6 +72,7 @@ class ProjectServiceImplTest
 
         assertThat( project.getName() ).isEqualTo( PROJECT_NAME );
         assertThat( project.getDisplayName() ).isEqualTo( "My Project" );
+        verify( nodeService ).getByPath( ContentConstants.CONTENT_ROOT_PATH );
         verifyNoMoreInteractions( nodeService );
         verifyNoInteractions( repositoryService, internalRepositoryService );
     }
