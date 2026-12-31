@@ -279,6 +279,7 @@ public class BranchServiceImpl
         if ( !cachedIds.isEmpty() )
         {
             get( cachedIds.values(), context ).stream()
+                .filter( entry -> entry.getNodeId().equals( cachedIds.get( entry.getNodePath() ) ) )
                 .filter( entry -> unresolved.remove( entry.getNodePath() ) )
                 .forEach( result::add );
         }

@@ -2,7 +2,6 @@ package com.enonic.xp.repo.impl.elasticsearch.storage;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.List;
 import java.util.stream.IntStream;
 
 import org.elasticsearch.action.ActionFuture;
@@ -29,16 +28,12 @@ import com.google.common.collect.ImmutableSet;
 
 import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.repo.impl.StorageSource;
-import com.enonic.xp.repo.impl.elasticsearch.document.IndexDocument;
-import com.enonic.xp.repo.impl.elasticsearch.document.indexitem.IndexItems;
 import com.enonic.xp.repo.impl.storage.DeleteRequests;
 import com.enonic.xp.repo.impl.storage.GetByIdRequest;
 import com.enonic.xp.repo.impl.storage.GetByIdsRequest;
-import com.enonic.xp.repo.impl.storage.IndexStoreRequest;
 import com.enonic.xp.repo.impl.storage.RoutableId;
 import com.enonic.xp.repo.impl.storage.StaticStorageType;
 import com.enonic.xp.repo.impl.storage.StoreStorageName;
-import com.enonic.xp.repository.IndexException;
 import com.enonic.xp.repository.RepositoryId;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -147,26 +142,6 @@ class StorageDaoImplTest
             .hasMessageEndingWith( "Repository in 'READ-ONLY mode'" );
     }
 
-    @Test
-    void storeDocuments_throws_failure_of_item()
-    {
-        final IllegalArgumentException failure = new IllegalArgumentException( "mapping" );
-        bulkReturns( succeeded( 0 ), failed( 1, failure ) );
-
-        assertThatThrownBy( () -> storageDao.storeDocuments( List.of( createDocument( "first" ), createDocument( "second" ) ) ) )
-            .isInstanceOf( IndexException.class )
-            .hasMessage( "Failed to store document with id [second] in index [search-my-repo] branch my-branch" )
-            .hasCause( failure );
-    }
-
-    @Test
-    void storeDocuments_nothing()
-    {
-        storageDao.storeDocuments( List.of() );
-
-        verifyNoInteractions( client );
-    }
-
     private void bulkReturns( final BulkItemResponse... items )
     {
         when( bulkResponse.actionGet( anyLong(), any() ) ).thenReturn( new BulkResponse( items, 1 ) );
@@ -211,11 +186,5 @@ class StorageDaoImplTest
                            .build() )
             .ids( Arrays.stream( ids ).map( id -> new RoutableId( id, id + "-routing" ) ).toList() )
             .build();
-    }
-
-    private static IndexStoreRequest createDocument( final String id )
-    {
-        return new IndexStoreRequest( new IndexDocument( id, IndexItems.create().build(), null ), "my-branch",
-                                      "search-my-repo" );
     }
 }

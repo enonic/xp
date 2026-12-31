@@ -1,11 +1,8 @@
 package com.enonic.xp.repo.impl.storage;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -109,35 +106,10 @@ public class NodeStorageServiceImpl
     @Override
     public void push( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
     {
-        final IndexDocument document = createIndexDocument( nodeBranchEntry, context );
+        final IndexDocument document =
+            NodeStoreDocumentFactory.from( this.nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context ), nodeBranchEntry );
         this.branchService.push( nodeBranchEntry, context );
         this.indexDataService.store( document, context );
-    }
-
-    @Override
-    public void pushAll( final Collection<NodeBranchEntry> nodeBranchEntries, final InternalContext context )
-    {
-        final Map<NodeBranchEntry, IndexDocument> documents = new LinkedHashMap<>();
-        nodeBranchEntries.forEach( entry -> documents.put( entry, createIndexDocument( entry, context ) ) );
-
-        final List<IndexDocument> pushed = new ArrayList<>();
-        try
-        {
-            documents.forEach( ( entry, document ) -> {
-                this.branchService.push( entry, context );
-                pushed.add( document );
-            } );
-        }
-        finally
-        {
-            this.indexDataService.storeAll( pushed, context );
-        }
-    }
-
-    private IndexDocument createIndexDocument( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
-    {
-        return NodeStoreDocumentFactory.from( this.nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context ),
-                                              nodeBranchEntry );
     }
 
     @Override
