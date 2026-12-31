@@ -3,6 +3,7 @@ package com.enonic.xp.core.impl.content;
 import java.util.function.Predicate;
 
 import com.enonic.xp.content.Content;
+import com.enonic.xp.content.ContentName;
 import com.enonic.xp.content.ContentPath;
 
 import static java.util.Objects.requireNonNull;
@@ -34,12 +35,17 @@ public final class FindNearestContentByPathCommand
             return content;
         }
 
+        if ( contentPath.isRoot() )
+        {
+            return null;
+        }
+
         //Resolves the closest content, starting from the root.
         Content foundContent = null;
         ContentPath nextContentPath = ContentPath.ROOT;
-        for ( int i = 0; i < contentPath.elementCount() - 1; i++ )
+        for ( final ContentName contentName : contentPath.getParentPath() )
         {
-            final ContentPath currentContentPath = ContentPath.from( nextContentPath, contentPath.getElement( i ) );
+            final ContentPath currentContentPath = ContentPath.from( nextContentPath, contentName );
 
             final Content childContent = executeGetByPath( currentContentPath );
             if ( childContent == null )

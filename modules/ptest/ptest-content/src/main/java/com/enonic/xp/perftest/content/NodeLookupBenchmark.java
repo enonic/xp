@@ -16,6 +16,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.TearDown;
+import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
 
 import com.enonic.xp.content.ContentConstants;
@@ -94,5 +95,12 @@ public class NodeLookupBenchmark
     public Node getByPath()
     {
         return bs.callInDraftContext( () -> bs.nodeService.getByPath( paths.get( rng.nextInt( paths.size() ) ) ) );
+    }
+
+    @Benchmark
+    @Threads(8)
+    public Node getSameByPathConcurrently()
+    {
+        return bs.callInDraftContext( () -> bs.nodeService.getByPath( paths.getFirst() ) );
     }
 }

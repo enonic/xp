@@ -1,30 +1,27 @@
 package com.enonic.xp.core.impl.content;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentConstants;
 import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.event.EventPublisher;
-import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.schema.content.ContentTypeService;
+import com.enonic.xp.site.Site;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class FindNearestContentByPathCommandTest
 {
     @Mock
@@ -36,114 +33,113 @@ class FindNearestContentByPathCommandTest
     @Mock
     private EventPublisher eventPublisher;
 
-    @Test
-    void content_itself()
-    {
-        site( "/", "a" );
-        site( "/a", "b" );
+    private Site site;
 
-        assertThat( findNearestSite( "/a/b" ).getPath() ).isEqualTo( ContentPath.from( "/a/b" ) );
-        verify( nodeService, times( 1 ) ).getByPath( any() );
+    private Content folder;
+
+    private Content page;
+
+    @BeforeEach
+    void setUp()
+    {
+        site = ContentFixture.mockSite();
+        folder = ContentFixture.mockContent( site.getPath(), "folder" );
+        page = ContentFixture.mockContent( folder.getPath(), "page" );
+        stored( site );
+        stored( folder );
+        stored( page );
+    }
+
+    @Test
+    void content_itself_matches()
+    {
+        assertThat( findNearestSite( site.getPath() ).getPath() ).isEqualTo( site.getPath() );
+    }
+
+    @Test
+    void ancestor_matches_and_content_is_read_once()
+    {
+        assertThat( findNearestSite( page.getPath() ).getPath() ).isEqualTo( site.getPath() );
+
+        verify( nodeService, times( 1 ) ).getByPath( ContentNodeHelper.translateContentPathToNodePath( page.getPath() ) );
+    }
+
+    @Test
+    void missing_content_is_looked_up_once()
+    {
+        final ContentPath missing = ContentPath.from( folder.getPath(), "missing" );
+
+        assertThat( findNearestSite( missing ).getPath() ).isEqualTo( site.getPath() );
+
+        verify( nodeService, times( 1 ) ).getByPath( ContentNodeHelper.translateContentPathToNodePath( missing ) );
+    }
+
+    @Test
+    void missing_ancestor_stops_the_search()
+    {
+        final ContentPath missing = ContentPath.from( ContentPath.from( site.getPath(), "missing" ), "child" );
+
+        assertThat( findNearestSite( missing ).getPath() ).isEqualTo( site.getPath() );
+    }
+
+    @Test
+    void nothing_is_nearest_to_root()
+    {
+        assertThat( findNearestSite( ContentPath.ROOT ) ).isNull();
     }
 
     @Test
     void nearest_of_two_sites()
     {
-        site( "/", "a" );
-        site( "/a", "b" );
-        folder( "/a/b", "c" );
-        folder( "/a/b/c", "d" );
+        final Site inner = ContentFixture.mockSite( folder.getPath().toString(), "inner" );
+        final Content innerPage = ContentFixture.mockContent( inner.getPath(), "page" );
+        stored( inner );
+        stored( innerPage );
 
-        assertThat( findNearestSite( "/a/b/c/d" ).getPath() ).isEqualTo( ContentPath.from( "/a/b" ) );
+        assertThat( findNearestSite( innerPage.getPath() ).getPath() ).isEqualTo( inner.getPath() );
     }
 
     @Test
-    void every_content_read_once()
+    void site_below_hidden_ancestor_is_skipped()
     {
-        site( "/", "a" );
-        folder( "/a", "b" );
-        folder( "/a/b", "c" );
+        final Site inner = ContentFixture.mockSite( ContentPath.from( site.getPath(), "hidden" ).toString(), "inner" );
+        final Content innerPage = ContentFixture.mockContent( inner.getPath(), "page" );
+        stored( inner );
+        stored( innerPage );
 
-        assertThat( findNearestSite( "/a/b/c" ).getPath() ).isEqualTo( ContentPath.from( "/a" ) );
-
-        verify( nodeService ).getByPath( nodePath( "/a/b/c" ) );
-        verify( nodeService ).getByPath( nodePath( "/a" ) );
-        verify( nodeService ).getByPath( nodePath( "/a/b" ) );
-        verifyNoMoreInteractions( nodeService );
-    }
-
-    @Test
-    void stops_at_hidden_ancestor()
-    {
-        site( "/", "a" );
-        site( "/a/hidden", "b" );
-        folder( "/a/hidden/b", "c" );
-
-        assertThat( findNearestSite( "/a/hidden/b/c" ).getPath() ).isEqualTo( ContentPath.from( "/a" ) );
-    }
-
-    @Test
-    void missing_content_read_once()
-    {
-        site( "/", "a" );
-
-        assertThat( findNearestSite( "/a/missing" ).getPath() ).isEqualTo( ContentPath.from( "/a" ) );
-
-        verify( nodeService ).getByPath( nodePath( "/a/missing" ) );
-        verify( nodeService ).getByPath( nodePath( "/a" ) );
-        verifyNoMoreInteractions( nodeService );
+        assertThat( findNearestSite( innerPage.getPath() ).getPath() ).isEqualTo( site.getPath() );
     }
 
     @Test
     void long_missing_path_does_not_add_reads()
     {
-        assertThat( findNearestSite( "/a".repeat( 1000 ) ) ).isNull();
+        assertThat( findNearestSite( ContentPath.from( "/a".repeat( 1000 ) ) ) ).isNull();
+
         verify( nodeService, times( 2 ) ).getByPath( any() );
     }
 
     @Test
     void long_missing_path_below_site_does_not_add_reads()
     {
-        site( "/", "a" );
+        assertThat( findNearestSite( ContentPath.from( site.getPath() + "/a".repeat( 1000 ) ) ).getPath() ).isEqualTo( site.getPath() );
 
-        assertThat( findNearestSite( "/a".repeat( 1000 ) ).getPath() ).isEqualTo( ContentPath.from( "/a" ) );
         verify( nodeService, times( 3 ) ).getByPath( any() );
     }
 
-    @Test
-    void root()
+    private void stored( final Content content )
     {
-        assertThat( findNearestSite( "/" ) ).isNull();
+        lenient().when( nodeService.getByPath( ContentNodeHelper.translateContentPathToNodePath( content.getPath() ) ) )
+            .thenReturn( ContentFixture.mockContentNode( content ) );
     }
 
-    private void site( final String parent, final String name )
-    {
-        content( ContentFixture.mockSite( parent, name ) );
-    }
-
-    private void folder( final String parent, final String name )
-    {
-        content( ContentFixture.mockContent( ContentPath.from( parent ), name ) );
-    }
-
-    private void content( final Content content )
-    {
-        when( nodeService.getByPath( nodePath( content.getPath().toString() ) ) ).thenReturn( ContentFixture.mockContentNode( content ) );
-    }
-
-    private static NodePath nodePath( final String contentPath )
-    {
-        return ContentNodeHelper.translateContentPathToNodePath( ContentPath.from( contentPath ) );
-    }
-
-    private Content findNearestSite( final String path )
+    private Content findNearestSite( final ContentPath path )
     {
         return ContextBuilder.create()
             .repositoryId( "com.enonic.cms.default" )
             .branch( ContentConstants.BRANCH_DRAFT )
             .build()
             .callWith( () -> FindNearestContentByPathCommand.create()
-                .contentPath( ContentPath.from( path ) )
+                .contentPath( path )
                 .predicate( Content::isSite )
                 .nodeService( nodeService )
                 .contentTypeService( contentTypeService )

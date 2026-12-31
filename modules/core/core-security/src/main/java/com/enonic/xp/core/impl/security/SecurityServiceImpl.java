@@ -22,7 +22,6 @@ import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.internal.Millis;
 import com.enonic.xp.data.PropertyTree;
-import com.enonic.xp.data.ValueFactory;
 import com.enonic.xp.index.IndexPath;
 import com.enonic.xp.node.ApplyNodePermissionsParams;
 import com.enonic.xp.node.CreateNodeParams;
@@ -280,38 +279,35 @@ public final class SecurityServiceImpl
         final PrincipalKeys directMemberships = queryDirectMemberships( userKey );
         final Set<PrincipalKey> resolvedMemberships = new LinkedHashSet<>( directMemberships.getSet() );
 
-        final Set<PrincipalKey> queriedMemberships = new LinkedHashSet<>();
-
-        do
+        Set<PrincipalKey> unresolved = directMemberships.getSet();
+        while ( !unresolved.isEmpty() )
         {
-            final Set<PrincipalKey> newMemberships = new LinkedHashSet<>();
-            resolvedMemberships.stream().filter( principal -> !queriedMemberships.contains( principal ) ).forEach( principal -> {
-                final PrincipalKeys indirectMemberships = queryDirectMemberships( principal );
-                newMemberships.addAll( indirectMemberships.getSet() );
-                queriedMemberships.add( principal );
-            } );
+            final Set<PrincipalKey> newMemberships = new LinkedHashSet<>( queryDirectMemberships( unresolved ).getSet() );
+            newMemberships.removeAll( resolvedMemberships );
             resolvedMemberships.addAll( newMemberships );
+            unresolved = newMemberships;
         }
-        while ( resolvedMemberships.size() > queriedMemberships.size() );
 
         return PrincipalKeys.from( resolvedMemberships );
     }
 
     private PrincipalKeys queryDirectMemberships( final PrincipalKey member )
     {
+        return queryDirectMemberships( Set.of( member ) );
+    }
+
+    private PrincipalKeys queryDirectMemberships( final Set<PrincipalKey> members )
+    {
+        final String[] memberKeys = members.stream().map( PrincipalKey::toString ).toArray( String[]::new );
         try
         {
             final Nodes nodes = callWithContext( () -> {
-                final FindNodesByQueryResult result = this.nodeService.findByQuery( NodeQuery.create()
-                                                                                        .addQueryFilter( ValueFilter.create()
-                                                                                                             .fieldName(
-                                                                                                                 PrincipalPropertyNames.MEMBER_KEY )
-                                                                                                             .addValue(
-                                                                                                                 ValueFactory.newString(
-                                                                                                                     member.toString() ) )
-                                                                                                             .build() )
-                                                                                        .size( NodeQuery.ALL_RESULTS_SIZE_FLAG )
-                                                                                        .build() );
+                final FindNodesByQueryResult result = this.nodeService.findByQuery(
+                    NodeQuery.create()
+                        .addQueryFilter(
+                            ValueFilter.create().fieldName( PrincipalPropertyNames.MEMBER_KEY ).addValues( memberKeys ).build() )
+                        .size( NodeQuery.ALL_RESULTS_SIZE_FLAG )
+                        .build() );
                 return this.nodeService.getByIds( result.getNodeIds() );
             } );
             return PrincipalKeyNodeTranslator.fromNodes( nodes );

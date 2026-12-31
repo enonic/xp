@@ -12,7 +12,6 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import com.enonic.xp.data.PropertyTree;
-import com.enonic.xp.data.Value;
 import com.enonic.xp.node.FindNodesByQueryResult;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeHit;
@@ -36,6 +35,8 @@ import com.enonic.xp.security.auth.VerifiedUsernameAuthToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -104,9 +105,11 @@ class SecurityServiceImplTest_roleRestriction
                 for ( Filter filter : query.getQueryFilters() )
                 {
                     final ValueFilter valueFilter = (ValueFilter) filter;
-                    final Value value = valueFilter.getValues().iterator().next();
-                    final PrincipalKey member = PrincipalKey.from( value.asString() );
-                    directMembers.getOrDefault( member, PrincipalKeys.empty() )
+                    valueFilter.getValues()
+                        .stream()
+                        .map( value -> PrincipalKey.from( value.asString() ) )
+                        .flatMap( member -> directMembers.getOrDefault( member, PrincipalKeys.empty() ).stream() )
+                        .distinct()
                         .forEach( key -> result.addNodeHit( NodeHit.create().nodeId( nodeId( key ) ).build() ) );
                 }
             }
@@ -114,6 +117,22 @@ class SecurityServiceImplTest_roleRestriction
         } );
         when( nodeService.getByIds( any( NodeIds.class ) ) ).thenAnswer(
             invocation -> Nodes.from( invocation.<NodeIds>getArgument( 0 ).stream().map( nodes::get ).toList() ) );
+    }
+
+    @Test
+    void memberships_are_queried_once_per_nesting_level()
+    {
+        assertThat( securityService.getAllMemberships( USER ) ).containsExactlyInAnyOrder( GROUP, READER, WRITER, APP );
+
+        verify( nodeService, times( 3 ) ).findByQuery( any( NodeQuery.class ) );
+    }
+
+    @Test
+    void circular_memberships_are_resolved()
+    {
+        directMembers.put( WRITER, PrincipalKeys.from( GROUP, USER ) );
+
+        assertThat( securityService.getAllMemberships( USER ) ).containsExactlyInAnyOrder( USER, GROUP, READER, WRITER, APP );
     }
 
     @Test

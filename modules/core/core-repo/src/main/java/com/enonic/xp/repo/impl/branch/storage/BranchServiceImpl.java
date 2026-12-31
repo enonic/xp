@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -48,7 +49,7 @@ public class BranchServiceImpl
     private static final ReturnFields BRANCH_RETURN_FIELDS = ReturnFields.from( BranchIndexPath.entryFields() );
 
     private final Cache<BranchPath, NodeBranchEntry> cache =
-        Caffeine.newBuilder().maximumSize( 100000 ).expireAfterWrite( Duration.ofMinutes( 10 ) ).build();
+        Caffeine.newBuilder().maximumSize( 100000 ).expireAfterAccess( Duration.ofMinutes( 10 ) ).build();
 
     private final StorageDao storageDao;
 
@@ -192,14 +193,17 @@ public class BranchServiceImpl
         final Branch branch = context.getBranch();
         final BranchPath cacheKey = new BranchPath( repositoryId, branch, nodePath );
 
+        final NodeBranchEntry current = getCurrent( cache.getIfPresent( cacheKey ), nodePath, context );
+        if ( current != null )
+        {
+            return current;
+        }
+
         return cache.asMap().compute( cacheKey, ( cK, inCache ) -> {
-            if ( inCache != null )
+            final NodeBranchEntry nodeBranchEntry = getCurrent( inCache, nodePath, context );
+            if ( nodeBranchEntry != null )
             {
-                final NodeBranchEntry nodeBranchEntry = doGetById( inCache.getNodeId(), context );
-                if ( nodeBranchEntry != null && nodeBranchEntry.getNodePath().equals( nodePath ) )
-                {
-                    return nodeBranchEntry;
-                }
+                return nodeBranchEntry;
             }
 
             storageDao.refresh( StoreStorageName.from( repositoryId ) );
@@ -229,6 +233,17 @@ public class BranchServiceImpl
             }
             return NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() );
         } );
+    }
+
+    private @Nullable NodeBranchEntry getCurrent( final @Nullable NodeBranchEntry cached, final NodePath nodePath,
+                                                  final InternalContext context )
+    {
+        if ( cached == null )
+        {
+            return null;
+        }
+        final NodeBranchEntry stored = doGetById( cached.getNodeId(), context );
+        return stored != null && stored.getNodePath().equals( nodePath ) ? stored : null;
     }
 
     @Override
