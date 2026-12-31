@@ -253,13 +253,8 @@ public class NodeStorageServiceImpl
             return null;
         }
 
-        return get( nodeBranchEntry, context );
-    }
-
-    @Override
-    public Node get( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
-    {
         final NodeStoreVersion nodeVersion = nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context );
+
         return canRead( nodeVersion.permissions(), context ) ? NodeFactory.create( nodeVersion, nodeBranchEntry ) : null;
     }
 
@@ -295,7 +290,9 @@ public class NodeStorageServiceImpl
             return null;
         }
 
-        return get( nodeBranchEntry, context );
+        final NodeStoreVersion nodeVersion = nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context );
+
+        return canRead( nodeVersion.permissions(), context ) ? NodeFactory.create( nodeVersion, nodeBranchEntry ) : null;
     }
 
     @Override

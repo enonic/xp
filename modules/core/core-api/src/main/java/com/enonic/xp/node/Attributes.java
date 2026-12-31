@@ -58,7 +58,7 @@ public final class Attributes
          * @param key   attribute key, at most 32766 bytes in UTF-8
          * @param value attribute value
          * @return this builder
-         * @throws IllegalArgumentException if the key is too long
+         * @throws IllegalArgumentException if the key is too long or has an unpaired surrogate
          */
         public Builder attribute( final String key, final GenericValue value )
         {
@@ -72,7 +72,7 @@ public final class Attributes
          *
          * @param values attributes to add, each key at most 32766 bytes in UTF-8
          * @return this builder
-         * @throws IllegalArgumentException if a key is too long
+         * @throws IllegalArgumentException if a key is too long or has an unpaired surrogate
          */
         public Builder addAll( final Iterable<Map.Entry<String, GenericValue>> values )
         {
