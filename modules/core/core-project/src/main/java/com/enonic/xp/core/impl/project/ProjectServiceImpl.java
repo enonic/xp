@@ -617,7 +617,7 @@ public class ProjectServiceImpl
         {
             throw new ProjectNotFoundException( projectName );
         }
-        final Project current = toProject( repository, currentContentRoot );
+        final Project current = toProject( projectName, currentContentRoot );
         if ( current == null )
         {
             throw new ProjectNotFoundException( projectName );
@@ -705,13 +705,13 @@ public class ProjectServiceImpl
     {
         return this.repositoryService.list().stream().map( repository -> {
             final ProjectName projectName = ProjectName.from( repository.getId() );
-            return projectName != null ? toProject( repository, getProjectContentRoot( projectName ) ) : null;
+            return projectName != null ? toProject( projectName, getProjectContentRoot( projectName ) ) : null;
         } ).filter( Objects::nonNull ).collect( Projects.collector() );
     }
 
     private @Nullable Project doGet( final ProjectName projectName )
     {
-        return toProject( this.repositoryService.get( projectName.getRepoId() ), getProjectContentRoot( projectName ) );
+        return toProject( projectName, getProjectContentRoot( projectName ) );
     }
 
     private PropertyTree toContentRootData( final CreateProjectParams params )
@@ -758,15 +758,9 @@ public class ProjectServiceImpl
         }
     }
 
-    private @Nullable Project toProject( final @Nullable Repository repository, final @Nullable Node contentRoot )
+    private @Nullable Project toProject( final ProjectName projectName, final @Nullable Node contentRoot )
     {
-        if ( repository == null || contentRoot == null )
-        {
-            return null;
-        }
-
-        final ProjectName projectName = ProjectName.from( repository.getId() );
-        if ( projectName == null )
+        if ( contentRoot == null )
         {
             return null;
         }
