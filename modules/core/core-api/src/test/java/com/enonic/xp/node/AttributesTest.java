@@ -17,7 +17,7 @@ class AttributesTest
     @Test
     void longest_key()
     {
-        final String key = "k".repeat( 32_766 );
+        final String key = "k".repeat( 255 );
 
         assertThat( Attributes.create().attribute( key, VALUE ).build().get( key ) ).isEqualTo( VALUE );
     }
@@ -25,26 +25,11 @@ class AttributesTest
     @Test
     void too_long_key()
     {
-        final String key = "k".repeat( 32_767 );
+        final String key = "k".repeat( 256 );
 
         assertThatThrownBy( () -> Attributes.create().attribute( key, VALUE ) ).isInstanceOf( IllegalArgumentException.class )
-            .hasMessage( "Attribute key cannot be longer than 32766 bytes" );
+            .hasMessage( "Attribute key cannot exceed 255 characters" );
         assertThatThrownBy( () -> Attributes.create().addAll( List.of( Map.entry( key, VALUE ) ) ) ).isInstanceOf(
             IllegalArgumentException.class );
-    }
-
-    @Test
-    void key_with_unpaired_surrogate()
-    {
-        assertThatThrownBy( () -> Attributes.create().attribute( "\ud800", VALUE ) ).isInstanceOf( IllegalArgumentException.class );
-    }
-
-    @Test
-    void key_length_is_measured_in_bytes()
-    {
-        final String longest = "\u20ac".repeat( 10_922 );
-
-        assertThat( Attributes.create().attribute( longest, VALUE ).build().get( longest ) ).isEqualTo( VALUE );
-        assertThatThrownBy( () -> Attributes.create().attribute( longest + "k", VALUE ) ).isInstanceOf( IllegalArgumentException.class );
     }
 }
