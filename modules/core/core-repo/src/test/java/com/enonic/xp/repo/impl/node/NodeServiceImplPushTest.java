@@ -2,14 +2,12 @@ package com.enonic.xp.repo.impl.node;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -21,6 +19,7 @@ import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIds;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.node.PushNodeParams;
@@ -38,12 +37,14 @@ import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -84,26 +85,37 @@ class NodeServiceImplPushTest
     }
 
     @Test
-    void nodes_are_pushed_in_batches()
+    void target_paths_are_looked_up_together()
     {
         final NodeBranchEntry parent = createEntry( "parent", "/parent" );
-        final List<NodeBranchEntry> entries = new ArrayList<>( List.of( parent ) );
-        IntStream.range( 0, 24 ).mapToObj( i -> createEntry( "child" + i, "/parent/child" + i ) ).forEach( entries::add );
-        sourceContains( entries );
+        final NodeBranchEntry child = createEntry( "child", "/parent/child" );
+        sourceContains( List.of( child, parent ) );
         when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( NodeBranchEntries.empty() );
 
         final List<Integer> progress = new ArrayList<>();
-        final PushNodesResult result = push( entries, progress );
+        assertThat( push( List.of( child, parent ), progress ).getSuccessful() ).hasSize( 2 );
+        assertThat( progress ).containsExactly( 1, 1 );
 
-        assertThat( result.getSuccessful() ).hasSize( 25 );
-        assertThat( progress ).hasSize( 25 ).containsOnly( 1 );
-
-        final ArgumentCaptor<Collection<NodeBranchEntry>> captor = ArgumentCaptor.captor();
-        verify( storageService, times( 2 ) ).pushAll( captor.capture(), inTarget() );
-        assertThat( captor.getAllValues() ).extracting( Collection::size ).containsExactly( 20, 5 );
-        assertThat( captor.getAllValues().getFirst().iterator().next() ).isEqualTo( parent );
-        verify( storageService ).getNodeBranchEntriesByPaths( any(), any() );
+        final InOrder inOrder = inOrder( storageService );
+        inOrder.verify( storageService ).getNodeBranchEntriesByPaths( any(), any() );
+        inOrder.verify( storageService ).push( eq( parent ), inTarget() );
+        inOrder.verify( storageService ).push( eq( child ), inTarget() );
         verify( storageService, never() ).getNodeBranchEntry( any( NodePath.class ), any() );
+    }
+
+    @Test
+    void nodes_pushed_before_failure_are_reported()
+    {
+        final List<NodeBranchEntry> entries = List.of( createEntry( "a", "/a" ), createEntry( "b", "/b" ), createEntry( "c", "/c" ) );
+        sourceContains( entries );
+        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( NodeBranchEntries.empty() );
+        final NodeStorageException failure = new NodeStorageException( "failed" );
+        doNothing().doThrow( failure ).when( storageService ).push( any(), any() );
+
+        final List<Integer> progress = new ArrayList<>();
+        assertThatThrownBy( () -> push( entries, progress ) ).isSameAs( failure );
+        assertThat( progress ).containsExactly( 1 );
+        verify( storageService, never() ).push( eq( entries.getLast() ), any() );
     }
 
     @Test
@@ -116,7 +128,7 @@ class NodeServiceImplPushTest
 
         assertThat( push( entries, new ArrayList<>() ).getFailed() ).extracting( PushNodeResult::getFailureReason )
             .containsExactly( PushNodeResult.Reason.ALREADY_EXIST );
-        verify( storageService, never() ).pushAll( any(), any() );
+        verify( storageService, never() ).push( any(), any() );
     }
 
     @Test
@@ -128,7 +140,7 @@ class NodeServiceImplPushTest
 
         assertThat( push( entries, new ArrayList<>() ).getFailed() ).extracting( PushNodeResult::getFailureReason )
             .containsExactly( PushNodeResult.Reason.PARENT_NOT_FOUND );
-        verify( storageService, never() ).pushAll( any(), any() );
+        verify( storageService, never() ).push( any(), any() );
     }
 
     private PushNodesResult push( final List<NodeBranchEntry> entries, final List<Integer> progress )

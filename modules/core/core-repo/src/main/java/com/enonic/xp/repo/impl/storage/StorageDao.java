@@ -10,8 +10,6 @@ public interface StorageDao
 
     void store( IndexStoreRequest request );
 
-    void storeDocuments( List<IndexStoreRequest> requests );
-
     void delete( DeleteRequests request );
 
     GetResult getById( GetByIdRequest request );

@@ -15,6 +15,4 @@ public interface IndexDataService
     void delete( Collection<NodeId> nodeIds, InternalContext context );
 
     void store( IndexDocument indexDocument, InternalContext context );
-
-    void storeAll( Collection<IndexDocument> indexDocuments, InternalContext context );
 }

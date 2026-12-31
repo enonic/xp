@@ -37,8 +37,6 @@ public interface NodeStorageService
 
     void push( NodeBranchEntry entry, InternalContext context );
 
-    void pushAll( Collection<NodeBranchEntry> entries, InternalContext context );
-
     NodeCommitEntry commit( NodeCommitEntry entry, NodeVersionIds versionIds, InternalContext context );
 
     Attributes changeAttributes( NodeVersionId versionId, Attributes attributes, Set<String> removeAttributes, InternalContext context );

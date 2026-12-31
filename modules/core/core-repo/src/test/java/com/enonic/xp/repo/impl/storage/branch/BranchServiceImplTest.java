@@ -227,6 +227,24 @@ class BranchServiceImplTest
     }
 
     @Test
+    void cached_paths_of_swapped_nodes_are_replaced()
+    {
+        final InternalContext context = createContext();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        this.branchService.store( createEntry( "2", new NodePath( "/b" ) ), context );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/b" ), createResult( "2", "/a" ) ) );
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/b" ), createResult( "1", "/b" ),
+                                                             createResult( "2", "/a" ), createResult( "2", "/a" ) );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "2", "/a" ) ),
+                                                           createSearchResult( 1, createHit( "1", "/b" ) ) );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).getKeys() ).containsExactly( NodeId.from( "2" ),
+                                                                                                                        NodeId.from( "1" ) );
+        assertDoesNotThrow( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) );
+        assertDoesNotThrow( () -> this.branchService.store( createEntry( "1", new NodePath( "/b" ) ), context ) );
+    }
+
+    @Test
     void no_paths()
     {
         assertThat( this.branchService.getByPaths( NodePaths.empty(), createContext() ).getSet() ).isEmpty();
