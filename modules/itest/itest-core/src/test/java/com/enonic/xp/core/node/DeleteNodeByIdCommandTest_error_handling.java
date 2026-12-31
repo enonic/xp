@@ -5,8 +5,9 @@ import java.util.List;
 
 import org.elasticsearch.ElasticsearchException;
 import org.elasticsearch.action.ActionFuture;
+import org.elasticsearch.action.bulk.BulkRequest;
+import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
-import org.elasticsearch.action.delete.DeleteResponse;
 import org.elasticsearch.client.Client;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,14 +89,14 @@ class DeleteNodeByIdCommandTest_error_handling
         }
 
         @Override
-        public ActionFuture<DeleteResponse> delete( final DeleteRequest request )
+        public ActionFuture<BulkResponse> bulk( final BulkRequest request )
         {
-            if ( failOn.contains( request.id() ) )
+            if ( request.requests().stream().anyMatch( item -> item instanceof DeleteRequest delete && failOn.contains( delete.id() ) ) )
             {
                 throw new ElasticsearchException( "This was supposed to fail" );
             }
 
-            return super.delete( request );
+            return super.bulk( request );
         }
     }
 }

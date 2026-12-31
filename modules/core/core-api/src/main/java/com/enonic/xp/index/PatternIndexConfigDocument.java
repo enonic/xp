@@ -5,6 +5,7 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Function;
 
+import com.google.common.base.CharMatcher;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSortedSet;
 
@@ -14,6 +15,8 @@ import com.enonic.xp.util.GlobPatternMatcher;
 public final class PatternIndexConfigDocument
     implements IndexConfigDocument
 {
+    private static final CharMatcher GLOB_CHARACTERS = CharMatcher.anyOf( "*?[]{}\\" );
+
     private static final PatternIndexConfigDocument EMPTY = PatternIndexConfigDocument.create().build();
 
     private final String analyzer;
@@ -80,7 +83,8 @@ public final class PatternIndexConfigDocument
         final String path = indexPath.toString();
         for ( final PathIndexConfig pathIndexConfig : pathIndexConfigs )
         {
-            if ( GlobPatternMatcher.match( pathIndexConfig.getIndexPath().toString(), path, "." ) )
+            final String pattern = pathIndexConfig.getIndexPath().toString();
+            if ( GLOB_CHARACTERS.matchesAnyOf( pattern ) && GlobPatternMatcher.match( pattern, path, "." ) )
             {
                 return pathIndexConfig.getIndexConfig();
             }

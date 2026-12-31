@@ -38,11 +38,15 @@ public interface NodeStorageService
 
     void push( NodeBranchEntry entry, InternalContext context );
 
+    void pushAll( Collection<NodeBranchEntry> entries, InternalContext context );
+
     NodeCommitEntry commit( NodeCommitEntry entry, NodeVersionIds versionIds, InternalContext context );
 
     Attributes changeAttributes( NodeVersionId versionId, Attributes attributes, Set<String> removeAttributes, InternalContext context );
 
     Node get( NodeId nodeId, InternalContext context );
+
+    Node get( NodeBranchEntry nodeBranchEntry, InternalContext context );
 
     NodeVersionData getNodeVersionData( NodeId nodeId, InternalContext context );
 
@@ -61,6 +65,8 @@ public interface NodeStorageService
     NodeBranchEntry getNodeBranchEntry( NodeId nodeId, InternalContext context );
 
     NodeBranchEntry getNodeBranchEntry( NodePath nodePath, InternalContext context );
+
+    NodeBranchEntries getNodeBranchEntriesByPaths( NodePaths nodePaths, InternalContext context );
 
     NodeBranchEntries getNodeBranchEntries( NodeIds nodeIds, InternalContext context );
 

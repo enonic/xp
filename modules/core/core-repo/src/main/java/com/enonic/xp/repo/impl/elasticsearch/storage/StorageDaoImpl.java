@@ -2,12 +2,16 @@ package com.enonic.xp.repo.impl.elasticsearch.storage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import org.elasticsearch.action.ActionFuture;
-import org.elasticsearch.action.delete.DeleteAction;
-import org.elasticsearch.action.delete.DeleteRequestBuilder;
+import org.elasticsearch.action.bulk.BulkItemResponse;
+import org.elasticsearch.action.bulk.BulkRequest;
+import org.elasticsearch.action.bulk.BulkResponse;
+import org.elasticsearch.action.delete.DeleteRequest;
 import org.elasticsearch.action.get.GetRequest;
 import org.elasticsearch.action.get.GetResponse;
 import org.elasticsearch.action.get.MultiGetAction;
@@ -22,6 +26,9 @@ import org.elasticsearch.search.fetch.source.FetchSourceContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
+
+import com.google.common.base.Throwables;
+import com.google.common.collect.Lists;
 
 import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.repo.impl.SearchPreference;
@@ -45,6 +52,8 @@ public class StorageDaoImpl
     implements StorageDao
 {
     private static final long DEFAULT_STORE_TIMEOUT_SECONDS = 10;
+
+    private static final int DELETE_BATCH_SIZE = 1_000;
 
     private Client client;
 
@@ -85,60 +94,100 @@ public class StorageDaoImpl
         }
     }
 
-    @Override
-    public void store( final IndexStoreRequest request )
+    private void executeBulk( final Callable<BulkRequest> bulkRequest, final long timeoutSeconds,
+                              final BiFunction<Integer, Throwable, RuntimeException> failure )
     {
-        final String id = request.doc().id();
+        final BulkResponse response;
         try
         {
-            final IndexRequest req = Requests.indexRequest()
-                .id( id )
-                .index( request.indexName() )
-                .type( request.indexTypeName() )
-                .source( XContentBuilderFactory.create( request.doc() ) );
-            this.client.index( req ).actionGet( DEFAULT_STORE_TIMEOUT_SECONDS, TimeUnit.SECONDS );
-        }
-        catch ( ClusterBlockException e )
-        {
-            throw new NodeStorageException( "Cannot store node " + id + ", Repository in 'READ-ONLY mode'" );
+            response = this.client.bulk( bulkRequest.call() ).actionGet( timeoutSeconds, TimeUnit.SECONDS );
         }
         catch ( Exception e )
         {
-            final String msg =
-                "Failed to store document with id [" + id + "] in index [" + request.indexName() + "] branch " + request.indexTypeName();
-
-            throw new IndexException( msg, e );
+            throw failure.apply( 0, e );
         }
+
+        for ( final BulkItemResponse item : response )
+        {
+            if ( item.isFailed() )
+            {
+                throw failure.apply( item.getItemId(), item.getFailure().getCause() );
+            }
+        }
+    }
+
+    @Override
+    public void store( final IndexStoreRequest request )
+    {
+        try
+        {
+            this.client.index( createIndexRequest( request ) ).actionGet( DEFAULT_STORE_TIMEOUT_SECONDS, TimeUnit.SECONDS );
+        }
+        catch ( Exception e )
+        {
+            throw indexFailure( request, e );
+        }
+    }
+
+    @Override
+    public void storeDocuments( final List<IndexStoreRequest> requests )
+    {
+        if ( requests.isEmpty() )
+        {
+            return;
+        }
+
+        executeBulk( () -> {
+            final BulkRequest bulkRequest = new BulkRequest();
+            for ( final IndexStoreRequest request : requests )
+            {
+                bulkRequest.add( createIndexRequest( request ) );
+            }
+            return bulkRequest;
+        }, DEFAULT_STORE_TIMEOUT_SECONDS, ( i, e ) -> indexFailure( requests.get( i ), e ) );
+    }
+
+    private static IndexRequest createIndexRequest( final IndexStoreRequest request )
+        throws Exception
+    {
+        return Requests.indexRequest()
+            .id( request.doc().id() )
+            .index( request.indexName() )
+            .type( request.indexTypeName() )
+            .source( XContentBuilderFactory.create( request.doc() ) );
+    }
+
+    private static RuntimeException indexFailure( final IndexStoreRequest request, final Throwable cause )
+    {
+        final String id = request.doc().id();
+        return cause instanceof ClusterBlockException
+            ? new NodeStorageException( "Cannot store node " + id + ", Repository in 'READ-ONLY mode'" )
+            : (IndexException) new IndexException(
+                "Failed to store document with id [" + id + "] in index [" + request.indexName() + "] branch " +
+                    request.indexTypeName() ).initCause( cause );
     }
 
     @Override
     public void delete( final DeleteRequests requests )
     {
-        final StorageSource settings = requests.getSettings();
+        final String index = requests.getSettings().getStorageName().getName();
+        final String type = requests.getSettings().getStorageType().getName();
 
-        for ( final RoutableId id : requests.getIds() )
+        for ( final List<RoutableId> ids : Lists.partition( requests.getIds(), DELETE_BATCH_SIZE ) )
         {
-            try
-            {
-                final org.elasticsearch.action.delete.DeleteRequest request =
-                    new DeleteRequestBuilder( this.client, DeleteAction.INSTANCE ).setIndex( settings.getStorageName().getName() )
-                        .setType( settings.getStorageType().getName() )
-                        .setRefresh( requests.isForceRefresh() )
-                        .setId( id.id )
-                        .setRouting( id.routing )
-                        .request();
-
-                this.client.delete( request ).actionGet( requests.getTimeout(), TimeUnit.SECONDS );
-            }
-            catch ( ClusterBlockException e )
-            {
-                throw new NodeStorageException( "Cannot delete node " + id + ", Repository in 'READ-ONLY mode'" );
-            }
-            catch ( Exception e )
-            {
-                throw new NodeStorageException( "Cannot delete node " + id, e );
-            }
+            executeBulk( () -> {
+                final BulkRequest bulkRequest = new BulkRequest().refresh( requests.isForceRefresh() );
+                ids.forEach( id -> bulkRequest.add( new DeleteRequest( index, type, id.id ).routing( id.routing ) ) );
+                return bulkRequest;
+            }, requests.getTimeout(), ( i, e ) -> deleteFailure( ids.get( i ), e ) );
         }
+    }
+
+    private static NodeStorageException deleteFailure( final RoutableId id, final Throwable cause )
+    {
+        return cause instanceof ClusterBlockException
+            ? new NodeStorageException( "Cannot delete node " + id.id + ", Repository in 'READ-ONLY mode'" )
+            : new NodeStorageException( "Cannot delete node " + id.id, cause );
     }
 
     @Override
@@ -193,6 +242,12 @@ public class StorageDaoImpl
         for ( int i = 0; i < multiGetItemResponses.length; i++ )
         {
             MultiGetItemResponse multiGetItemResponse = multiGetItemResponses[i];
+            if ( multiGetItemResponse.isFailed() )
+            {
+                final Throwable failure = multiGetItemResponse.getFailure().getFailure();
+                Throwables.throwIfUnchecked( failure );
+                throw new NodeStorageException( "Cannot get node " + multiGetItemResponse.getId(), failure );
+            }
             result.add( GetResultFactory.create( multiGetItemResponse.getResponse(), requests.getRequests().get( i ).getReturnFields() ) );
         }
         return result;

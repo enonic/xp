@@ -1,8 +1,17 @@
 package com.enonic.xp.repo.impl.branch.storage;
 
-import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -14,6 +23,7 @@ import org.osgi.service.component.annotations.Reference;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.google.common.collect.Iterables;
 
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.branch.Branches;
@@ -21,16 +31,20 @@ import com.enonic.xp.data.ValueFactory;
 import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
 import com.enonic.xp.query.filter.ValueFilter;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
 import com.enonic.xp.repo.impl.ReturnFields;
+import com.enonic.xp.repo.impl.SearchPreference;
 import com.enonic.xp.repo.impl.SingleRepoStorageSource;
 import com.enonic.xp.repo.impl.StorageSource;
 import com.enonic.xp.repo.impl.branch.BranchService;
 import com.enonic.xp.repo.impl.branch.search.NodeBranchQuery;
+import com.enonic.xp.repo.impl.branch.search.NodeBranchQueryResultFactory;
 import com.enonic.xp.repo.impl.cache.BranchPath;
+import com.enonic.xp.repo.impl.search.NodeSearchService;
 import com.enonic.xp.repo.impl.search.SearchDao;
 import com.enonic.xp.repo.impl.search.SearchRequest;
 import com.enonic.xp.repo.impl.search.result.SearchResult;
@@ -49,8 +63,9 @@ public class BranchServiceImpl
 {
     private static final ReturnFields BRANCH_RETURN_FIELDS = ReturnFields.from( BranchIndexPath.entryFields() );
 
-    private final Cache<BranchPath, NodeBranchEntry> cache =
-        Caffeine.newBuilder().maximumSize( 100000 ).expireAfterWrite( Duration.ofMinutes( 10 ) ).build();
+    private static final int PATHS_BATCH_SIZE = 1_000;
+
+    private final Cache<BranchPath, NodeId> cache = Caffeine.newBuilder().maximumSize( 100000 ).build();
 
     private final StorageDao storageDao;
 
@@ -71,7 +86,7 @@ public class BranchServiceImpl
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             this.storageDao.store( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
-            return nodeBranchEntry;
+            return nodeBranchEntry.getNodeId();
         } );
     }
 
@@ -81,14 +96,17 @@ public class BranchServiceImpl
         final RepositoryId repositoryId = context.getRepositoryId();
         final Branch branch = context.getBranch();
 
+        final InternalContext primaryContext = InternalContext.create( context ).searchPreference( SearchPreference.PRIMARY ).build();
+
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
-            if ( inCache != null && !inCache.getNodeId().equals( nodeBranchEntry.getNodeId() ) )
+            if ( inCache != null && !inCache.equals( nodeBranchEntry.getNodeId() ) &&
+                getAtPath( inCache, cK.getPath(), primaryContext ).isPresent() )
             {
                 throw new NodeAlreadyExistAtPathException( nodeBranchEntry.getNodePath(), repositoryId, branch );
             }
 
             this.storageDao.store( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
-            return nodeBranchEntry;
+            return nodeBranchEntry.getNodeId();
         } );
     }
 
@@ -100,12 +118,15 @@ public class BranchServiceImpl
 
         try
         {
-            storageDao.delete( DeleteRequests.create()
-                                   .ids( entries.stream()
-                                             .map( entry -> BranchDocumentId.asRoutableId( entry.getNodeId(), branch ) )
-                                             .collect( Collectors.toList() ) )
-                                   .settings( createStorageSettings( repositoryId ) )
-                                   .build() );
+            for ( final List<NodeBranchEntry> level : groupByDepth( entries ).descendingMap().values() )
+            {
+                storageDao.delete( DeleteRequests.create()
+                                       .ids( level.stream()
+                                                 .map( entry -> BranchDocumentId.asRoutableId( entry.getNodeId(), branch ) )
+                                                 .toList() )
+                                       .settings( createStorageSettings( repositoryId ) )
+                                       .build() );
+            }
         }
         finally
         {
@@ -201,43 +222,123 @@ public class BranchServiceImpl
         final Branch branch = context.getBranch();
         final BranchPath cacheKey = new BranchPath( repositoryId, branch, nodePath );
 
-        return cache.asMap().compute( cacheKey, ( cK, inCache ) -> {
+        final NodeId cachedNodeId = cache.getIfPresent( cacheKey );
+        if ( cachedNodeId != null )
+        {
+            final Optional<NodeBranchEntry> cachedNode = getAtPath( cachedNodeId, nodePath, context );
+            if ( cachedNode.isPresent() )
+            {
+                return cachedNode.get();
+            }
+        }
+
+        final AtomicReference<NodeBranchEntry> found = new AtomicReference<>();
+        cache.asMap().compute( cacheKey, ( cK, inCache ) -> {
             if ( inCache != null )
             {
-                final NodeBranchEntry nodeBranchEntry = doGetById( inCache.getNodeId(), context );
-                if ( nodeBranchEntry != null && nodeBranchEntry.getNodePath().equals( nodePath ) )
+                final Optional<NodeBranchEntry> cachedNode = getAtPath( inCache, nodePath, context );
+                if ( cachedNode.isPresent() )
                 {
-                    return nodeBranchEntry;
+                    found.set( cachedNode.get() );
+                    return inCache;
                 }
             }
 
             storageDao.refresh( StoreStorageName.from( repositoryId ) );
 
-            final NodeBranchQuery query = NodeBranchQuery.create()
-                .addQueryFilter( ValueFilter.create()
-                                     .fieldName( BranchIndexPath.PATH.getPath() )
-                                     .addValue( ValueFactory.newString( nodePath.toString() ) )
-                                     .build() )
-                .addQueryFilter( ValueFilter.create()
-                                     .fieldName( BranchIndexPath.BRANCH_NAME.getPath() )
-                                     .addValue( ValueFactory.newString( branch.getValue() ) )
-                                     .build() )
-                .size( 1 )
-                .build();
-
-            final SearchResult result = this.searchDao.search( SearchRequest.create()
-                                                                   .searchSource( SingleRepoStorageSource.create( repositoryId,
-                                                                                                                  StaticStorageType.BRANCH ) )
-                                                                   .returnFields( BRANCH_RETURN_FIELDS )
-                                                                   .query( query )
-                                                                   .searchPreference( context.getSearchPreference() )
-                                                                   .build() );
+            final SearchResult result = searchByPaths( List.of( nodePath ), 1, context );
             if ( result.isEmpty() )
             {
                 return null;
             }
-            return NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() );
+            final NodeBranchEntry nodeBranchEntry = NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() );
+            found.set( nodeBranchEntry );
+            return nodeBranchEntry.getNodeId();
         } );
+        return found.get();
+    }
+
+    private Optional<NodeBranchEntry> getAtPath( final NodeId nodeId, final NodePath nodePath, final InternalContext context )
+    {
+        return Optional.ofNullable( doGetById( nodeId, context ) ).filter( entry -> entry.getNodePath().equals( nodePath ) );
+    }
+
+    @Override
+    public NodeBranchEntries getByPaths( final NodePaths nodePaths, final InternalContext context )
+    {
+        final NodeBranchEntries.Builder result = NodeBranchEntries.create();
+        final Set<NodePath> unresolved = new LinkedHashSet<>( nodePaths.getSet() );
+
+        final Map<NodePath, NodeId> cachedIds = getCachedIds( nodePaths, context );
+        if ( !cachedIds.isEmpty() )
+        {
+            get( cachedIds.values(), context ).stream()
+                .filter( entry -> unresolved.remove( entry.getNodePath() ) )
+                .forEach( result::add );
+        }
+
+        final List<NodePath> readSeparately = new ArrayList<>( unresolved.stream().filter( cachedIds::containsKey ).toList() );
+        readSeparately.forEach( unresolved::remove );
+        if ( unresolved.size() == 1 )
+        {
+            readSeparately.addAll( unresolved );
+            unresolved.clear();
+        }
+        readSeparately.stream().map( nodePath -> get( nodePath, context ) ).filter( Objects::nonNull ).forEach( result::add );
+
+        if ( !unresolved.isEmpty() )
+        {
+            storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+            Iterables.partition( unresolved, PATHS_BATCH_SIZE ).forEach( batch -> searchAllByPaths( batch, context ).forEach( result::add ) );
+        }
+
+        return result.build();
+    }
+
+    private Map<NodePath, NodeId> getCachedIds( final NodePaths nodePaths, final InternalContext context )
+    {
+        final Map<NodePath, NodeId> cachedIds = new LinkedHashMap<>();
+        for ( final NodePath nodePath : nodePaths )
+        {
+            final NodeId cached =
+                cache.getIfPresent( new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath ) );
+            if ( cached != null )
+            {
+                cachedIds.put( nodePath, cached );
+            }
+        }
+        return cachedIds;
+    }
+
+    private NodeBranchEntries searchAllByPaths( final List<NodePath> nodePaths, final InternalContext context )
+    {
+        final SearchResult result = searchByPaths( nodePaths, nodePaths.size(), context );
+        return NodeBranchQueryResultFactory.create( result.getTotalHits() > nodePaths.size() ? searchByPaths( nodePaths,
+                                                                                                              NodeSearchService.GET_ALL_SIZE_FLAG,
+                                                                                                              context ) : result );
+    }
+
+    private SearchResult searchByPaths( final Collection<NodePath> nodePaths, final int size, final InternalContext context )
+    {
+        final NodeBranchQuery query = NodeBranchQuery.create()
+            .addQueryFilter( ValueFilter.create()
+                                 .fieldName( BranchIndexPath.PATH.getPath() )
+                                 .addValues( nodePaths.stream().map( NodePath::toString ).toList() )
+                                 .build() )
+            .addQueryFilter( ValueFilter.create()
+                                 .fieldName( BranchIndexPath.BRANCH_NAME.getPath() )
+                                 .addValue( ValueFactory.newString( context.getBranch().getValue() ) )
+                                 .build() )
+            .size( size )
+            .build();
+
+        return this.searchDao.search( SearchRequest.create()
+                                          .searchSource( SingleRepoStorageSource.create( context.getRepositoryId(),
+                                                                                         StaticStorageType.BRANCH ) )
+                                          .returnFields( BRANCH_RETURN_FIELDS )
+                                          .query( query )
+                                          .searchPreference( context.getSearchPreference() )
+                                          .build() );
     }
 
     @Override
@@ -272,6 +373,12 @@ public class BranchServiceImpl
             .stream()
             .map( hit -> Branch.from( hit.getId().substring( hit.getId().lastIndexOf( '_' ) + 1 ) ) )
             .collect( Branches.collector() );
+    }
+
+    private static NavigableMap<Integer, List<NodeBranchEntry>> groupByDepth( final Collection<NodeBranchEntry> entries )
+    {
+        return entries.stream()
+            .collect( Collectors.groupingBy( entry -> entry.getNodePath().getParentPaths().size(), TreeMap::new, Collectors.toList() ) );
     }
 
     private static StorageSource createStorageSettings( final RepositoryId repositoryId )

@@ -4,8 +4,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import org.jspecify.annotations.Nullable;
+
+import com.google.common.collect.Lists;
 
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
@@ -19,6 +25,7 @@ import com.enonic.xp.node.NodeComparison;
 import com.enonic.xp.node.NodeComparisons;
 import com.enonic.xp.node.NodeIds;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
 import com.enonic.xp.node.PushNodeParams;
 import com.enonic.xp.node.PushNodeResult;
 import com.enonic.xp.node.PushNodesListener;
@@ -43,6 +50,8 @@ import static java.util.Objects.requireNonNullElse;
 public class PushNodesCommand
     extends AbstractNodeCommand
 {
+    private static final int BATCH_SIZE = 20;
+
     private final PushNodeParams params;
 
     private final PushNodesListener pushListener;
@@ -88,7 +97,8 @@ public class PushNodesCommand
         }
 
         final NodeIds allIds = allIdsBuilder.build();
-        final NodeComparisons allComparisons = getNodeComparisons( allIds );
+        final NodeComparisons allComparisons =
+            allIds.getSize() == params.getIds().getSize() ? comparisons : getNodeComparisons( allIds );
 
         final NodeBranchEntries nodeBranchEntries = this.nodeStorageService.getNodeBranchEntries( allIds, internalContext );
 
@@ -99,6 +109,8 @@ public class PushNodesCommand
             nodeBranchEntries.stream().sorted( Comparator.comparing( NodeBranchEntry::getNodePath ) ).collect( Collectors.toList() );
 
         pushListener.resolved( list.size() );
+
+        final Map<NodePath, NodeBranchEntry> targetEntries = findTargetEntries( list, allComparisons );
 
         final Set<NodePath> alreadyAdded = new HashSet<>();
         final AuthenticationInfo authInfo = ContextAccessor.current().getAuthInfo();
@@ -134,7 +146,7 @@ public class PushNodesCommand
             }
 
             if ( ( NodeCompareStatus.NEW == compareStatus || NodeCompareStatus.MOVED == compareStatus ) &&
-                targetAlreadyExists( branchEntry.getNodePath(), comparisons ) )
+                targetAlreadyExists( targetEntries.get( branchEntry.getNodePath() ), comparisons ) )
             {
                 builder.add(
                     PushNodeResult.failure( branchEntry.getNodeId(), branchEntry.getNodePath(), PushNodeResult.Reason.ALREADY_EXIST ) );
@@ -142,7 +154,9 @@ public class PushNodesCommand
                 continue;
             }
 
-            if ( !alreadyAdded.contains( branchEntry.getNodePath().getParentPath() ) && !targetParentExists( branchEntry.getNodePath() ) )
+            final NodePath parentPath = branchEntry.getNodePath().getParentPath();
+            if ( !isRootOrChildOfRoot( branchEntry.getNodePath() ) && !alreadyAdded.contains( parentPath ) &&
+                !targetEntries.containsKey( parentPath ) )
             {
                 builder.add(
                     PushNodeResult.failure( branchEntry.getNodeId(), branchEntry.getNodePath(), PushNodeResult.Reason.PARENT_NOT_FOUND ) );
@@ -162,14 +176,17 @@ public class PushNodesCommand
 
         final InternalContext targetContext = InternalContext.create( internalContext ).branch( params.getTarget() ).build();
 
-        for ( SuccessfulPush toPush : toPushEntries )
+        for ( final List<SuccessfulPush> batch : Lists.partition( toPushEntries, BATCH_SIZE ) )
         {
-            this.nodeStorageService.push( toPush.entry, targetContext );
-            if ( toPush.originalPath != null && !toPush.originalPath.equals( toPush.entry.getNodePath() ) )
+            this.nodeStorageService.pushAll( batch.stream().map( SuccessfulPush::entry ).toList(), targetContext );
+            for ( final SuccessfulPush pushed : batch )
             {
-                this.nodeStorageService.invalidatePath( toPush.originalPath, targetContext );
+                if ( pushed.originalPath != null && !pushed.originalPath.equals( pushed.entry.getNodePath() ) )
+                {
+                    this.nodeStorageService.invalidatePath( pushed.originalPath, targetContext );
+                }
+                pushListener.nodesPushed( 1 );
             }
-            pushListener.nodesPushed( 1 );
         }
         refresh( RefreshMode.ALL );
 
@@ -219,31 +236,47 @@ public class PushNodesCommand
         return NodeBranchEntry.fromNodeVersion( stored.version() );
     }
 
-    private boolean targetAlreadyExists( final NodePath nodePath, final NodeComparisons comparisons )
+    private Map<NodePath, NodeBranchEntry> findTargetEntries( final List<NodeBranchEntry> entries, final NodeComparisons comparisons )
     {
-        //Checks if a node exist
-        final NodeBranchEntry parentNodeBranchEntry = targetContext().callWith(
-            () -> this.nodeStorageService.getNodeBranchEntry( nodePath, InternalContext.from( ContextAccessor.current() ) ) );
+        final NodePaths.Builder paths = NodePaths.create();
+        for ( final NodeBranchEntry entry : entries )
+        {
+            final NodeCompareStatus status = comparisons.get( entry.getNodeId() ).getCompareStatus();
+            if ( status == NodeCompareStatus.EQUAL )
+            {
+                continue;
+            }
 
-        //If the node does not exist, returns false
-        if ( parentNodeBranchEntry == null )
+            if ( status == NodeCompareStatus.NEW || status == NodeCompareStatus.MOVED )
+            {
+                paths.addNodePath( entry.getNodePath() );
+            }
+            if ( !isRootOrChildOfRoot( entry.getNodePath() ) )
+            {
+                paths.addNodePath( entry.getNodePath().getParentPath() );
+            }
+        }
+
+        return targetContext().callWith(
+                () -> this.nodeStorageService.getNodeBranchEntriesByPaths( paths.build(), InternalContext.from( ContextAccessor.current() ) ) )
+            .stream()
+            .collect( Collectors.toMap( NodeBranchEntry::getNodePath, Function.identity(), ( first, _ ) -> first ) );
+    }
+
+    private static boolean targetAlreadyExists( final @Nullable NodeBranchEntry existing, final NodeComparisons comparisons )
+    {
+        if ( existing == null )
         {
             return false;
         }
 
-        //Else, if the existing node is being moved during the current push, returns false
-        final NodeComparison nodeComparison = comparisons.get( parentNodeBranchEntry.getNodeId() );
+        final NodeComparison nodeComparison = comparisons.get( existing.getNodeId() );
         return nodeComparison == null || NodeCompareStatus.MOVED != nodeComparison.getCompareStatus();
     }
 
-    private boolean targetParentExists( final NodePath nodePath )
+    private static boolean isRootOrChildOfRoot( final NodePath nodePath )
     {
-        if ( nodePath.isRoot() || nodePath.getParentPath().isRoot() )
-        {
-            return true;
-        }
-
-        return targetContext().callWith( CheckNodeExistsCommand.create( this ).nodePath( nodePath.getParentPath() ).build()::execute );
+        return nodePath.isRoot() || nodePath.getParentPath().isRoot();
     }
 
     private Context targetContext()

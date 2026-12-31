@@ -586,10 +586,9 @@ public class NodeServiceImpl
 
     public Node update( final UpdateNodeParams params )
     {
-        verifyContext();
-
         final PatchNodeResult result = PatchNodeCommand.create()
             .params( convertUpdateParams( params ) )
+            .verifyBranch()
             .binaryService( this.binaryService )
             .indexServiceInternal( this.indexServiceInternal )
             .storageService( this.nodeStorageService )
@@ -613,10 +612,9 @@ public class NodeServiceImpl
     @Override
     public PatchNodeResult patch( final PatchNodeParams params )
     {
-        verifyContext();
-
         final PatchNodeResult result = PatchNodeCommand.create()
             .params( params )
+            .verifyBranch()
             .indexServiceInternal( this.indexServiceInternal )
             .binaryService( this.binaryService )
             .storageService( this.nodeStorageService )

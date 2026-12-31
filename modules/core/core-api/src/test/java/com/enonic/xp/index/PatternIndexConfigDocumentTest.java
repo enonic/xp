@@ -57,6 +57,37 @@ class PatternIndexConfigDocumentTest
     }
 
     @Test
+    void literal_pattern_with_regex_characters_matches_by_prefix()
+    {
+        final PatternIndexConfigDocument config = PatternIndexConfigDocument.create()
+            .add( "a+b.c(d|e", IndexConfig.FULLTEXT )
+            .defaultConfig( IndexConfig.MINIMAL )
+            .build();
+
+        assertEquals( IndexConfig.FULLTEXT, config.getConfigForPath( IndexPath.from( "a+b.c(d|e" ) ) );
+        assertEquals( IndexConfig.FULLTEXT, config.getConfigForPath( IndexPath.from( "a+b.c(d|e.f" ) ) );
+        assertEquals( IndexConfig.MINIMAL, config.getConfigForPath( IndexPath.from( "aab.c" ) ) );
+    }
+
+    @Test
+    void every_glob_construct_matches()
+    {
+        final PatternIndexConfigDocument config = PatternIndexConfigDocument.create()
+            .add( "single.a?c", IndexConfig.FULLTEXT )
+            .add( "class.[ab]x", IndexConfig.PATH )
+            .add( "group.{one,two}", IndexConfig.NGRAM )
+            .add( "escaped.a\\*", IndexConfig.NONE )
+            .defaultConfig( IndexConfig.MINIMAL )
+            .build();
+
+        assertEquals( IndexConfig.FULLTEXT, config.getConfigForPath( IndexPath.from( "single.abc" ) ) );
+        assertEquals( IndexConfig.PATH, config.getConfigForPath( IndexPath.from( "class.bx" ) ) );
+        assertEquals( IndexConfig.NGRAM, config.getConfigForPath( IndexPath.from( "group.two" ) ) );
+        assertEquals( IndexConfig.NONE, config.getConfigForPath( IndexPath.from( "escaped.a*" ) ) );
+        assertEquals( IndexConfig.MINIMAL, config.getConfigForPath( IndexPath.from( "group.three" ) ) );
+    }
+
+    @Test
     void equalsContract()
     {
         EqualsVerifier.forClass( PatternIndexConfigDocument.class ).withIgnoredFields( "pathIndexConfigMap" ).verify();

@@ -1,15 +1,28 @@
 package com.enonic.xp.repo.impl.storage.branch;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+import org.mockito.ArgumentCaptor;
 
 import com.enonic.xp.blob.BlobKey;
 import com.enonic.xp.branch.Branch;
+import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
+import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.repo.impl.InternalContext;
@@ -19,7 +32,9 @@ import com.enonic.xp.repo.impl.branch.storage.BranchIndexPath;
 import com.enonic.xp.repo.impl.branch.storage.BranchServiceImpl;
 import com.enonic.xp.repo.impl.search.SearchDao;
 import com.enonic.xp.repo.impl.search.SearchRequest;
+import com.enonic.xp.repo.impl.search.result.SearchHit;
 import com.enonic.xp.repo.impl.search.result.SearchResult;
+import com.enonic.xp.repo.impl.storage.DeleteRequests;
 import com.enonic.xp.repo.impl.storage.GetByIdRequest;
 import com.enonic.xp.repo.impl.storage.GetResult;
 import com.enonic.xp.repo.impl.storage.StorageDao;
@@ -27,7 +42,18 @@ import com.enonic.xp.repo.impl.storage.StoreRequest;
 import com.enonic.xp.repository.RepositoryId;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class BranchServiceImplTest
 {
@@ -40,8 +66,8 @@ class BranchServiceImplTest
     @BeforeEach
     void setup()
     {
-        this.storageDao = Mockito.mock( StorageDao.class );
-        this.searchDao = Mockito.mock( SearchDao.class );
+        this.storageDao = mock( StorageDao.class );
+        this.searchDao = mock( SearchDao.class );
 
         this.branchService = new BranchServiceImpl( storageDao, searchDao );
     }
@@ -57,7 +83,7 @@ class BranchServiceImplTest
 
         final NodePath path = new NodePath( "/fisk" );
 
-        Mockito.when( this.storageDao.store( Mockito.isA( StoreRequest.class ) ) ).thenReturn( "123_my-branch" );
+        when( this.storageDao.store( isA( StoreRequest.class ) ) ).thenReturn( "123_my-branch" );
 
         this.branchService.store( NodeBranchEntry.create()
                                       .nodeId( NodeId.from( "123" ) )
@@ -71,7 +97,7 @@ class BranchServiceImplTest
                                       .timestamp( Instant.now() )
                                       .build(), context );
 
-        Mockito.when( this.storageDao.getById( Mockito.isA( GetByIdRequest.class ) ) )
+        when( this.storageDao.getById( isA( GetByIdRequest.class ) ) )
             .thenReturn( GetResult.create()
                              .id( "123_my-branch" )
                              .resultFieldValues( ReturnValues.create()
@@ -86,10 +112,298 @@ class BranchServiceImplTest
                                                      .build() )
                              .build() );
 
-        Mockito.when( this.searchDao.search( Mockito.isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().build() );
+        when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
 
         final NodeBranchEntry fetchEntry = this.branchService.get( path, context );
 
         assertNotNull( fetchEntry );
+    }
+
+    @Test
+    void same_path_is_read_concurrently()
+        throws Exception
+    {
+        final InternalContext context = createContext();
+        final NodePath path = new NodePath( "/fisk" );
+        this.branchService.store( createEntry( "123", path ), context );
+
+        final CyclicBarrier bothReading = new CyclicBarrier( 2 );
+        when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenAnswer( invocation -> {
+            bothReading.await( 10, TimeUnit.SECONDS );
+            return createResult( "123", "/fisk" );
+        } );
+
+        try (ExecutorService executor = Executors.newFixedThreadPool( 2 ))
+        {
+            final Future<NodeBranchEntry> first = executor.submit( () -> this.branchService.get( path, context ) );
+            final Future<NodeBranchEntry> second = executor.submit( () -> this.branchService.get( path, context ) );
+
+            assertThat( first.get().getNodeId() ).isEqualTo( NodeId.from( "123" ) );
+            assertThat( second.get().getNodeId() ).isEqualTo( NodeId.from( "123" ) );
+        }
+    }
+
+    @Test
+    void cached_path_of_moved_node_is_searched_again()
+    {
+        final InternalContext context = createContext();
+        final NodePath path = new NodePath( "/fisk" );
+        this.branchService.store( createEntry( "123", path ), context );
+
+        when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenReturn( createResult( "123", "/moved" ) );
+        when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create()
+                                                                                    .hits( List.of( SearchHit.create()
+                                                                                                        .id( "456_my-branch" )
+                                                                                                        .returnValues( createValues( "456",
+                                                                                                                                     "/fisk" ) )
+                                                                                                        .build() ) )
+                                                                                    .totalHits( 1 )
+                                                                                    .build() );
+
+        assertThat( this.branchService.get( path, context ).getNodeId() ).isEqualTo( NodeId.from( "456" ) );
+    }
+
+    @Test
+    void cached_path_of_deleted_node_is_not_found()
+    {
+        final InternalContext context = createContext();
+        final NodePath path = new NodePath( "/fisk" );
+        this.branchService.store( createEntry( "123", path ), context );
+
+        when( this.storageDao.getById( isA( GetByIdRequest.class ) ) ).thenReturn( GetResult.empty() );
+        when( this.searchDao.search( isA( SearchRequest.class ) ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
+
+        assertThat( this.branchService.get( path, context ) ).isNull();
+        verify( this.storageDao ).refresh( any() );
+    }
+
+    @Test
+    void cached_paths_are_read_in_one_request()
+    {
+        final InternalContext context = createContext();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        this.branchService.store( createEntry( "2", new NodePath( "/b" ) ), context );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ), createResult( "2", "/b" ) ) );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).getKeys() ).containsExactly( NodeId.from( "1" ),
+                                                                                                                       NodeId.from( "2" ) );
+        verify( this.storageDao ).getByIds( any() );
+        verifyNoInteractions( this.searchDao );
+    }
+
+    @Test
+    void unknown_paths_are_searched_together()
+    {
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "1", "/a" ) ) );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), createContext() ).getKeys() ).containsExactly(
+            NodeId.from( "1" ) );
+        verify( this.storageDao ).refresh( any() );
+
+        final ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.captor();
+        verify( this.searchDao ).search( captor.capture() );
+        assertThat( captor.getValue().getQuery().getSize() ).isEqualTo( 2 );
+    }
+
+    @Test
+    void all_entries_are_read_when_nodes_share_path()
+    {
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 3, createHit( "1", "/a" ), createHit( "2", "/a" ) ),
+                                                           createSearchResult( 3, createHit( "1", "/a" ), createHit( "2", "/a" ),
+                                                                               createHit( "3", "/b" ) ) );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), createContext() ).getKeys() ).contains(
+            NodeId.from( "3" ) );
+    }
+
+    @Test
+    void outdated_cached_path_is_replaced()
+    {
+        final InternalContext context = createContext();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/moved" ) ) );
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/moved" ) );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "2", "/a" ) ),
+                                                           createSearchResult( 0 ) );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b", "/c" ), context ).getKeys() ).containsExactly(
+            NodeId.from( "2" ) );
+        assertDoesNotThrow( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) );
+    }
+
+    @Test
+    void no_paths()
+    {
+        assertThat( this.branchService.getByPaths( NodePaths.empty(), createContext() ).getSet() ).isEmpty();
+
+        verifyNoInteractions( this.storageDao, this.searchDao );
+    }
+
+    @Test
+    void path_found_by_search_is_cached()
+    {
+        final InternalContext context = createContext();
+        final NodePath path = new NodePath( "/a" );
+        stubStorage().put( "1", "/a" );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "1", "/a" ) ) );
+
+        assertThat( this.branchService.get( path, context ).getNodeId() ).isEqualTo( NodeId.from( "1" ) );
+        assertThat( this.branchService.get( path, context ).getNodeId() ).isEqualTo( NodeId.from( "1" ) );
+        verify( this.searchDao, times( 1 ) ).search( any() );
+    }
+
+    @Test
+    void store_when_other_node_is_at_path()
+    {
+        final InternalContext context = createContext();
+        final Map<String, String> stored = stubStorage();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+
+        assertThatThrownBy( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) ).isInstanceOf(
+            NodeAlreadyExistAtPathException.class );
+        assertThat( stored ).containsOnlyKeys( "1" );
+    }
+
+    @Test
+    void store_when_cached_node_was_removed()
+    {
+        final InternalContext context = createContext();
+        final Map<String, String> stored = stubStorage();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        stored.remove( "1" );
+
+        this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context );
+
+        assertThat( this.branchService.get( new NodePath( "/a" ), context ).getNodeId() ).isEqualTo( NodeId.from( "2" ) );
+    }
+
+    @Test
+    void store_when_cached_node_was_moved()
+    {
+        final InternalContext context = createContext();
+        final Map<String, String> stored = stubStorage();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        stored.put( "1", "/moved" );
+
+        this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context );
+
+        assertThat( this.branchService.get( new NodePath( "/a" ), context ).getNodeId() ).isEqualTo( NodeId.from( "2" ) );
+    }
+
+    @RepeatedTest(20)
+    void simultaneous_stores_at_same_path_have_one_winner()
+        throws Exception
+    {
+        final Map<String, String> stored = stubStorage();
+        final CyclicBarrier start = new CyclicBarrier( 2 );
+
+        try (ExecutorService executor = Executors.newFixedThreadPool( 2 ))
+        {
+            final Future<Boolean> first = executor.submit( tryStore( "1", start ) );
+            final Future<Boolean> second = executor.submit( tryStore( "2", start ) );
+
+            assertThat( List.of( first.get(), second.get() ) ).containsExactlyInAnyOrder( true, false );
+        }
+        assertThat( stored ).hasSize( 1 );
+    }
+
+    @Test
+    void ancestors_stay_when_delete_fails()
+    {
+        final NodeStorageException failure = new NodeStorageException( "failed" );
+        doNothing().doThrow( failure ).when( this.storageDao ).delete( any() );
+
+        assertThatThrownBy( () -> this.branchService.delete(
+            List.of( createEntry( "4", new NodePath( "/a/c" ) ), createEntry( "3", new NodePath( "/a/b/c" ) ),
+                     createEntry( "2", new NodePath( "/a/b" ) ), createEntry( "1", new NodePath( "/a" ) ) ), createContext() ) ).isSameAs( failure );
+
+        final ArgumentCaptor<DeleteRequests> captor = ArgumentCaptor.captor();
+        verify( this.storageDao, times( 2 ) ).delete( captor.capture() );
+        assertThat( captor.getAllValues() ).extracting( requests -> requests.getIds().stream().map( id -> id.routing ).toList() )
+            .containsExactly( List.of( "3" ), List.of( "4", "2" ) );
+    }
+
+    private Callable<Boolean> tryStore( final String nodeId, final CyclicBarrier start )
+    {
+        return () -> {
+            start.await( 10, TimeUnit.SECONDS );
+            try
+            {
+                this.branchService.store( createEntry( nodeId, new NodePath( "/a" ) ), createContext() );
+                return true;
+            }
+            catch ( NodeAlreadyExistAtPathException e )
+            {
+                return false;
+            }
+        };
+    }
+
+    private Map<String, String> stubStorage()
+    {
+        final Map<String, String> stored = new ConcurrentHashMap<>();
+        when( this.storageDao.getById( any() ) ).thenAnswer( invocation -> {
+            final String nodeId = invocation.<GetByIdRequest>getArgument( 0 ).getRouting();
+            final String path = stored.get( nodeId );
+            return path == null ? GetResult.empty() : createResult( nodeId, path );
+        } );
+        when( this.storageDao.store( any( StoreRequest.class ) ) ).thenAnswer( invocation -> {
+            final StoreRequest request = invocation.getArgument( 0 );
+            stored.put( request.getRouting(), "/a" );
+            return request.getId();
+        } );
+        return stored;
+    }
+
+    private static SearchResult createSearchResult( final long totalHits, final SearchHit... hits )
+    {
+        return SearchResult.create().hits( List.of( hits ) ).totalHits( totalHits ).build();
+    }
+
+    private static SearchHit createHit( final String id, final String path )
+    {
+        return SearchHit.create().id( id + "_my-branch" ).returnValues( createValues( id, path ) ).build();
+    }
+
+    private static InternalContext createContext()
+    {
+        return InternalContext.create()
+            .branch( Branch.from( "my-branch" ) )
+            .repositoryId( RepositoryId.from( "my-repo" ) )
+            .principalsKeys( AuthenticationInfo.unAuthenticated().getPrincipals() )
+            .build();
+    }
+
+    private static NodeBranchEntry createEntry( final String id, final NodePath path )
+    {
+        return NodeBranchEntry.create()
+            .nodeId( NodeId.from( id ) )
+            .nodePath( path )
+            .nodeVersionId( NodeVersionId.from( "nodeversionid" ) )
+            .nodeVersionKey( NodeVersionKey.create()
+                                 .nodeBlobKey( BlobKey.from( "nodeBlobKey" ) )
+                                 .indexConfigBlobKey( BlobKey.from( "indexConfigBlobKey" ) )
+                                 .accessControlBlobKey( BlobKey.from( "accessControlBlobKey" ) )
+                                 .build() )
+            .timestamp( Instant.now() )
+            .build();
+    }
+
+    private static GetResult createResult( final String id, final String path )
+    {
+        return GetResult.create().id( id + "_my-branch" ).resultFieldValues( createValues( id, path ) ).build();
+    }
+
+    private static ReturnValues createValues( final String id, final String path )
+    {
+        return ReturnValues.create()
+            .add( BranchIndexPath.PATH.getPath(), path )
+            .add( BranchIndexPath.VERSION_ID.getPath(), "nodeversionid" )
+            .add( BranchIndexPath.NODE_BLOB_KEY.getPath(), "nodeBlobKey" )
+            .add( BranchIndexPath.INDEX_CONFIG_BLOB_KEY.getPath(), "indexConfigBlobKey" )
+            .add( BranchIndexPath.ACCESS_CONTROL_BLOB_KEY.getPath(), "accessControlBlobKey" )
+            .add( BranchIndexPath.NODE_ID.getPath(), id )
+            .add( BranchIndexPath.TIMESTAMP.getPath(), Instant.now().toString() )
+            .build();
     }
 }

@@ -1,8 +1,11 @@
 package com.enonic.xp.repo.impl.storage;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -106,10 +109,35 @@ public class NodeStorageServiceImpl
     @Override
     public void push( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
     {
-        final IndexDocument document =
-            NodeStoreDocumentFactory.from( this.nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context ), nodeBranchEntry );
+        final IndexDocument document = createIndexDocument( nodeBranchEntry, context );
         this.branchService.push( nodeBranchEntry, context );
         this.indexDataService.store( document, context );
+    }
+
+    @Override
+    public void pushAll( final Collection<NodeBranchEntry> nodeBranchEntries, final InternalContext context )
+    {
+        final Map<NodeBranchEntry, IndexDocument> documents = new LinkedHashMap<>();
+        nodeBranchEntries.forEach( entry -> documents.put( entry, createIndexDocument( entry, context ) ) );
+
+        final List<IndexDocument> pushed = new ArrayList<>();
+        try
+        {
+            documents.forEach( ( entry, document ) -> {
+                this.branchService.push( entry, context );
+                pushed.add( document );
+            } );
+        }
+        finally
+        {
+            this.indexDataService.storeAll( pushed, context );
+        }
+    }
+
+    private IndexDocument createIndexDocument( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
+    {
+        return NodeStoreDocumentFactory.from( this.nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context ),
+                                              nodeBranchEntry );
     }
 
     @Override
@@ -225,8 +253,13 @@ public class NodeStorageServiceImpl
             return null;
         }
 
-        final NodeStoreVersion nodeVersion = nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context );
+        return get( nodeBranchEntry, context );
+    }
 
+    @Override
+    public Node get( final NodeBranchEntry nodeBranchEntry, final InternalContext context )
+    {
+        final NodeStoreVersion nodeVersion = nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context );
         return canRead( nodeVersion.permissions(), context ) ? NodeFactory.create( nodeVersion, nodeBranchEntry ) : null;
     }
 
@@ -262,9 +295,7 @@ public class NodeStorageServiceImpl
             return null;
         }
 
-        final NodeStoreVersion nodeVersion = nodeVersionService.get( nodeBranchEntry.getNodeVersionKey(), context );
-
-        return canRead( nodeVersion.permissions(), context ) ? NodeFactory.create( nodeVersion, nodeBranchEntry ) : null;
+        return get( nodeBranchEntry, context );
     }
 
     @Override
@@ -358,6 +389,12 @@ public class NodeStorageServiceImpl
     public NodeBranchEntry getNodeBranchEntry( final NodePath nodePath, final InternalContext context )
     {
         return this.branchService.get( nodePath, context );
+    }
+
+    @Override
+    public NodeBranchEntries getNodeBranchEntriesByPaths( final NodePaths nodePaths, final InternalContext context )
+    {
+        return this.branchService.getByPaths( nodePaths, context );
     }
 
     @Override

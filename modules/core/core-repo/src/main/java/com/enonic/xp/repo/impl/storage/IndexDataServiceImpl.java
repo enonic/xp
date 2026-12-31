@@ -66,8 +66,19 @@ public class IndexDataServiceImpl
     @Override
     public void store( final IndexDocument indexDocument, final InternalContext context )
     {
-        this.storageDao.store( new IndexStoreRequest( indexDocument, context.getBranch().getValue(),
-                                                      IndexNameResolver.resolveSearchIndexName( context.getRepositoryId() ) ) );
+        this.storageDao.store( createStoreRequest( indexDocument, context ) );
+    }
+
+    @Override
+    public void storeAll( final Collection<IndexDocument> indexDocuments, final InternalContext context )
+    {
+        this.storageDao.storeDocuments( indexDocuments.stream().map( document -> createStoreRequest( document, context ) ).toList() );
+    }
+
+    private static IndexStoreRequest createStoreRequest( final IndexDocument indexDocument, final InternalContext context )
+    {
+        return new IndexStoreRequest( indexDocument, context.getBranch().getValue(),
+                                      IndexNameResolver.resolveSearchIndexName( context.getRepositoryId() ) );
     }
 
 }

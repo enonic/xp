@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import com.enonic.xp.branch.Branches;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
@@ -28,6 +29,8 @@ public interface BranchService
     NodeBranchEntries get( Iterable<NodeId> nodeIds, InternalContext context );
 
     NodeBranchEntry get( NodePath nodePath, InternalContext context );
+
+    NodeBranchEntries getByPaths( NodePaths nodePaths, InternalContext context );
 
     void evictPath( NodePath nodePath, InternalContext context );
 
