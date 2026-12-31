@@ -275,6 +275,35 @@ class NodeVersionServiceImplTest
     }
 
     @Test
+    void getVersionWithManyPropertiesCached()
+        throws Exception
+    {
+        this.nodeDao = new NodeVersionServiceImpl( BLOB_STORE, new RepoConfiguration( Map.of( "cache.capacity", "10kb" ) ) );
+
+        final PropertyTree data = new PropertyTree();
+        for ( int i = 0; i < 50; i++ )
+        {
+            data.addString( "manyProperties" + i, "value" + i );
+        }
+
+        final NodeStoreVersion nodeVersion = NodeStoreVersion.create()
+            .nodeType( NodeType.DEFAULT_NODE_COLLECTION )
+            .id( new NodeId() )
+            .childOrder( ChildOrder.defaultOrder() )
+            .data( data )
+            .indexConfigDocument( PatternIndexConfigDocument.create().defaultConfig( IndexConfig.BY_TYPE ).build() )
+            .build();
+
+        final NodeVersionKey nodeVersionKey = executeInContext( () -> nodeDao.store( nodeVersion, createInternalContext() ) );
+        executeInContext( () -> nodeDao.get( nodeVersionKey, createInternalContext() ) );
+
+        corruptBlob( nodeVersionKey );
+
+        final NodeStoreVersion returnedNodeVersion = executeInContext( () -> nodeDao.get( nodeVersionKey, createInternalContext() ) );
+        assertEquals( nodeVersion.data(), returnedNodeVersion.data() );
+    }
+
+    @Test
     void getVersionTooHeavyToCache()
         throws Exception
     {

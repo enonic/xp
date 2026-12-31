@@ -19,7 +19,7 @@ public abstract class ImmutableProperty
 
     private ImmutableProperty( final String name )
     {
-        this.name = name;
+        this.name = name.intern();
     }
 
     abstract void addToSet( String name, PropertySet set );
