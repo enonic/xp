@@ -1,8 +1,6 @@
 package com.enonic.xp.repo.impl.node.dao;
 
-import java.io.FilterInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,6 +37,8 @@ import com.enonic.xp.security.acl.AccessControlList;
 public class NodeVersionServiceImpl
     implements NodeVersionService
 {
+    private static final int HEAP_BYTES_PER_JSON_BYTE = 2;
+
     private final BlobStore blobStore;
 
     private final BoundedCache<ImmutableNodeVersion> nodeDataCache;
@@ -177,89 +177,11 @@ public class NodeVersionServiceImpl
         }
         try
         {
-            final WeighingByteSource bytes = new WeighingByteSource( blobRecord.getBytes() );
-            final T value = deserializer.apply( bytes );
-            return new WithWeight<>( value, bytes.weight() );
+            return new WithWeight<>( deserializer.apply( blobRecord.getBytes() ), blobRecord.getLength() * HEAP_BYTES_PER_JSON_BYTE );
         }
         catch ( IOException e )
         {
             throw new UncheckedIOException( e );
-        }
-    }
-
-    private static final class WeighingByteSource
-        extends ByteSource
-    {
-        // Memory model of a deserialized JSON blob: an object turns into headers and
-        // field pointers, an array into a list with a backing array, a string into a
-        // java.lang.String with its own backing array (two quotes per string), while
-        // the character data is retained roughly byte-for-byte.
-        private static final int CONTAINER_WEIGHT = 64;
-
-        private static final int QUOTE_WEIGHT = 24;
-
-        private final ByteSource source;
-
-        private long weight;
-
-        WeighingByteSource( final ByteSource source )
-        {
-            this.source = source;
-        }
-
-        long weight()
-        {
-            return weight;
-        }
-
-        @Override
-        public InputStream openStream()
-            throws IOException
-        {
-            weight = 0;
-            return new FilterInputStream( source.openStream() )
-            {
-                @Override
-                public int read()
-                    throws IOException
-                {
-                    final int b = in.read();
-                    if ( b != -1 )
-                    {
-                        weight += 1 + weightOf( (byte) b );
-                    }
-                    return b;
-                }
-
-                @Override
-                public int read( final byte[] b, final int off, final int len )
-                    throws IOException
-                {
-                    final int n = in.read( b, off, len );
-                    for ( int i = off, end = off + n; i < end; i++ )
-                    {
-                        weight += weightOf( b[i] );
-                    }
-                    if ( n > 0 )
-                    {
-                        weight += n;
-                    }
-                    return n;
-                }
-            };
-        }
-
-        private static int weightOf( final byte b )
-        {
-            if ( b == '{' || b == '[' )
-            {
-                return CONTAINER_WEIGHT;
-            }
-            else if ( b == '"' )
-            {
-                return QUOTE_WEIGHT;
-            }
-            return 0;
         }
     }
 
