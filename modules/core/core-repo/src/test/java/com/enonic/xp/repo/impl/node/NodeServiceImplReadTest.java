@@ -53,7 +53,7 @@ class NodeServiceImplReadTest
     private static final Node NODE =
         Node.create().id( ID ).name( "my-node" ).parentPath( NodePath.ROOT ).childOrder( ChildOrder.path() ).timestamp( Instant.EPOCH ).build();
 
-    private static final NodeQuery QUERY = NodeQuery.create().build();
+    private static final NodeQuery QUERY = NodeQuery.create().parent( NODE.path() ).build();
 
     @Mock
     private IndexServiceInternal indexServiceInternal;
@@ -89,7 +89,9 @@ class NodeServiceImplReadTest
     {
         findByQuery();
 
-        final InOrder inOrder = inOrder( searchService, rootExists );
+        final InOrder inOrder = inOrder( storageService, searchService, rootExists );
+        inOrder.verify( storageService ).existsAsync( eq( NodeId.ROOT ), any() );
+        inOrder.verify( storageService ).get( eq( NODE.path() ), any() );
         inOrder.verify( rootExists ).getAsBoolean();
         inOrder.verify( searchService ).query( any( NodeQuery.class ), any(), any() );
     }
@@ -110,6 +112,8 @@ class NodeServiceImplReadTest
     void parent_left_behind_in_removed_branch()
     {
         when( rootExists.getAsBoolean() ).thenReturn( false );
+        when( storageService.get( eq( NODE.path() ), any() ) ).thenReturn( NODE );
+        when( storageService.get( eq( ID ), any() ) ).thenReturn( NODE );
 
         assertThatThrownBy( this::findByQuery ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByParentPath ).isInstanceOf( BranchNotFoundException.class );
@@ -160,6 +164,18 @@ class NodeServiceImplReadTest
         assertThat( captor.getValue().getParent() ).isEqualTo( NODE.path() );
         assertThat( captor.getValue().getOrderBys() ).containsExactlyElementsOf( ChildOrder.path().getOrderExpressions() );
         verify( storageService, never() ).get( any( NodePath.class ), any() );
+    }
+
+    @Test
+    void order_is_not_inherited_when_no_children_are_requested()
+    {
+        when( storageService.get( eq( ID ), any() ) ).thenReturn( NODE );
+
+        CONTEXT.callWith( () -> nodeService.findByParent( FindNodesByParentParams.create().parentId( ID ).size( 0 ).build() ) );
+
+        final ArgumentCaptor<NodeQuery> captor = ArgumentCaptor.captor();
+        verify( searchService ).query( captor.capture(), any(), any() );
+        assertThat( captor.getValue().getOrderBys() ).isEmpty();
     }
 
     @Test

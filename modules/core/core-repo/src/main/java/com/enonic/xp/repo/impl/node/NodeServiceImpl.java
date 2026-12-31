@@ -371,7 +371,8 @@ public class NodeServiceImpl
             return null;
         }
 
-        final boolean inheritsOrder = isNullOrEmpty( params.getChildOrder() ) && !params.isRecursive() && !params.isCountOnly();
+        final boolean inheritsOrder =
+            isNullOrEmpty( params.getChildOrder() ) && !params.isRecursive() && !params.isCountOnly() && params.getSize() != 0;
         return applyChildOrderOfParent(
             createChildrenQuery( params, parent.path(), inheritsOrder ? parent.getChildOrder() : params.getChildOrder() ) );
     }
