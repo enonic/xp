@@ -1,8 +1,9 @@
 package com.enonic.xp.repo.impl.branch.storage;
 
-import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -24,6 +25,7 @@ import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
 import com.enonic.xp.repo.impl.ReturnFields;
+import com.enonic.xp.repo.impl.SearchPreference;
 import com.enonic.xp.repo.impl.SingleRepoStorageSource;
 import com.enonic.xp.repo.impl.StorageSource;
 import com.enonic.xp.repo.impl.branch.BranchService;
@@ -47,8 +49,7 @@ public class BranchServiceImpl
 {
     private static final ReturnFields BRANCH_RETURN_FIELDS = ReturnFields.from( BranchIndexPath.entryFields() );
 
-    private final Cache<BranchPath, NodeBranchEntry> cache =
-        Caffeine.newBuilder().maximumSize( 100000 ).expireAfterWrite( Duration.ofMinutes( 10 ) ).build();
+    private final Cache<BranchPath, NodeId> cache = Caffeine.newBuilder().maximumSize( 100000 ).build();
 
     private final StorageDao storageDao;
 
@@ -69,7 +70,7 @@ public class BranchServiceImpl
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             this.storageDao.store( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
-            return nodeBranchEntry;
+            return nodeBranchEntry.getNodeId();
         } );
     }
 
@@ -79,14 +80,17 @@ public class BranchServiceImpl
         final RepositoryId repositoryId = context.getRepositoryId();
         final Branch branch = context.getBranch();
 
+        final InternalContext primaryContext = InternalContext.create( context ).searchPreference( SearchPreference.PRIMARY ).build();
+
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
-            if ( inCache != null && !inCache.getNodeId().equals( nodeBranchEntry.getNodeId() ) )
+            if ( inCache != null && !inCache.equals( nodeBranchEntry.getNodeId() ) &&
+                getAtPath( inCache, cK.getPath(), primaryContext ).isPresent() )
             {
                 throw new NodeAlreadyExistAtPathException( nodeBranchEntry.getNodePath(), repositoryId, branch );
             }
 
             this.storageDao.store( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
-            return nodeBranchEntry;
+            return nodeBranchEntry.getNodeId();
         } );
     }
 
@@ -192,13 +196,25 @@ public class BranchServiceImpl
         final Branch branch = context.getBranch();
         final BranchPath cacheKey = new BranchPath( repositoryId, branch, nodePath );
 
-        return cache.asMap().compute( cacheKey, ( cK, inCache ) -> {
+        final NodeId cachedNodeId = cache.getIfPresent( cacheKey );
+        if ( cachedNodeId != null )
+        {
+            final Optional<NodeBranchEntry> cachedNode = getAtPath( cachedNodeId, nodePath, context );
+            if ( cachedNode.isPresent() )
+            {
+                return cachedNode.get();
+            }
+        }
+
+        final AtomicReference<NodeBranchEntry> found = new AtomicReference<>();
+        cache.asMap().compute( cacheKey, ( cK, inCache ) -> {
             if ( inCache != null )
             {
-                final NodeBranchEntry nodeBranchEntry = doGetById( inCache.getNodeId(), context );
-                if ( nodeBranchEntry != null && nodeBranchEntry.getNodePath().equals( nodePath ) )
+                final Optional<NodeBranchEntry> cachedNode = getAtPath( inCache, nodePath, context );
+                if ( cachedNode.isPresent() )
                 {
-                    return nodeBranchEntry;
+                    found.set( cachedNode.get() );
+                    return inCache;
                 }
             }
 
@@ -227,8 +243,16 @@ public class BranchServiceImpl
             {
                 return null;
             }
-            return NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() );
+            final NodeBranchEntry nodeBranchEntry = NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() );
+            found.set( nodeBranchEntry );
+            return nodeBranchEntry.getNodeId();
         } );
+        return found.get();
+    }
+
+    private Optional<NodeBranchEntry> getAtPath( final NodeId nodeId, final NodePath nodePath, final InternalContext context )
+    {
+        return Optional.ofNullable( doGetById( nodeId, context ) ).filter( entry -> entry.getNodePath().equals( nodePath ) );
     }
 
     @Override
