@@ -68,7 +68,18 @@ public class StorageDaoImpl
         final String id = request.getId();
         try
         {
-            final IndexRequest req = createIndexRequest( request ).refresh( request.isForceRefresh() );
+            final IndexRequest req = Requests.indexRequest()
+                .id( id )
+                .index( storage.getStorageName().getName() )
+                .type( storage.getStorageType().getName() )
+                .source( XContentBuilderFactory.create( request ) )
+                .refresh( request.isForceRefresh() )
+                .routing( request.getRouting() );
+
+            if ( request.getParent() != null )
+            {
+                req.parent( request.getParent() );
+            }
             return this.client.index( req ).actionGet( request.getTimeout(), TimeUnit.SECONDS ).getId();
         }
         catch ( ClusterBlockException e )
@@ -79,24 +90,6 @@ public class StorageDaoImpl
         {
             throw new NodeStorageException( "Cannot store node " + id + " in " + storage, e );
         }
-    }
-
-    @Override
-    public void storeAll( final List<StoreRequest> requests )
-    {
-        if ( requests.isEmpty() )
-        {
-            return;
-        }
-
-        executeBulk( () -> {
-            final BulkRequest bulkRequest = new BulkRequest().refresh( requests.stream().anyMatch( StoreRequest::isForceRefresh ) );
-            for ( final StoreRequest request : requests )
-            {
-                bulkRequest.add( createIndexRequest( request ) );
-            }
-            return bulkRequest;
-        }, requests.stream().mapToInt( StoreRequest::getTimeout ).max().orElseThrow(), ( i, e ) -> storeFailure( requests.get( i ), e ) );
     }
 
     private void executeBulk( final Callable<BulkRequest> bulkRequest, final long timeoutSeconds,
@@ -119,31 +112,6 @@ public class StorageDaoImpl
                 throw failure.apply( item.getItemId(), item.getFailure().getCause() );
             }
         }
-    }
-
-    private static IndexRequest createIndexRequest( final StoreRequest request )
-        throws Exception
-    {
-        final StorageSource storage = request.getStorage();
-        final IndexRequest indexRequest = Requests.indexRequest()
-            .id( request.getId() )
-            .index( storage.getStorageName().getName() )
-            .type( storage.getStorageType().getName() )
-            .source( XContentBuilderFactory.create( request ) )
-            .routing( request.getRouting() );
-
-        if ( request.getParent() != null )
-        {
-            indexRequest.parent( request.getParent() );
-        }
-        return indexRequest;
-    }
-
-    private static NodeStorageException storeFailure( final StoreRequest request, final Throwable cause )
-    {
-        return cause instanceof ClusterBlockException
-            ? new NodeStorageException( "Cannot store node " + request.getId() + ", Repository in 'READ-ONLY mode'" )
-            : new NodeStorageException( "Cannot store node " + request.getId() + " in " + request.getStorage(), cause );
     }
 
     @Override
@@ -216,8 +184,8 @@ public class StorageDaoImpl
     private static NodeStorageException deleteFailure( final RoutableId id, final Throwable cause )
     {
         return cause instanceof ClusterBlockException
-            ? new NodeStorageException( "Cannot delete node " + id + ", Repository in 'READ-ONLY mode'" )
-            : new NodeStorageException( "Cannot delete node " + id, cause );
+            ? new NodeStorageException( "Cannot delete node " + id.id + ", Repository in 'READ-ONLY mode'" )
+            : new NodeStorageException( "Cannot delete node " + id.id, cause );
     }
 
     @Override

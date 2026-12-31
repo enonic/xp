@@ -1,8 +1,10 @@
 package com.enonic.xp.repo.impl.storage;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,7 +98,8 @@ public class NodeStorageServiceImpl
 
         final NodeBranchEntry nodeBranchEntry = NodeBranchEntry.fromNodeVersion( nodeVersion );
 
-        this.branchService.storeWithVersion( nodeVersion, context );
+        this.versionService.store( nodeVersion, context );
+        this.branchService.store( nodeBranchEntry, context );
         this.indexDataService.store( NodeStoreDocumentFactory.from( nodeStoreVersion, nodeBranchEntry ), context );
 
         return new NodeVersionData( Node.create( node ).timestamp( timestamp ).nodeVersionId( nodeVersionId ).build(), nodeVersion );
@@ -113,10 +116,21 @@ public class NodeStorageServiceImpl
     @Override
     public void pushAll( final Collection<NodeBranchEntry> nodeBranchEntries, final InternalContext context )
     {
-        final List<IndexDocument> documents =
-            nodeBranchEntries.stream().map( nodeBranchEntry -> createIndexDocument( nodeBranchEntry, context ) ).toList();
-        this.branchService.pushAll( nodeBranchEntries, context );
-        this.indexDataService.storeAll( documents, context );
+        final Map<NodeBranchEntry, IndexDocument> documents = new LinkedHashMap<>();
+        nodeBranchEntries.forEach( entry -> documents.put( entry, createIndexDocument( entry, context ) ) );
+
+        final List<IndexDocument> pushed = new ArrayList<>();
+        try
+        {
+            documents.forEach( ( entry, document ) -> {
+                this.branchService.push( entry, context );
+                pushed.add( document );
+            } );
+        }
+        finally
+        {
+            this.indexDataService.storeAll( pushed, context );
+        }
     }
 
     private IndexDocument createIndexDocument( final NodeBranchEntry nodeBranchEntry, final InternalContext context )

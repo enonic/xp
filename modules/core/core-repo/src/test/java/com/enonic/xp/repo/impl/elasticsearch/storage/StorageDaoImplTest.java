@@ -13,7 +13,6 @@ import org.elasticsearch.action.delete.DeleteRequest;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
-import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.index.IndexResponse;
 import org.elasticsearch.client.Client;
 import org.elasticsearch.cluster.block.ClusterBlockException;
@@ -38,10 +37,7 @@ import com.enonic.xp.repo.impl.storage.GetByIdsRequest;
 import com.enonic.xp.repo.impl.storage.IndexStoreRequest;
 import com.enonic.xp.repo.impl.storage.RoutableId;
 import com.enonic.xp.repo.impl.storage.StaticStorageType;
-import com.enonic.xp.repo.impl.storage.StorageData;
-import com.enonic.xp.repo.impl.storage.StoreRequest;
 import com.enonic.xp.repo.impl.storage.StoreStorageName;
-import com.enonic.xp.repo.impl.version.VersionIndexPath;
 import com.enonic.xp.repository.IndexException;
 import com.enonic.xp.repository.RepositoryId;
 
@@ -98,39 +94,6 @@ class StorageDaoImplTest
     }
 
     @Test
-    void storeAll_sends_requests_in_order()
-    {
-        bulkReturns( succeeded( 0 ), succeeded( 1 ) );
-
-        storageDao.storeAll( List.of( createStoreRequest( "first" ), createStoreRequest( "second" ) ) );
-
-        final ArgumentCaptor<BulkRequest> captor = ArgumentCaptor.captor();
-        verify( client ).bulk( captor.capture() );
-        assertThat( captor.getValue().requests() ).extracting( request -> ( (IndexRequest) request ).id() )
-            .containsExactly( "first", "second" );
-    }
-
-    @Test
-    void storeAll_nothing()
-    {
-        storageDao.storeAll( List.of() );
-
-        verifyNoInteractions( client );
-    }
-
-    @Test
-    void storeAll_throws_failure_of_item()
-    {
-        final IllegalArgumentException failure = new IllegalArgumentException( "immense term" );
-        bulkReturns( succeeded( 0 ), failed( 1, failure ) );
-
-        assertThatThrownBy( () -> storageDao.storeAll( List.of( createStoreRequest( "first" ), createStoreRequest( "second" ) ) ) )
-            .isInstanceOf( NodeStorageException.class )
-            .hasMessageStartingWith( "Cannot store node second in " )
-            .hasCause( failure );
-    }
-
-    @Test
     void delete_sends_ids_in_order()
     {
         bulkReturns( succeeded( 0 ), succeeded( 1 ) );
@@ -172,7 +135,7 @@ class StorageDaoImplTest
         bulkReturns( succeeded( 0 ), failed( 1, failure ) );
 
         assertThatThrownBy( () -> storageDao.delete( createDeleteRequests( "child", "parent" ) ) ).isInstanceOf(
-            NodeStorageException.class ).hasMessageStartingWith( "Cannot delete node " ).hasCause( failure );
+            NodeStorageException.class ).hasMessage( "Cannot delete node parent" ).hasCause( failure );
     }
 
     @Test
@@ -204,25 +167,6 @@ class StorageDaoImplTest
         verifyNoInteractions( client );
     }
 
-    @Test
-    void storeAll_reports_read_only_repository()
-    {
-        bulkReturns( failed( 0, new ClusterBlockException( ImmutableSet.of( IndexMetaData.INDEX_WRITE_BLOCK ) ) ) );
-
-        assertThatThrownBy( () -> storageDao.storeAll( List.of( createStoreRequest( "first" ) ) ) ).isInstanceOf(
-            NodeStorageException.class ).hasMessage( "Cannot store node first, Repository in 'READ-ONLY mode'" );
-    }
-
-    @Test
-    void storeAll_wraps_failure_of_request()
-    {
-        final IndexNotFoundException failure = new IndexNotFoundException( "storage-my-repo" );
-        when( bulkResponse.actionGet( anyLong(), any() ) ).thenThrow( failure );
-
-        assertThatThrownBy( () -> storageDao.storeAll( List.of( createStoreRequest( "first" ) ) ) ).isInstanceOf(
-            NodeStorageException.class ).hasCause( failure );
-    }
-
     private void bulkReturns( final BulkItemResponse... items )
     {
         when( bulkResponse.actionGet( anyLong(), any() ) ).thenReturn( new BulkResponse( items, 1 ) );
@@ -236,18 +180,6 @@ class StorageDaoImplTest
     private static BulkItemResponse failed( final int index, final Throwable failure )
     {
         return new BulkItemResponse( index, "index", new BulkItemResponse.Failure( "storage-my-repo", "branch", "my-id", failure ) );
-    }
-
-    private static StoreRequest createStoreRequest( final String id )
-    {
-        return StoreRequest.create()
-            .id( id )
-            .storage( StorageSource.create()
-                          .storageName( StoreStorageName.from( RepositoryId.from( "my-repo" ) ) )
-                          .storageType( StaticStorageType.VERSION )
-                          .build() )
-            .data( StorageData.create().add( VersionIndexPath.NODE_ID, id ).build() )
-            .build();
     }
 
     private void itemFailsWith( final Throwable failure )
