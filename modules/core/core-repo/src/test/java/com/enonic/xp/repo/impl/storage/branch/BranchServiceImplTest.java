@@ -290,6 +290,34 @@ class BranchServiceImplTest
         assertThat( this.branchService.get( new NodePath( "/a" ), context ).getNodeId() ).isEqualTo( NodeId.from( "2" ) );
     }
 
+    @Test
+    void store_when_cached_node_was_replaced_by_other_node()
+    {
+        final InternalContext context = createContext();
+        final Map<String, String> stored = stubStorage();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        stored.remove( "1" );
+        stored.put( "2", "/a" );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "2", "/a" ) ) );
+
+        assertThatThrownBy( () -> this.branchService.store( createEntry( "3", new NodePath( "/a" ) ), context ) ).isInstanceOf(
+            NodeAlreadyExistAtPathException.class );
+        assertThat( stored ).containsOnlyKeys( "2" );
+    }
+
+    @Test
+    void store_of_node_that_replaced_cached_node()
+    {
+        final InternalContext context = createContext();
+        final Map<String, String> stored = stubStorage();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        stored.remove( "1" );
+        stored.put( "2", "/a" );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "2", "/a" ) ) );
+
+        assertDoesNotThrow( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) );
+    }
+
     @RepeatedTest(20)
     void simultaneous_stores_at_same_path_have_one_winner()
         throws Exception
@@ -342,6 +370,7 @@ class BranchServiceImplTest
     private Map<String, String> stubStorage()
     {
         final Map<String, String> stored = new ConcurrentHashMap<>();
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 0 ) );
         when( this.storageDao.getById( any() ) ).thenAnswer( invocation -> {
             final String nodeId = invocation.<GetByIdRequest>getArgument( 0 ).getRouting();
             final String path = stored.get( nodeId );

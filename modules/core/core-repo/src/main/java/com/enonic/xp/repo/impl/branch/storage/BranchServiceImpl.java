@@ -100,7 +100,9 @@ public class BranchServiceImpl
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             if ( inCache != null && !inCache.equals( nodeBranchEntry.getNodeId() ) &&
-                getAtPath( inCache, cK.getPath(), primaryContext ).isPresent() )
+                getAtPath( inCache, cK.getPath(), primaryContext ).or( () -> findAtPath( cK.getPath(), primaryContext ) )
+                    .filter( current -> !current.getNodeId().equals( nodeBranchEntry.getNodeId() ) )
+                    .isPresent() )
             {
                 throw new NodeAlreadyExistAtPathException( nodeBranchEntry.getNodePath(), repositoryId, branch );
             }
@@ -244,18 +246,22 @@ public class BranchServiceImpl
                 }
             }
 
-            storageDao.refresh( StoreStorageName.from( repositoryId ) );
-
-            final SearchResult result = searchByPaths( List.of( nodePath ), 1, context );
-            if ( result.isEmpty() )
-            {
-                return null;
-            }
-            final NodeBranchEntry nodeBranchEntry = NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() );
-            found.set( nodeBranchEntry );
-            return nodeBranchEntry.getNodeId();
+            return findAtPath( nodePath, context ).map( nodeBranchEntry -> {
+                found.set( nodeBranchEntry );
+                return nodeBranchEntry.getNodeId();
+            } ).orElse( null );
         } );
         return found.get();
+    }
+
+    private Optional<NodeBranchEntry> findAtPath( final NodePath nodePath, final InternalContext context )
+    {
+        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+
+        final SearchResult result = searchByPaths( List.of( nodePath ), 1, context );
+        return result.isEmpty()
+            ? Optional.empty()
+            : Optional.of( NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() ) );
     }
 
     private Optional<NodeBranchEntry> getAtPath( final NodeId nodeId, final NodePath nodePath, final InternalContext context )
