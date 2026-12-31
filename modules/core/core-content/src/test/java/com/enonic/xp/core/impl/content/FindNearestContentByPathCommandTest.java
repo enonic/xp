@@ -1,5 +1,7 @@
 package com.enonic.xp.core.impl.content;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +23,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+@NullMarked
 @ExtendWith(MockitoExtension.class)
 class FindNearestContentByPathCommandTest
 {
@@ -132,7 +135,7 @@ class FindNearestContentByPathCommandTest
             .thenReturn( ContentFixture.mockContentNode( content ) );
     }
 
-    private Content findNearestSite( final ContentPath path )
+    private @Nullable Content findNearestSite( final ContentPath path )
     {
         return ContextBuilder.create()
             .repositoryId( "com.enonic.cms.default" )
