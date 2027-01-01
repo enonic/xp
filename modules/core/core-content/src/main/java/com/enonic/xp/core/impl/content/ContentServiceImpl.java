@@ -90,6 +90,7 @@ import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.exception.ForbiddenAccessException;
 import com.enonic.xp.media.MediaInfoService;
 import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIndexPath;
 import com.enonic.xp.node.NodePath;
@@ -169,6 +170,11 @@ public class ContentServiceImpl
     @Override
     public Content create( final CreateContentParams params )
     {
+        return NodeCache.uncached( () -> doCreate( params ) );
+    }
+
+    private Content doCreate( final CreateContentParams params )
+    {
         verifyDraftBranch();
 
         final Content content = CreateContentCommand.create()
@@ -211,6 +217,11 @@ public class ContentServiceImpl
 
     @Override
     public Content create( final CreateMediaParams params )
+    {
+        return NodeCache.uncached( () -> doCreate( params ) );
+    }
+
+    private Content doCreate( final CreateMediaParams params )
     {
         verifyDraftBranch();
 
@@ -295,6 +306,11 @@ public class ContentServiceImpl
 
     @Override
     public DeleteContentsResult delete( final DeleteContentParams params )
+    {
+        return NodeCache.uncached( () -> doDelete( params ) );
+    }
+
+    private DeleteContentsResult doDelete( final DeleteContentParams params )
     {
         verifyDraftBranch();
 
@@ -642,6 +658,11 @@ public class ContentServiceImpl
     @Override
     public MoveContentsResult move( final MoveContentParams params )
     {
+        return NodeCache.uncached( () -> doMove( params ) );
+    }
+
+    private MoveContentsResult doMove( final MoveContentParams params )
+    {
         verifyDraftBranch();
 
         final MoveContentsResult result = MoveContentCommand.create( params )
@@ -661,6 +682,11 @@ public class ContentServiceImpl
     @Override
     public ArchiveContentsResult archive( final ArchiveContentParams params )
     {
+        return NodeCache.uncached( () -> doArchive( params ) );
+    }
+
+    private ArchiveContentsResult doArchive( final ArchiveContentParams params )
+    {
         verifyDraftBranch();
 
         final ArchiveContentsResult result = ArchiveContentCommand.create( params )
@@ -677,6 +703,11 @@ public class ContentServiceImpl
 
     @Override
     public RestoreContentsResult restore( final RestoreContentParams params )
+    {
+        return NodeCache.uncached( () -> doRestore( params ) );
+    }
+
+    private RestoreContentsResult doRestore( final RestoreContentParams params )
     {
         verifyDraftBranch();
 

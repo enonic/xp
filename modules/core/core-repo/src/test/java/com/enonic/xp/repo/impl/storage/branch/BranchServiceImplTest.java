@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import com.enonic.xp.blob.BlobKey;
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.node.NodeAlreadyExistAtPathException;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodePaths;
@@ -30,6 +31,7 @@ import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
 import com.enonic.xp.repo.impl.ReturnValues;
+import com.enonic.xp.repo.impl.SearchPreference;
 import com.enonic.xp.repo.impl.branch.storage.BranchIndexPath;
 import com.enonic.xp.repo.impl.branch.storage.BranchServiceImpl;
 import com.enonic.xp.repo.impl.search.SearchDao;
@@ -537,6 +539,251 @@ class BranchServiceImplTest
         assertThat( lookup.get( 10, TimeUnit.SECONDS ).values() )
             .extracting( NodeBranchEntry::getNodeId )
             .containsExactly( NodeId.from( "1" ) );
+    }
+
+    @Test
+    void lookups_are_repeated_without_cache()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ) );
+
+        this.branchService.get( NodeId.from( "1" ), context );
+        this.branchService.get( NodeId.from( "1" ), context );
+
+        verify( this.storageDao, times( 2 ) ).getById( any() );
+    }
+
+    @Test
+    void cached_node_is_looked_up_once()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ) );
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+
+        cached( () -> {
+            assertThat( this.branchService.get( NodeId.from( "1" ), context ).getNodePath() ).isEqualTo( new NodePath( "/a" ) );
+            assertThat( this.branchService.get( new NodePath( "/a" ), context ).getNodeId() ).isEqualTo( NodeId.from( "1" ) );
+            assertThat( this.branchService.get( List.of( NodeId.from( "1" ) ), context ).getSize() ).isEqualTo( 1 );
+            assertThat( this.branchService.getByPaths( NodePaths.from( "/a" ), context ) ).hasSize( 1 );
+        } );
+
+        verify( this.storageDao ).getById( any() );
+        verifyNoInteractions( this.searchDao );
+    }
+
+    @Test
+    void only_unknown_nodes_are_requested_and_order_is_kept()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "2", "/b" ) );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ), createResult( "3", "/c" ) ) );
+
+        cached( () -> {
+            this.branchService.get( NodeId.from( "2" ), context );
+            assertThat( this.branchService.get( List.of( NodeId.from( "1" ), NodeId.from( "2" ), NodeId.from( "3" ) ), context ) ).extracting(
+                NodeBranchEntry::getNodeId ).containsExactly( NodeId.from( "1" ), NodeId.from( "2" ), NodeId.from( "3" ) );
+        } );
+
+        final ArgumentCaptor<GetByIdsRequest> captor = ArgumentCaptor.captor();
+        verify( this.storageDao ).getByIds( captor.capture() );
+        assertThat( captor.getValue().getRequests() ).extracting( GetByIdRequest::getRouting ).containsExactly( "1", "3" );
+    }
+
+    @Test
+    void cached_branch_is_checked_once()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getByIdAsync( any() ) ).thenReturn( () -> createResult( NodeId.ROOT.toString(), "/" ) );
+
+        cached( () -> {
+            assertThat( this.branchService.exists( NodeId.ROOT, context ) ).isTrue();
+            assertThat( this.branchService.exists( NodeId.ROOT, context ) ).isTrue();
+            verify( this.storageDao ).getByIdAsync( any() );
+
+            this.branchService.delete( List.of( createEntry( NodeId.ROOT.toString(), NodePath.ROOT ) ), context );
+            when( this.storageDao.getByIdAsync( any() ) ).thenReturn( GetResult::empty );
+            assertThat( this.branchService.exists( NodeId.ROOT, context ) ).isFalse();
+            assertThat( this.branchService.exists( NodeId.ROOT, context ) ).isFalse();
+        } );
+
+        verify( this.storageDao, times( 3 ) ).getByIdAsync( any() );
+    }
+
+    @Test
+    void missing_node_is_looked_up_once()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( GetResult.empty() );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( GetResult.empty() ) );
+
+        cached( () -> {
+            assertThat( this.branchService.get( NodeId.from( "1" ), context ) ).isNull();
+            assertThat( this.branchService.get( NodeId.from( "1" ), context ) ).isNull();
+            assertThat( this.branchService.get( List.of( NodeId.from( "2" ) ), context ).getSize() ).isZero();
+            assertThat( this.branchService.get( NodeId.from( "2" ), context ) ).isNull();
+        } );
+
+        verify( this.storageDao ).getById( any() );
+    }
+
+    @Test
+    void missing_path_is_searched_once()
+    {
+        final InternalContext context = createContext();
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 0 ) );
+
+        cached( () -> {
+            assertThat( this.branchService.get( new NodePath( "/a" ), context ) ).isNull();
+            assertThat( this.branchService.get( new NodePath( "/a" ), context ) ).isNull();
+            verify( this.searchDao ).search( any() );
+
+            assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b", "/c" ), context ) ).isEmpty();
+            assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b", "/c" ), context ) ).isEmpty();
+        } );
+
+        verify( this.searchDao, times( 2 ) ).search( any() );
+        verify( this.storageDao, times( 2 ) ).refresh( any() );
+    }
+
+    @Test
+    void path_is_not_missing_when_refresh_did_not_succeed()
+    {
+        when( this.storageDao.refresh( any() ) ).thenReturn( false );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 0 ) );
+
+        assertPathsAreSearchedAgain();
+    }
+
+    @Test
+    void path_is_not_missing_when_search_is_incomplete()
+    {
+        when( this.searchDao.search( any() ) ).thenReturn( SearchResult.create().hits( List.of() ).complete( false ).build() );
+
+        assertPathsAreSearchedAgain();
+    }
+
+    private void assertPathsAreSearchedAgain()
+    {
+        final InternalContext context = createContext();
+        cached( () -> {
+            this.branchService.get( new NodePath( "/a" ), context );
+            this.branchService.get( new NodePath( "/a" ), context );
+            this.branchService.getByPaths( NodePaths.from( "/b", "/c" ), context );
+            this.branchService.getByPaths( NodePaths.from( "/b", "/c" ), context );
+        } );
+        verify( this.searchDao, times( 4 ) ).search( any() );
+    }
+
+    @Test
+    void stored_node_is_looked_up_again()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ), createResult( "1", "/b" ), createResult( "1", "/c" ) );
+
+        cached( () -> {
+            this.branchService.get( NodeId.from( "1" ), context );
+            this.branchService.store( createEntry( "1", new NodePath( "/b" ) ), context );
+            assertThat( this.branchService.get( NodeId.from( "1" ), context ).getNodePath() ).isEqualTo( new NodePath( "/b" ) );
+            this.branchService.push( createEntry( "1", new NodePath( "/c" ) ), context );
+            assertThat( this.branchService.get( NodeId.from( "1" ), context ).getNodePath() ).isEqualTo( new NodePath( "/c" ) );
+        } );
+    }
+
+    @Test
+    void node_is_looked_up_again_after_failed_store()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ), createResult( "1", "/b" ) );
+        when( this.storageDao.store( any( StoreRequest.class ) ) ).thenThrow( new NodeStorageException( "failed" ) );
+
+        cached( () -> {
+            this.branchService.get( NodeId.from( "1" ), context );
+            assertThatThrownBy( () -> this.branchService.store( createEntry( "1", new NodePath( "/b" ) ), context ) ).isInstanceOf(
+                NodeStorageException.class );
+            assertThat( this.branchService.get( NodeId.from( "1" ), context ).getNodePath() ).isEqualTo( new NodePath( "/b" ) );
+        } );
+    }
+
+    @Test
+    void deleted_node_is_looked_up_again()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ), GetResult.empty() );
+
+        cached( () -> {
+            final NodeBranchEntry entry = this.branchService.get( NodeId.from( "1" ), context );
+            this.branchService.delete( List.of( entry ), context );
+            assertThat( this.branchService.get( NodeId.from( "1" ), context ) ).isNull();
+        } );
+    }
+
+    @Test
+    void missing_path_is_searched_again_after_any_store_in_branch()
+    {
+        final InternalContext context = createContext();
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 0 ), createSearchResult( 1, createHit( "1", "/i\u0307" ) ) );
+
+        cached( () -> {
+            assertThat( this.branchService.get( new NodePath( "/\u0130" ), context ) ).isNull();
+            this.branchService.store( createEntry( "1", new NodePath( "/i\u0307" ) ), context );
+            assertThat( this.branchService.get( new NodePath( "/\u0130" ), context ).getNodeId() ).isEqualTo( NodeId.from( "1" ) );
+        } );
+    }
+
+    @Test
+    void branches_and_repositories_are_cached_separately()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ) );
+
+        NodeCache.cached( "**", () -> {
+            this.branchService.get( NodeId.from( "1" ), context );
+            this.branchService.get( NodeId.from( "1" ), InternalContext.create( context ).branch( Branch.from( "other" ) ).build() );
+            this.branchService.get( NodeId.from( "1" ),
+                                    InternalContext.create( context ).repositoryId( RepositoryId.from( "other" ) ).build() );
+            return null;
+        } );
+
+        verify( this.storageDao, times( 3 ) ).getById( any() );
+    }
+
+    @Test
+    void primary_lookup_reads_current_data()
+    {
+        final InternalContext context = createContext();
+        final InternalContext primary = InternalContext.create( context ).searchPreference( SearchPreference.PRIMARY ).build();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ) );
+
+        cached( () -> {
+            this.branchService.get( NodeId.from( "1" ), primary );
+            this.branchService.get( NodeId.from( "1" ), context );
+            this.branchService.get( NodeId.from( "1" ), primary );
+        } );
+
+        verify( this.storageDao, times( 3 ) ).getById( any() );
+    }
+
+    @Test
+    void cached_lookups_are_forgotten_when_paths_are_evicted()
+    {
+        final InternalContext context = createContext();
+        when( this.storageDao.getById( any() ) ).thenReturn( createResult( "1", "/a" ) );
+
+        cached( () -> {
+            this.branchService.get( NodeId.from( "1" ), context );
+            this.branchService.evictAllPaths();
+            this.branchService.get( NodeId.from( "1" ), context );
+        } );
+
+        verify( this.storageDao, times( 2 ) ).getById( any() );
+    }
+
+    private static void cached( final Runnable runnable )
+    {
+        NodeCache.cached( "my-repo", () -> {
+            runnable.run();
+            return null;
+        } );
     }
 
     private Callable<Boolean> tryStore( final String nodeId, final CyclicBarrier start )

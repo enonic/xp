@@ -25,6 +25,7 @@ import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.project.ProjectName;
 import com.enonic.xp.repository.RepositoryId;
@@ -52,6 +53,14 @@ public final class ParentContentSynchronizer
 
     @Override
     public void sync( final ContentSyncParams params )
+    {
+        NodeCache.uncached( () -> {
+            syncContents( params );
+            return null;
+        } );
+    }
+
+    private void syncContents( final ContentSyncParams params )
     {
         final Map<NodePath, Context> sourceContexts = initContexts( params.getSourceProject().getRepoId() );
         final Map<NodePath, Context> targetContexts = initContexts( params.getTargetProject().getRepoId() );

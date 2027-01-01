@@ -60,12 +60,10 @@ public final class MoveNodeHandler
         else
         {
             final NodePath targetPath = target.getAsNodePath();
-            final NodePath targetParent = targetPath.getParentPath();
-            final boolean movedToNewParent = !targetParent.equals( node.parentPath() );
 
             return nodeService.move( MoveNodeParams.create()
                                          .nodeId( node.id() )
-                                         .newParentPath( movedToNewParent ? targetParent : null )
+                                         .newParentPath( targetPath.getParentPath() )
                                          .newName( targetPath.getName() )
                                          .build() ).getMovedNodes().getFirst().getNode();
         }

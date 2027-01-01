@@ -1,6 +1,8 @@
 package com.enonic.xp.portal.impl.handler.portal;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import com.enonic.xp.content.ContentId;
 import com.enonic.xp.content.ContentNotFoundException;
 import com.enonic.xp.content.ContentPath;
 import com.enonic.xp.content.ContentService;
+import com.enonic.xp.core.internal.cache.ScopedCache;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.portal.PortalRequest;
@@ -32,10 +35,12 @@ import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.vhost.VirtualHost;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -75,6 +80,62 @@ class SiteHandlerTest
 
         request.setRawPath( "/admin/site/preview/mysite" );
         assertFalse( handler.canHandle( request ) );
+    }
+
+    @Test
+    void nodeLookupsAreCachedWhenRendering()
+        throws Exception
+    {
+        when( projectService.get( any() ) ).thenReturn( mock( Project.class ) );
+
+        for ( final String path : List.of( "/site/myrepo/draft", "/site/myrepo/draft/_/component/main/0" ) )
+        {
+            assertTrue( isCached( path, "com.enonic.cms.myrepo" ) );
+            assertTrue( isCached( path, "system.app" ) );
+            assertFalse( isCached( path, "system-repo" ) );
+            assertFalse( isCached( path, "systemxapp" ) );
+        }
+    }
+
+    @Test
+    void nodeLookupsAreNotCachedForOtherEndpoints()
+        throws Exception
+    {
+        when( projectService.get( any() ) ).thenReturn( mock( Project.class ) );
+
+        for ( final String endpoint : List.of( "service/app/name", "media/image", "components/0", "error/404" ) )
+        {
+            assertFalse( isCached( "/site/myrepo/draft/_/" + endpoint, "com.enonic.cms.myrepo" ) );
+        }
+    }
+
+    @Test
+    void nodeLookupsAreNotCachedAfterFailedRequest()
+        throws Exception
+    {
+        when( projectService.get( any() ) ).thenThrow( new IllegalStateException() );
+        this.request.setRawPath( "/site/myrepo/draft" );
+
+        assertThatThrownBy( () -> handler.doHandle( request, response, mock() ) ).isInstanceOf( IllegalStateException.class );
+        assertFalse( isCached( "com.enonic.cms.myrepo" ) );
+    }
+
+    private boolean isCached( final String path, final String repository )
+        throws Exception
+    {
+        final AtomicBoolean cached = new AtomicBoolean();
+        this.request.setRawPath( path );
+        handler.doHandle( request, response, ( _, res ) -> {
+            cached.set( isCached( repository ) );
+            return res;
+        } );
+        return cached.get();
+    }
+
+    private static boolean isCached( final String repository )
+    {
+        ScopedCache.remember( repository, "probe", true );
+        return ScopedCache.find( repository, "probe" ).isPresent();
     }
 
     @Test
