@@ -250,8 +250,10 @@ public class PushNodesCommand
             }
         }
 
-        return targetContext().callWith(
-                () -> this.nodeStorageService.getNodeBranchEntriesByPaths( paths.build(), InternalContext.from( ContextAccessor.current() ) ) )
+        final InternalContext targetContext =
+            InternalContext.create( targetContext() ).searchPreference( SearchPreference.PRIMARY ).build();
+
+        return this.nodeStorageService.getNodeBranchEntriesByPaths( paths.build(), targetContext )
             .stream()
             .collect( Collectors.toMap( NodeBranchEntry::getNodePath, Function.identity(), ( first, _ ) -> first ) );
     }

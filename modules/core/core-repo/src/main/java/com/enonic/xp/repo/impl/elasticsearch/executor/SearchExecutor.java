@@ -119,6 +119,7 @@ public class SearchExecutor
             hits( SearchHitsFactory.create( searchResponse.getHits(), returnFields ) ).
             totalHits( searchResponse.getHits().getTotalHits() ).
             maxScore( searchResponse.getHits().maxScore() ).
+            complete( !searchResponse.isTimedOut() && searchResponse.getSuccessfulShards() == searchResponse.getTotalShards() ).
             aggregations( AggregationsFactory.create( searchResponse.getAggregations() ) ).
             suggestions( SuggestionsFactory.create( searchResponse.getSuggest() ) ).
             build();

@@ -6,11 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -32,6 +30,7 @@ import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodePaths;
+import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.query.filter.ValueFilter;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
@@ -100,7 +99,7 @@ public class BranchServiceImpl
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             if ( inCache != null && !inCache.equals( nodeBranchEntry.getNodeId() ) &&
-                getAtPath( inCache, cK.getPath(), primaryContext ).or( () -> findAtPath( cK.getPath(), primaryContext ) )
+                getAtPath( inCache, cK.getPath(), primaryContext ).or( () -> findOccupant( cK.getPath(), primaryContext ) )
                     .filter( current -> !current.getNodeId().equals( nodeBranchEntry.getNodeId() ) )
                     .isPresent() )
             {
@@ -120,15 +119,12 @@ public class BranchServiceImpl
 
         try
         {
-            for ( final List<NodeBranchEntry> level : groupByDepth( entries ).descendingMap().values() )
-            {
-                storageDao.delete( DeleteRequests.create()
-                                       .ids( level.stream()
-                                                 .map( entry -> BranchDocumentId.asRoutableId( entry.getNodeId(), branch ) )
-                                                 .toList() )
-                                       .settings( createStorageSettings( repositoryId ) )
-                                       .build() );
-            }
+            storageDao.delete( DeleteRequests.create()
+                                   .ids( entries.stream()
+                                             .map( entry -> BranchDocumentId.asRoutableId( entry.getNodeId(), branch ) )
+                                             .collect( Collectors.toList() ) )
+                                   .settings( createStorageSettings( repositoryId ) )
+                                   .build() );
         }
         finally
         {
@@ -256,9 +252,27 @@ public class BranchServiceImpl
 
     private Optional<NodeBranchEntry> findAtPath( final NodePath nodePath, final InternalContext context )
     {
-        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+        return getFirstEntry( refreshAndSearch( nodePath, context ) );
+    }
 
-        final SearchResult result = searchByPaths( List.of( nodePath ), 1, context );
+    private Optional<NodeBranchEntry> findOccupant( final NodePath nodePath, final InternalContext context )
+    {
+        final SearchResult result = refreshAndSearch( nodePath, context );
+        if ( result.isEmpty() && !result.isComplete() )
+        {
+            throw new NodeStorageException( "Cannot verify that no node exists at path " + nodePath + ", search result is incomplete" );
+        }
+        return getFirstEntry( result );
+    }
+
+    private SearchResult refreshAndSearch( final NodePath nodePath, final InternalContext context )
+    {
+        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+        return searchByPaths( List.of( nodePath ), 1, context );
+    }
+
+    private static Optional<NodeBranchEntry> getFirstEntry( final SearchResult result )
+    {
         return result.isEmpty()
             ? Optional.empty()
             : Optional.of( NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() ) );
@@ -275,7 +289,7 @@ public class BranchServiceImpl
         final NodeBranchEntries.Builder result = NodeBranchEntries.create();
         final Set<NodePath> unresolved = new LinkedHashSet<>( nodePaths.getSet() );
 
-        final Map<NodePath, NodeId> cachedIds = getCachedIds( nodePaths, context );
+        final Map<NodePath, NodeId> cachedIds = getCachedIdsAfterStores( nodePaths, context );
         if ( !cachedIds.isEmpty() )
         {
             get( cachedIds.values(), context ).stream()
@@ -302,13 +316,13 @@ public class BranchServiceImpl
         return result.build();
     }
 
-    private Map<NodePath, NodeId> getCachedIds( final NodePaths nodePaths, final InternalContext context )
+    private Map<NodePath, NodeId> getCachedIdsAfterStores( final NodePaths nodePaths, final InternalContext context )
     {
         final Map<NodePath, NodeId> cachedIds = new LinkedHashMap<>();
         for ( final NodePath nodePath : nodePaths )
         {
-            final NodeId cached =
-                cache.getIfPresent( new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath ) );
+            final NodeId cached = cache.asMap()
+                .compute( new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath ), ( _, inCache ) -> inCache );
             if ( cached != null )
             {
                 cachedIds.put( nodePath, cached );
@@ -380,12 +394,6 @@ public class BranchServiceImpl
             .stream()
             .map( hit -> Branch.from( hit.getId().substring( hit.getId().lastIndexOf( '_' ) + 1 ) ) )
             .collect( Branches.collector() );
-    }
-
-    private static NavigableMap<Integer, List<NodeBranchEntry>> groupByDepth( final Collection<NodeBranchEntry> entries )
-    {
-        return entries.stream()
-            .collect( Collectors.groupingBy( entry -> entry.getNodePath().getParentPaths().size(), TreeMap::new, Collectors.toList() ) );
     }
 
     private static StorageSource createStorageSettings( final RepositoryId repositoryId )
