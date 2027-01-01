@@ -2,6 +2,7 @@ package com.enonic.xp.repo.impl.storage.branch;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -21,7 +22,6 @@ import com.enonic.xp.node.NodePaths;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.repo.impl.InternalContext;
-import com.enonic.xp.repo.impl.NodeBranchEntries;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
 import com.enonic.xp.repo.impl.ReturnValues;
 import com.enonic.xp.repo.impl.branch.storage.BranchIndexPath;
@@ -177,8 +177,9 @@ class BranchServiceImplTest
         this.branchService.store( createEntry( "2", new NodePath( "/b" ) ), context );
         when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ), createResult( "2", "/b" ) ) );
 
-        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).getKeys() ).containsExactly( NodeId.from( "1" ),
-                                                                                                                       NodeId.from( "2" ) );
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
+            .containsExactly( NodeId.from( "1" ), NodeId.from( "2" ) );
         verify( this.storageDao ).getByIds( any() );
         verifyNoInteractions( this.searchDao );
     }
@@ -188,8 +189,9 @@ class BranchServiceImplTest
     {
         when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "1", "/a" ) ) );
 
-        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), createContext() ).getKeys() ).containsExactly(
-            NodeId.from( "1" ) );
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), createContext() ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
+            .containsExactly( NodeId.from( "1" ) );
         verify( this.storageDao ).refresh( any() );
 
         final ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.captor();
@@ -204,8 +206,23 @@ class BranchServiceImplTest
                                                            createSearchResult( 3, createHit( "1", "/a" ), createHit( "2", "/a" ),
                                                                                createHit( "3", "/b" ) ) );
 
-        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), createContext() ).getKeys() ).contains(
-            NodeId.from( "3" ) );
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), createContext() ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
+            .contains( NodeId.from( "3" ) );
+    }
+
+    @Test
+    void entry_belongs_to_path_that_index_matched()
+    {
+        when( this.searchDao.search( any() ) ).thenReturn(
+            createSearchResult( 2, createHit( "1", "/\u0130" ), createHit( "2", "/B" ) ) );
+
+        final Map<NodePath, NodeBranchEntry> entries =
+            this.branchService.getByPaths( NodePaths.from( "/i", "/b", "/c" ), createContext() );
+
+        assertThat( entries ).hasSize( 2 );
+        assertThat( entries.get( new NodePath( "/i" ) ).getNodeId() ).isEqualTo( NodeId.from( "1" ) );
+        assertThat( entries.get( new NodePath( "/b" ) ).getNodeId() ).isEqualTo( NodeId.from( "2" ) );
     }
 
     @Test
@@ -218,8 +235,9 @@ class BranchServiceImplTest
         when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "2", "/a" ) ),
                                                            createSearchResult( 0 ) );
 
-        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b", "/c" ), context ).getKeys() ).containsExactly(
-            NodeId.from( "2" ) );
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b", "/c" ), context ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
+            .containsExactly( NodeId.from( "2" ) );
         assertDoesNotThrow( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) );
     }
 
@@ -235,8 +253,9 @@ class BranchServiceImplTest
         when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "2", "/a" ) ),
                                                            createSearchResult( 1, createHit( "1", "/b" ) ) );
 
-        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).getKeys() ).containsExactly( NodeId.from( "2" ),
-                                                                                                                        NodeId.from( "1" ) );
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
+            .containsExactly( NodeId.from( "2" ), NodeId.from( "1" ) );
         assertDoesNotThrow( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) );
         assertDoesNotThrow( () -> this.branchService.store( createEntry( "1", new NodePath( "/b" ) ), context ) );
     }
@@ -244,7 +263,7 @@ class BranchServiceImplTest
     @Test
     void no_paths()
     {
-        assertThat( this.branchService.getByPaths( NodePaths.empty(), createContext() ).getSet() ).isEmpty();
+        assertThat( this.branchService.getByPaths( NodePaths.empty(), createContext() ) ).isEmpty();
 
         verifyNoInteractions( this.storageDao, this.searchDao );
     }
@@ -258,7 +277,7 @@ class BranchServiceImplTest
         when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 0 ) );
         when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ) ) );
 
-        final FutureTask<NodeBranchEntries> lookup = new FutureTask<>( () -> this.branchService.getByPaths( paths, context ) );
+        final FutureTask<Map<NodePath, NodeBranchEntry>> lookup = new FutureTask<>( () -> this.branchService.getByPaths( paths, context ) );
         final Thread lookupThread = new Thread( lookup );
         when( this.storageDao.store( any( StoreRequest.class ) ) ).thenAnswer( _ -> {
             lookupThread.start();
@@ -271,7 +290,8 @@ class BranchServiceImplTest
 
         this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
 
-        assertThat( lookup.get( 10, TimeUnit.SECONDS ).getSet() ).extracting( NodeBranchEntry::getNodeId )
+        assertThat( lookup.get( 10, TimeUnit.SECONDS ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
             .containsExactly( NodeId.from( "1" ) );
     }
 

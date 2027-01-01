@@ -1,6 +1,7 @@
 package com.enonic.xp.repo.impl.branch;
 
 import java.util.Collection;
+import java.util.Map;
 
 import com.enonic.xp.branch.Branches;
 import com.enonic.xp.node.NodeId;
@@ -27,7 +28,7 @@ public interface BranchService
 
     NodeBranchEntry get( NodePath nodePath, InternalContext context );
 
-    NodeBranchEntries getByPaths( NodePaths nodePaths, InternalContext context );
+    Map<NodePath, NodeBranchEntry> getByPaths( NodePaths nodePaths, InternalContext context );
 
     void evictPath( NodePath nodePath, InternalContext context );
 
