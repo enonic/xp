@@ -1,5 +1,7 @@
 package com.enonic.xp.core.impl.content;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,10 +18,12 @@ import com.enonic.xp.schema.content.ContentTypeService;
 import com.enonic.xp.site.Site;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+@NullMarked
 @ExtendWith(MockitoExtension.class)
 class FindNearestContentByPathCommandTest
 {
@@ -87,13 +91,51 @@ class FindNearestContentByPathCommandTest
         assertThat( findNearestSite( ContentPath.ROOT ) ).isNull();
     }
 
+    @Test
+    void nearest_of_two_sites()
+    {
+        final Site inner = ContentFixture.mockSite( folder.getPath().toString(), "inner" );
+        final Content innerPage = ContentFixture.mockContent( inner.getPath(), "page" );
+        stored( inner );
+        stored( innerPage );
+
+        assertThat( findNearestSite( innerPage.getPath() ).getPath() ).isEqualTo( inner.getPath() );
+    }
+
+    @Test
+    void site_below_hidden_ancestor_is_skipped()
+    {
+        final Site inner = ContentFixture.mockSite( ContentPath.from( site.getPath(), "hidden" ).toString(), "inner" );
+        final Content innerPage = ContentFixture.mockContent( inner.getPath(), "page" );
+        stored( inner );
+        stored( innerPage );
+
+        assertThat( findNearestSite( innerPage.getPath() ).getPath() ).isEqualTo( site.getPath() );
+    }
+
+    @Test
+    void long_missing_path_does_not_add_reads()
+    {
+        assertThat( findNearestSite( ContentPath.from( "/a".repeat( 1000 ) ) ) ).isNull();
+
+        verify( nodeService, times( 2 ) ).getByPath( any() );
+    }
+
+    @Test
+    void long_missing_path_below_site_does_not_add_reads()
+    {
+        assertThat( findNearestSite( ContentPath.from( site.getPath() + "/a".repeat( 1000 ) ) ).getPath() ).isEqualTo( site.getPath() );
+
+        verify( nodeService, times( 3 ) ).getByPath( any() );
+    }
+
     private void stored( final Content content )
     {
         lenient().when( nodeService.getByPath( ContentNodeHelper.translateContentPathToNodePath( content.getPath() ) ) )
             .thenReturn( ContentFixture.mockContentNode( content ) );
     }
 
-    private Content findNearestSite( final ContentPath path )
+    private @Nullable Content findNearestSite( final ContentPath path )
     {
         return ContextBuilder.create()
             .repositoryId( "com.enonic.cms.default" )
