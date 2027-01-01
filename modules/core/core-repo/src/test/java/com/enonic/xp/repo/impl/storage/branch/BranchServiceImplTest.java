@@ -67,6 +67,7 @@ class BranchServiceImplTest
     {
         this.storageDao = mock( StorageDao.class );
         this.searchDao = mock( SearchDao.class );
+        when( this.storageDao.refresh( any() ) ).thenReturn( true );
 
         this.branchService = new BranchServiceImpl( storageDao, searchDao );
     }
@@ -362,6 +363,21 @@ class BranchServiceImplTest
         this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
         stored.remove( "1" );
         when( this.searchDao.search( any() ) ).thenReturn( SearchResult.create().hits( List.of() ).complete( false ).build() );
+
+        assertThatThrownBy( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) ).isInstanceOf(
+            NodeStorageException.class );
+        assertThat( stored ).isEmpty();
+    }
+
+    @Test
+    void store_when_refresh_did_not_succeed()
+    {
+        final InternalContext context = createContext();
+        final Map<String, String> stored = stubStorage();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        stored.remove( "1" );
+        when( this.storageDao.refresh( any() ) ).thenReturn( false );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 0 ) );
 
         assertThatThrownBy( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) ).isInstanceOf(
             NodeStorageException.class );

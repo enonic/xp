@@ -3,6 +3,7 @@ package com.enonic.xp.repo.impl.elasticsearch.storage;
 import java.io.IOException;
 
 import org.elasticsearch.action.ActionFuture;
+import org.elasticsearch.action.admin.indices.refresh.RefreshResponse;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
@@ -11,6 +12,8 @@ import org.elasticsearch.index.IndexNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -22,8 +25,12 @@ import com.enonic.xp.repo.impl.storage.StaticStorageType;
 import com.enonic.xp.repo.impl.storage.StoreStorageName;
 import com.enonic.xp.repository.RepositoryId;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,7 +48,6 @@ class StorageDaoImplTest
     void setUp()
     {
         storageDao = new StorageDaoImpl( client );
-        when( client.multiGet( any( MultiGetRequest.class ) ) ).thenReturn( response );
     }
 
     @Test
@@ -64,8 +70,24 @@ class StorageDaoImplTest
             .hasCause( failure );
     }
 
+    @ParameterizedTest
+    @CsvSource({"2, 0, true", "1, 0, true", "0, 0, false", "0, 2, false", "1, 1, false"})
+    void refresh_succeeds_when_copies_are_refreshed_without_failures( final int successful, final int failed, final boolean expected )
+    {
+        final Client refreshingClient = mock( Client.class, RETURNS_DEEP_STUBS );
+        final RefreshResponse refreshResponse = mock( RefreshResponse.class );
+        lenient().when( refreshResponse.getTotalShards() ).thenReturn( 2 );
+        lenient().when( refreshResponse.getSuccessfulShards() ).thenReturn( successful );
+        lenient().when( refreshResponse.getFailedShards() ).thenReturn( failed );
+        when( refreshingClient.admin().indices().prepareRefresh( "storage-my-repo" ).execute().actionGet() ).thenReturn( refreshResponse );
+
+        assertThat( new StorageDaoImpl( refreshingClient ).refresh( StoreStorageName.from( RepositoryId.from( "my-repo" ) ) ) ).isEqualTo(
+            expected );
+    }
+
     private void itemFailsWith( final Throwable failure )
     {
+        when( client.multiGet( any( MultiGetRequest.class ) ) ).thenReturn( response );
         final MultiGetResponse.Failure itemFailure = new MultiGetResponse.Failure( "storage-my-repo", "branch", "my-id", failure );
         when( response.actionGet() ).thenReturn(
             new MultiGetResponse( new MultiGetItemResponse[]{new MultiGetItemResponse( null, itemFailure )} ) );

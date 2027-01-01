@@ -260,23 +260,19 @@ public class BranchServiceImpl
 
     private Optional<NodeBranchEntry> findAtPath( final NodePath nodePath, final InternalContext context )
     {
-        return getFirstEntry( refreshAndSearch( nodePath, context ) );
+        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+        return getFirstEntry( searchByPaths( List.of( nodePath ), 1, context ) );
     }
 
     private Optional<NodeBranchEntry> findOccupant( final NodePath nodePath, final InternalContext context )
     {
-        final SearchResult result = refreshAndSearch( nodePath, context );
-        if ( result.isEmpty() && !result.isComplete() )
+        final boolean refreshed = storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+        final SearchResult result = searchByPaths( List.of( nodePath ), 1, context );
+        if ( result.isEmpty() && !( refreshed && result.isComplete() ) )
         {
-            throw new NodeStorageException( "Cannot verify that no node exists at path " + nodePath + ", search result is incomplete" );
+            throw new NodeStorageException( "Cannot verify that no node exists at path " + nodePath + ", refresh or search is incomplete" );
         }
         return getFirstEntry( result );
-    }
-
-    private SearchResult refreshAndSearch( final NodePath nodePath, final InternalContext context )
-    {
-        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
-        return searchByPaths( List.of( nodePath ), 1, context );
     }
 
     private static Optional<NodeBranchEntry> getFirstEntry( final SearchResult result )

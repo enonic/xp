@@ -19,5 +19,5 @@ public interface StorageDao
 
     List<GetResult> getByIds( GetByIdsRequest requests );
 
-    void refresh( StorageName storageName );
+    boolean refresh( StorageName storageName );
 }
