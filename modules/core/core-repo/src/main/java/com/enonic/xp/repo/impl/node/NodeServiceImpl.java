@@ -1084,11 +1084,6 @@ public class NodeServiceImpl
     @Override
     public boolean hasUnpublishedChildren( final NodeId parent, final Branch target )
     {
-        return NodeCache.uncached( () -> doHasUnpublishedChildren( parent, target ) );
-    }
-
-    private boolean doHasUnpublishedChildren( final NodeId parent, final Branch target )
-    {
         verifyContext();
         return HasUnpublishedChildrenCommand.create()
             .parent( parent )
@@ -1103,22 +1098,12 @@ public class NodeServiceImpl
     @Override
     public NodeCommitEntry commit( final CommitNodeParams params )
     {
-        return NodeCache.uncached( () -> doCommit( params ) );
-    }
-
-    private NodeCommitEntry doCommit( final CommitNodeParams params )
-    {
         verifyContext();
         return doCommit( params.getNodeCommitEntry(), params.getNodeVersionIds() );
     }
 
     @Override
     public NodeCommitEntry commit( final NodeCommitEntry nodeCommitEntry, final NodeIds nodeIds )
-    {
-        return NodeCache.uncached( () -> doCommit( nodeCommitEntry, nodeIds ) );
-    }
-
-    private NodeCommitEntry doCommit( final NodeCommitEntry nodeCommitEntry, final NodeIds nodeIds )
     {
         verifyContext();
 
@@ -1150,11 +1135,6 @@ public class NodeServiceImpl
     @Override
     @NullMarked
     public Attributes applyVersionAttributes( final ApplyVersionAttributesParams params )
-    {
-        return NodeCache.uncached( () -> doApplyVersionAttributes( params ) );
-    }
-
-    private Attributes doApplyVersionAttributes( final ApplyVersionAttributesParams params )
     {
         verifyContext();
 

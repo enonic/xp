@@ -18,7 +18,6 @@ import com.enonic.xp.exception.ForbiddenAccessException;
 import com.enonic.xp.node.AttachedBinaries;
 import com.enonic.xp.node.AttachedBinary;
 import com.enonic.xp.node.BinaryAttachments;
-import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.project.ProjectConstants;
@@ -26,6 +25,7 @@ import com.enonic.xp.query.filter.ValueFilter;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
+import com.enonic.xp.repo.impl.SearchPreference;
 import com.enonic.xp.repo.impl.branch.BranchService;
 import com.enonic.xp.repo.impl.branch.search.NodeBranchQuery;
 import com.enonic.xp.repo.impl.branch.search.NodeBranchQueryResultFactory;
@@ -158,7 +158,7 @@ public class RepositoryServiceImpl
     {
         requireAdminRole();
 
-        NodeCache.uncached( () -> doCreateBranch( createBranchParams, ContextAccessor.current().getRepositoryId() ) );
+        doCreateBranch( createBranchParams, ContextAccessor.current().getRepositoryId() );
 
         final RepositoryAuditLogSupport auditLog = repositoryAuditLogSupport.get();
         if ( auditLog != null )
@@ -185,6 +185,7 @@ public class RepositoryServiceImpl
         final NodeBranchEntry masterRootNode = this.nodeStorageService.getNodeBranchEntry( NodeId.ROOT,
                                                                                            InternalContext.create( newBranchContext )
                                                                                                .branch( RepositoryConstants.MASTER_BRANCH )
+                                                                                               .searchPreference( SearchPreference.PRIMARY )
                                                                                                .build() );
 
         if ( masterRootNode == null )

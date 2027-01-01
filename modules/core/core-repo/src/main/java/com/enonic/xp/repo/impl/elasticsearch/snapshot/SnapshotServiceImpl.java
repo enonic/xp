@@ -31,7 +31,6 @@ import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.enonic.xp.core.internal.cache.ScopedCache;
 import com.enonic.xp.event.EventPublisher;
 import com.enonic.xp.node.DeleteSnapshotParams;
 import com.enonic.xp.node.DeleteSnapshotsResult;
@@ -132,14 +131,7 @@ public class SnapshotServiceImpl
         SecurityHelper.requireAdmin();
         checkSnapshotRepository();
 
-        try
-        {
-            return NodeHelper.runAsAdmin( () -> doRestore( restoreParams ) );
-        }
-        finally
-        {
-            ScopedCache.forgetAll();
-        }
+        return NodeHelper.runAsAdmin( () -> doRestore( restoreParams ) );
     }
 
     private RestoreResult doRestore( final RestoreParams restoreParams )

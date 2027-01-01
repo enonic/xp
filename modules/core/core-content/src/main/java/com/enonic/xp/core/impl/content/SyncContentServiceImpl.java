@@ -8,7 +8,6 @@ import com.enonic.xp.content.ProjectSyncParams;
 import com.enonic.xp.content.ResetContentInheritParams;
 import com.enonic.xp.content.SyncContentService;
 import com.enonic.xp.event.EventPublisher;
-import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.schema.content.ContentTypeService;
@@ -50,18 +49,15 @@ public class SyncContentServiceImpl
     @Override
     public void resetInheritance( final ResetContentInheritParams params )
     {
-        NodeCache.uncached( () -> {
-            ResetContentInheritanceCommand.create( params )
-                .contentService( contentService )
-                .projectService( projectService )
-                .nodeService( nodeService )
-                .contentTypeService( contentTypeService )
-                .eventPublisher( eventPublisher )
-                .contentSynchronizer( contentSynchronizer )
-                .build()
-                .execute();
-            return null;
-        } );
+        ResetContentInheritanceCommand.create( params )
+            .contentService( contentService )
+            .projectService( projectService )
+            .nodeService( nodeService )
+            .contentTypeService( contentTypeService )
+            .eventPublisher( eventPublisher )
+            .contentSynchronizer( contentSynchronizer )
+            .build()
+            .execute();
 
         contentAuditLogSupport.resetInheritance( params );
     }
@@ -69,10 +65,7 @@ public class SyncContentServiceImpl
     @Override
     public void syncProject( final ProjectSyncParams params )
     {
-        NodeCache.uncached( () -> {
-            ProjectSyncCommand.create( params ).contentSynchronizer( contentSynchronizer ).projectService( projectService ).build().execute();
-            return null;
-        } );
+        ProjectSyncCommand.create( params ).contentSynchronizer( contentSynchronizer ).projectService( projectService ).build().execute();
 
         contentAuditLogSupport.syncProject( params );
     }
