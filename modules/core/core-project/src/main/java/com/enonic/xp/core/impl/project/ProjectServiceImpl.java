@@ -53,6 +53,7 @@ import com.enonic.xp.node.ApplyNodePermissionsParams;
 import com.enonic.xp.node.ApplyPermissionsScope;
 import com.enonic.xp.node.Attributes;
 import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeEditor;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.PatchNodeParams;
@@ -489,7 +490,7 @@ public class ProjectServiceImpl
         final boolean publicRead = params.isPublicRead();
         final ApplyPermissionsListener listener = params.getListener();
 
-        return contentRootDataContext( params.getName() ).callWith( () -> {
+        return contentRootDataContext( params.getName() ).callWith( () -> NodeCache.uncached( () -> {
             final Node contentRoot = nodeService.getByPath( ContentConstants.CONTENT_ROOT_PATH );
             if ( contentRoot == null )
             {
@@ -521,7 +522,7 @@ public class ProjectServiceImpl
             nodeService.applyPermissions( paramsBuilder.build() );
 
             return publicRead;
-        } );
+        } ) );
     }
 
     private static final class ApplyPermissionsListenerAdapter
