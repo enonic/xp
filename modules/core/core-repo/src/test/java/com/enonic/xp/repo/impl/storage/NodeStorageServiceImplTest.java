@@ -1,6 +1,7 @@
 package com.enonic.xp.repo.impl.storage;
 
 import java.time.Instant;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,23 +12,27 @@ import com.enonic.xp.branch.Branch;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
 import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.repo.impl.NodeStoreVersion;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.node.NodeVersion;
 import com.enonic.xp.repo.impl.InternalContext;
+import com.enonic.xp.repo.impl.NodeBranchEntry;
 import com.enonic.xp.repo.impl.branch.BranchService;
 import com.enonic.xp.repo.impl.commit.CommitService;
 import com.enonic.xp.repo.impl.node.dao.NodeVersionService;
 import com.enonic.xp.repo.impl.version.VersionService;
 import com.enonic.xp.repository.RepositoryId;
+import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.acl.AccessControlEntry;
 import com.enonic.xp.security.acl.AccessControlList;
 import com.enonic.xp.security.acl.Permission;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -110,6 +115,19 @@ class NodeStorageServiceImplTest
     }
 
     @Test
+    void nodes_keep_order_of_paths_and_hidden_ones_are_left_out()
+    {
+        final NodePaths paths = NodePaths.from( "/a", "/hidden", "/missing", "/b" );
+        final NodeBranchEntry a = stored( "a", RoleKeys.EVERYONE );
+        final NodeBranchEntry hidden = stored( "hidden", RoleKeys.ADMIN );
+        final NodeBranchEntry b = stored( "b", RoleKeys.EVERYONE );
+        when( branchService.getByPaths( paths, context ) ).thenReturn(
+            Map.of( b.getNodePath(), b, hidden.getNodePath(), hidden, a.getNodePath(), a ) );
+
+        assertThat( instance.get( paths, context ) ).extracting( Node::path ).containsExactly( a.getNodePath(), b.getNodePath() );
+    }
+
+    @Test
     void testGetNode_NodeVersionNotFound()
     {
         when( versionService.getVersion( any( NodeVersionId.class ), any( InternalContext.class ) ) ).thenReturn( null );
@@ -164,5 +182,31 @@ class NodeStorageServiceImplTest
 
         final Node node = Node.create().id( NodeId.from( "nodeid1" ) ).name( "node1" ).parentPath( NodePath.ROOT ).build();
         return StoreNodeParams.newVersion( node );
+    }
+
+    private NodeBranchEntry stored( final String name, final PrincipalKey reader )
+    {
+        final NodeId nodeId = NodeId.from( name );
+        final NodeVersionKey key = NodeVersionKey.create()
+            .nodeBlobKey( BlobKey.from( name ) )
+            .indexConfigBlobKey( BlobKey.from( name ) )
+            .accessControlBlobKey( BlobKey.from( name ) )
+            .build();
+        when( nodeVersionService.get( key, context ) ).thenReturn( NodeStoreVersion.create()
+                                                                       .id( nodeId )
+                                                                       .permissions( AccessControlList.create()
+                                                                                         .add( AccessControlEntry.create()
+                                                                                                   .principal( reader )
+                                                                                                   .allow( Permission.READ )
+                                                                                                   .build() )
+                                                                                         .build() )
+                                                                       .build() );
+        return NodeBranchEntry.create()
+            .nodeId( nodeId )
+            .nodePath( new NodePath( "/" + name ) )
+            .nodeVersionId( nodeVersionId )
+            .nodeVersionKey( key )
+            .timestamp( Instant.EPOCH )
+            .build();
     }
 }

@@ -3,6 +3,7 @@ package com.enonic.xp.repo.impl.node;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 
 import org.elasticsearch.index.IndexNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +24,9 @@ import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeIds;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
 import com.enonic.xp.node.NodeQuery;
+import com.enonic.xp.node.Nodes;
 import com.enonic.xp.repo.impl.binary.BinaryService;
 import com.enonic.xp.repo.impl.index.IndexServiceInternal;
 import com.enonic.xp.repo.impl.search.NodeSearchService;
@@ -157,6 +160,49 @@ class NodeServiceImplReadTest
     }
 
     @Test
+    void cached_paths_are_read_while_branch_is_verified()
+    {
+        when( storageService.get( any( NodePaths.class ), any() ) ).thenReturn( Nodes.from( NODE ) );
+
+        assertThat( getByPaths( NodePaths.from( NODE.path() ) ) ).containsExactly( NODE );
+
+        final InOrder inOrder = inOrder( storageService, rootExists );
+        inOrder.verify( storageService ).existsAsync( eq( NodeId.ROOT ), any() );
+        inOrder.verify( storageService ).get( any( NodePaths.class ), any() );
+        inOrder.verify( rootExists ).getAsBoolean();
+    }
+
+    @Test
+    void cached_paths_in_removed_branch()
+    {
+        when( rootExists.getAsBoolean() ).thenReturn( false );
+        when( storageService.get( any( NodePaths.class ), any() ) ).thenReturn( Nodes.from( NODE ) );
+
+        assertThatThrownBy( () -> getByPaths( NodePaths.from( NODE.path() ) ) ).isInstanceOf( BranchNotFoundException.class );
+    }
+
+    @Test
+    void uncached_path_is_not_searched_when_branch_is_missing()
+    {
+        when( storageService.exists( eq( NodeId.ROOT ), any() ) ).thenReturn( false );
+
+        assertThatThrownBy( () -> getByPaths( NodePaths.from( NODE.path(), new NodePath( "/uncached" ) ) ) ).isInstanceOf(
+            BranchNotFoundException.class );
+        verify( storageService, never() ).get( any( NodePaths.class ), any() );
+    }
+
+    @Test
+    void many_paths_are_read_after_branch_is_verified()
+    {
+        lenient().when( storageService.isPathCached( any(), any() ) ).thenReturn( true );
+        when( storageService.exists( eq( NodeId.ROOT ), any() ) ).thenReturn( false );
+        final NodePaths paths = IntStream.range( 0, 17 ).mapToObj( i -> new NodePath( "/p" + i ) ).collect( NodePaths.collector() );
+
+        assertThatThrownBy( () -> getByPaths( paths ) ).isInstanceOf( BranchNotFoundException.class );
+        verify( storageService, never() ).get( any( NodePaths.class ), any() );
+    }
+
+    @Test
     void failure_in_existing_branch()
     {
         final IllegalStateException failure = new IllegalStateException( "Blob record not found" );
@@ -212,5 +258,10 @@ class NodeServiceImplReadTest
     private FindNodesByParentResult findByParentId()
     {
         return CONTEXT.callWith( () -> nodeService.findByParent( FindNodesByParentParams.create().parentId( ID ).build() ) );
+    }
+
+    private Nodes getByPaths( final NodePaths paths )
+    {
+        return CONTEXT.callWith( () -> nodeService.getByPaths( paths ) );
     }
 }

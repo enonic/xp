@@ -1,16 +1,30 @@
 package com.enonic.xp.core.impl.content;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.enonic.xp.content.Content;
 import com.enonic.xp.content.ContentName;
 import com.enonic.xp.content.ContentPath;
+import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.NodePaths;
+import com.enonic.xp.node.Nodes;
 
 import static java.util.Objects.requireNonNull;
 
 public final class FindNearestContentByPathCommand
     extends AbstractContentCommand
 {
+    private static final int ANCESTORS_BATCH_SIZE = 10;
+
     private final ContentPath contentPath;
 
     private final Predicate<Content> predicate;
@@ -29,37 +43,74 @@ public final class FindNearestContentByPathCommand
 
     Content execute()
     {
-        final Content content = executeGetByPath( contentPath );
+        final Iterator<ContentName> names =
+            contentPath.isRoot() ? Collections.emptyIterator() : contentPath.getParentPath().iterator();
+
+        List<ContentPath> ancestors = nextAncestors( ContentPath.ROOT, names );
+        Function<ContentPath, Content> reader = readTogether( Stream.concat( Stream.of( contentPath ), ancestors.stream() ).toList() );
+
+        final Content content = reader.apply( contentPath );
         if ( content != null && predicate.test( content ) )
         {
             return content;
         }
 
-        if ( contentPath.isRoot() )
+        Content nearest = null;
+        while ( !ancestors.isEmpty() )
         {
-            return null;
+            for ( final ContentPath ancestorPath : ancestors )
+            {
+                final Content ancestor = reader.apply( ancestorPath );
+                if ( ancestor == null )
+                {
+                    return nearest;
+                }
+                if ( predicate.test( ancestor ) )
+                {
+                    nearest = ancestor;
+                }
+            }
+            ancestors = nextAncestors( ancestors.getLast(), names );
+            reader = readTogether( ancestors );
+        }
+        return nearest;
+    }
+
+    private static List<ContentPath> nextAncestors( final ContentPath from, final Iterator<ContentName> names )
+    {
+        final List<ContentPath> ancestors = new ArrayList<>( ANCESTORS_BATCH_SIZE );
+        ContentPath path = from;
+        while ( names.hasNext() && ancestors.size() < ANCESTORS_BATCH_SIZE )
+        {
+            path = ContentPath.from( path, names.next() );
+            ancestors.add( path );
+        }
+        return ancestors;
+    }
+
+    private Function<ContentPath, Content> readTogether( final List<ContentPath> paths )
+    {
+        if ( paths.size() < 2 )
+        {
+            return this::executeGetByPath;
         }
 
-        //Resolves the closest content, starting from the root.
-        Content foundContent = null;
-        ContentPath nextContentPath = ContentPath.ROOT;
-        for ( final ContentName contentName : contentPath.getParentPath() )
-        {
-            final ContentPath currentContentPath = ContentPath.from( nextContentPath, contentName );
+        final Nodes nodes =
+            nodeService.getByPaths( paths.stream().map( ContentNodeHelper::translateContentPathToNodePath ).collect( NodePaths.collector() ) );
+        final Map<NodePath, Node> nodesByPath = nodes.stream().collect( Collectors.toMap( Node::path, Function.identity(), ( a, _ ) -> a ) );
+        final boolean allPathsRecognized = paths.stream()
+            .map( ContentNodeHelper::translateContentPathToNodePath )
+            .filter( nodesByPath::containsKey )
+            .count() == nodes.getSize();
 
-            final Content childContent = executeGetByPath( currentContentPath );
-            if ( childContent == null )
+        return path -> {
+            final Node node = nodesByPath.get( ContentNodeHelper.translateContentPathToNodePath( path ) );
+            if ( node != null )
             {
-                break;
+                return filter( ContentNodeTranslator.fromNode( node ) );
             }
-            if ( predicate.test( childContent ) )
-            {
-                foundContent = childContent;
-            }
-            nextContentPath = currentContentPath;
-        }
-
-        return foundContent;
+            return allPathsRecognized ? null : executeGetByPath( path );
+        };
     }
 
     private Content executeGetByPath( final ContentPath path )

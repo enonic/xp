@@ -293,7 +293,7 @@ public class BranchServiceImpl
         final Map<NodePath, NodeBranchEntry> result = new LinkedHashMap<>();
         final Set<NodePath> unresolved = new LinkedHashSet<>( nodePaths.getSet() );
 
-        final Map<NodePath, NodeId> cachedIds = getCachedIdsAfterStores( nodePaths, context );
+        final Map<NodePath, NodeId> cachedIds = getCachedIds( nodePaths, context );
         if ( !cachedIds.isEmpty() )
         {
             get( cachedIds.values(), context ).stream()
@@ -321,25 +321,46 @@ public class BranchServiceImpl
         if ( !unresolved.isEmpty() )
         {
             storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
-            Iterables.partition( unresolved, PATHS_BATCH_SIZE ).forEach( batch -> result.putAll( searchAllByPaths( batch, context ) ) );
+            Iterables.partition( unresolved, PATHS_BATCH_SIZE ).forEach( batch -> {
+                final Map<NodePath, NodeBranchEntry> found = searchAllByPaths( batch, context );
+                cacheIfAbsent( found, context );
+                result.putAll( found );
+            } );
         }
 
         return result;
     }
 
-    private Map<NodePath, NodeId> getCachedIdsAfterStores( final NodePaths nodePaths, final InternalContext context )
+    private Map<NodePath, NodeId> getCachedIds( final NodePaths nodePaths, final InternalContext context )
     {
         final Map<NodePath, NodeId> cachedIds = new LinkedHashMap<>();
         for ( final NodePath nodePath : nodePaths )
         {
-            final NodeId cached = cache.asMap()
-                .compute( new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath ), ( _, inCache ) -> inCache );
+            final NodeId cached = nodePath.isRoot() ? NodeId.ROOT : getCachedId( nodePath, context );
             if ( cached != null )
             {
                 cachedIds.put( nodePath, cached );
             }
         }
         return cachedIds;
+    }
+
+    private NodeId getCachedId( final NodePath nodePath, final InternalContext context )
+    {
+        final BranchPath cacheKey = new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath );
+        final NodeId cached = cache.getIfPresent( cacheKey );
+        return cached != null ? cached : cache.asMap().compute( cacheKey, ( _, inCache ) -> inCache );
+    }
+
+    private void cacheIfAbsent( final Map<NodePath, NodeBranchEntry> entries, final InternalContext context )
+    {
+        entries.forEach( ( nodePath, entry ) -> {
+            if ( entry.getNodePath().equals( nodePath ) )
+            {
+                cache.asMap()
+                    .putIfAbsent( new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath ), entry.getNodeId() );
+            }
+        } );
     }
 
     private Map<NodePath, NodeBranchEntry> searchAllByPaths( final List<NodePath> nodePaths, final InternalContext context )

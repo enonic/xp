@@ -105,6 +105,8 @@ import com.enonic.xp.util.BinaryReference;
 public class NodeServiceImpl
     implements NodeService
 {
+    private static final int MAX_PATHS_TO_READ_DURING_VERIFICATION = 16;
+
     private final IndexServiceInternal indexServiceInternal;
 
     private final NodeStorageService nodeStorageService;
@@ -297,15 +299,15 @@ public class NodeServiceImpl
     @Traced("node.getByPaths")
     public Nodes getByPaths( final NodePaths paths )
     {
-        verifyContext();
-
         Tracer.withCurrent( trace -> {
             trace.attribute( "path", paths.stream().map( NodePath::toString ).toList() );
             trace.attribute( "repo", Objects.toString( ContextAccessor.current().getRepositoryId(), null ) );
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        return executeGetByPaths( paths );
+        final boolean readDuringVerification =
+            paths.getSize() <= MAX_PATHS_TO_READ_DURING_VERIFICATION && paths.stream().allMatch( this::isPathCached );
+        return verifyContextDuring( readDuringVerification, () -> executeGetByPaths( paths ) );
     }
 
     private Nodes executeGetByPaths( final NodePaths paths )
@@ -347,7 +349,7 @@ public class NodeServiceImpl
 
     private FindNodesByParentResult executeFindByParent( final FindNodesByParentParams params )
     {
-        final NodeQuery query = verifyContextDuring( params.getParentPath(), () -> createChildrenQuery( params ) );
+        final NodeQuery query = verifyContextDuring( isNullOrCached( params.getParentPath() ), () -> createChildrenQuery( params ) );
         if ( query == null )
         {
             return FindNodesByParentResult.create().nodeIds( NodeIds.empty() ).build();
@@ -489,7 +491,8 @@ public class NodeServiceImpl
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        final NodeQuery orderedQuery = verifyContextDuring( nodeQuery.getParent(), () -> applyChildOrderOfParent( nodeQuery ) );
+        final NodeQuery orderedQuery =
+            verifyContextDuring( isNullOrCached( nodeQuery.getParent() ), () -> applyChildOrderOfParent( nodeQuery ) );
         final FindNodesByQueryResult result = executeFindByQuery( orderedQuery );
 
         Tracer.attribute( "hits", result.getTotalHits() );
@@ -1096,15 +1099,25 @@ public class NodeServiceImpl
         verifyBranches( currentContext.getBranch() );
     }
 
-    private <T> T verifyContextDuring( final @Nullable NodePath pathToRead, final Supplier<T> action )
+    private boolean isNullOrCached( final @Nullable NodePath path )
     {
-        final Context currentContext = ContextAccessor.current();
-        if ( pathToRead != null && !this.nodeStorageService.isPathCached( pathToRead, InternalContext.from( currentContext ) ) )
+        return path == null || isPathCached( path );
+    }
+
+    private boolean isPathCached( final NodePath path )
+    {
+        return this.nodeStorageService.isPathCached( path, InternalContext.from( ContextAccessor.current() ) );
+    }
+
+    private <T> T verifyContextDuring( final boolean simultaneously, final Supplier<T> action )
+    {
+        if ( !simultaneously )
         {
             verifyContext();
             return action.get();
         }
 
+        final Context currentContext = ContextAccessor.current();
         final Runnable verification =
             NodeHelper.verifyBranchExistsAsync( this.nodeStorageService, currentContext.getRepositoryId(), currentContext.getBranch() );
 
