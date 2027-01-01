@@ -23,6 +23,7 @@ import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodePaths;
+import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.repo.impl.InternalContext;
@@ -320,6 +321,20 @@ class BranchServiceImplTest
         assertThatThrownBy( () -> this.branchService.store( createEntry( "3", new NodePath( "/a" ) ), context ) ).isInstanceOf(
             NodeAlreadyExistAtPathException.class );
         assertThat( stored ).containsOnlyKeys( "2" );
+    }
+
+    @Test
+    void store_when_search_result_is_incomplete()
+    {
+        final InternalContext context = createContext();
+        final Map<String, String> stored = stubStorage();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        stored.remove( "1" );
+        when( this.searchDao.search( any() ) ).thenReturn( SearchResult.create().hits( List.of() ).complete( false ).build() );
+
+        assertThatThrownBy( () -> this.branchService.store( createEntry( "2", new NodePath( "/a" ) ), context ) ).isInstanceOf(
+            NodeStorageException.class );
+        assertThat( stored ).isEmpty();
     }
 
     @Test

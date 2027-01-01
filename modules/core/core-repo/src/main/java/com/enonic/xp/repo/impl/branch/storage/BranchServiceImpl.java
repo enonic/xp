@@ -29,6 +29,7 @@ import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodePaths;
+import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.query.filter.ValueFilter;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
@@ -97,7 +98,7 @@ public class BranchServiceImpl
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             if ( inCache != null && !inCache.equals( nodeBranchEntry.getNodeId() ) &&
-                getAtPath( inCache, cK.getPath(), primaryContext ).or( () -> findAtPath( cK.getPath(), primaryContext ) )
+                getAtPath( inCache, cK.getPath(), primaryContext ).or( () -> findOccupant( cK.getPath(), primaryContext ) )
                     .filter( current -> !current.getNodeId().equals( nodeBranchEntry.getNodeId() ) )
                     .isPresent() )
             {
@@ -243,9 +244,27 @@ public class BranchServiceImpl
 
     private Optional<NodeBranchEntry> findAtPath( final NodePath nodePath, final InternalContext context )
     {
-        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+        return getFirstEntry( refreshAndSearch( nodePath, context ) );
+    }
 
-        final SearchResult result = searchByPaths( List.of( nodePath ), 1, context );
+    private Optional<NodeBranchEntry> findOccupant( final NodePath nodePath, final InternalContext context )
+    {
+        final SearchResult result = refreshAndSearch( nodePath, context );
+        if ( result.isEmpty() && !result.isComplete() )
+        {
+            throw new NodeStorageException( "Cannot verify that no node exists at path " + nodePath + ", search result is incomplete" );
+        }
+        return getFirstEntry( result );
+    }
+
+    private SearchResult refreshAndSearch( final NodePath nodePath, final InternalContext context )
+    {
+        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+        return searchByPaths( List.of( nodePath ), 1, context );
+    }
+
+    private static Optional<NodeBranchEntry> getFirstEntry( final SearchResult result )
+    {
         return result.isEmpty()
             ? Optional.empty()
             : Optional.of( NodeBranchVersionFactory.create( result.getHits().getFirst().getReturnValues() ) );
