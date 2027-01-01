@@ -170,10 +170,10 @@ public class ContentServiceImpl
     @Override
     public Content create( final CreateContentParams params )
     {
-        return NodeCache.uncached( () -> createUncached( params ) );
+        return NodeCache.uncached( () -> doCreate( params ) );
     }
 
-    private Content createUncached( final CreateContentParams params )
+    private Content doCreate( final CreateContentParams params )
     {
         verifyDraftBranch();
 
@@ -218,10 +218,10 @@ public class ContentServiceImpl
     @Override
     public Content create( final CreateMediaParams params )
     {
-        return NodeCache.uncached( () -> createUncached( params ) );
+        return NodeCache.uncached( () -> doCreate( params ) );
     }
 
-    private Content createUncached( final CreateMediaParams params )
+    private Content doCreate( final CreateMediaParams params )
     {
         verifyDraftBranch();
 
@@ -252,10 +252,10 @@ public class ContentServiceImpl
     @Override
     public Content update( final UpdateContentParams params )
     {
-        return NodeCache.uncached( () -> updateUncached( params ) );
+        return NodeCache.uncached( () -> doUpdate( params ) );
     }
 
-    private Content updateUncached( final UpdateContentParams params )
+    private Content doUpdate( final UpdateContentParams params )
     {
         verifyDraftBranch();
 
@@ -284,10 +284,10 @@ public class ContentServiceImpl
     @Override
     public Content update( final UpdateMediaParams params )
     {
-        return NodeCache.uncached( () -> updateUncached( params ) );
+        return NodeCache.uncached( () -> doUpdate( params ) );
     }
 
-    private Content updateUncached( final UpdateMediaParams params )
+    private Content doUpdate( final UpdateMediaParams params )
     {
         verifyDraftBranch();
 
@@ -317,10 +317,10 @@ public class ContentServiceImpl
     @Override
     public DeleteContentsResult delete( final DeleteContentParams params )
     {
-        return NodeCache.uncached( () -> deleteUncached( params ) );
+        return NodeCache.uncached( () -> doDelete( params ) );
     }
 
-    private DeleteContentsResult deleteUncached( final DeleteContentParams params )
+    private DeleteContentsResult doDelete( final DeleteContentParams params )
     {
         verifyDraftBranch();
 
@@ -340,10 +340,10 @@ public class ContentServiceImpl
     @Override
     public PublishContentResult publish( final PushContentParams params )
     {
-        return NodeCache.uncached( () -> publishUncached( params ) );
+        return NodeCache.uncached( () -> doPublish( params ) );
     }
 
-    private PublishContentResult publishUncached( final PushContentParams params )
+    private PublishContentResult doPublish( final PushContentParams params )
     {
         verifyDraftBranch();
 
@@ -370,10 +370,10 @@ public class ContentServiceImpl
     @Override
     public CompareContentResults resolvePublishDependencies( ResolvePublishDependenciesParams params )
     {
-        return NodeCache.uncached( () -> resolvePublishDependenciesUncached( params ) );
+        return NodeCache.uncached( () -> doResolvePublishDependencies( params ) );
     }
 
-    private CompareContentResults resolvePublishDependenciesUncached( ResolvePublishDependenciesParams params )
+    private CompareContentResults doResolvePublishDependencies( ResolvePublishDependenciesParams params )
     {
         return ResolveContentsToBePublishedCommand.create()
             .nodeService( this.nodeService )
@@ -389,10 +389,10 @@ public class ContentServiceImpl
     @Override
     public ContentIds resolveRequiredDependencies( ResolveRequiredDependenciesParams params )
     {
-        return NodeCache.uncached( () -> resolveRequiredDependenciesUncached( params ) );
+        return NodeCache.uncached( () -> doResolveRequiredDependencies( params ) );
     }
 
-    private ContentIds resolveRequiredDependenciesUncached( ResolveRequiredDependenciesParams params )
+    private ContentIds doResolveRequiredDependencies( ResolveRequiredDependenciesParams params )
     {
         return ResolveRequiredDependenciesCommand.create()
             .nodeService( this.nodeService )
@@ -406,10 +406,10 @@ public class ContentServiceImpl
     @Override
     public ContentValidityResult getContentValidity( final ContentValidityParams params )
     {
-        return NodeCache.uncached( () -> getContentValidityUncached( params ) );
+        return NodeCache.uncached( () -> doGetContentValidity( params ) );
     }
 
-    private ContentValidityResult getContentValidityUncached( final ContentValidityParams params )
+    private ContentValidityResult doGetContentValidity( final ContentValidityParams params )
     {
         return CheckContentValidityCommand.create()
             .nodeService( this.nodeService )
@@ -423,10 +423,10 @@ public class ContentServiceImpl
     @Override
     public UnpublishContentsResult unpublish( final UnpublishContentParams params )
     {
-        return NodeCache.uncached( () -> unpublishUncached( params ) );
+        return NodeCache.uncached( () -> doUnpublish( params ) );
     }
 
-    private UnpublishContentsResult unpublishUncached( final UnpublishContentParams params )
+    private UnpublishContentsResult doUnpublish( final UnpublishContentParams params )
     {
         final UnpublishContentsResult result = UnpublishContentCommand.create()
             .params( params )
@@ -676,10 +676,10 @@ public class ContentServiceImpl
     @Override
     public DuplicateContentsResult duplicate( final DuplicateContentParams params )
     {
-        return NodeCache.uncached( () -> duplicateUncached( params ) );
+        return NodeCache.uncached( () -> doDuplicate( params ) );
     }
 
-    private DuplicateContentsResult duplicateUncached( final DuplicateContentParams params )
+    private DuplicateContentsResult doDuplicate( final DuplicateContentParams params )
     {
         verifyDraftBranch();
 
@@ -698,10 +698,10 @@ public class ContentServiceImpl
     @Override
     public MoveContentsResult move( final MoveContentParams params )
     {
-        return NodeCache.uncached( () -> moveUncached( params ) );
+        return NodeCache.uncached( () -> doMove( params ) );
     }
 
-    private MoveContentsResult moveUncached( final MoveContentParams params )
+    private MoveContentsResult doMove( final MoveContentParams params )
     {
         verifyDraftBranch();
 
@@ -722,10 +722,10 @@ public class ContentServiceImpl
     @Override
     public ArchiveContentsResult archive( final ArchiveContentParams params )
     {
-        return NodeCache.uncached( () -> archiveUncached( params ) );
+        return NodeCache.uncached( () -> doArchive( params ) );
     }
 
-    private ArchiveContentsResult archiveUncached( final ArchiveContentParams params )
+    private ArchiveContentsResult doArchive( final ArchiveContentParams params )
     {
         verifyDraftBranch();
 
@@ -744,10 +744,10 @@ public class ContentServiceImpl
     @Override
     public RestoreContentsResult restore( final RestoreContentParams params )
     {
-        return NodeCache.uncached( () -> restoreUncached( params ) );
+        return NodeCache.uncached( () -> doRestore( params ) );
     }
 
-    private RestoreContentsResult restoreUncached( final RestoreContentParams params )
+    private RestoreContentsResult doRestore( final RestoreContentParams params )
     {
         verifyDraftBranch();
 
@@ -825,10 +825,10 @@ public class ContentServiceImpl
     @Override
     public CompareContentResults compare( final CompareContentsParams params )
     {
-        return NodeCache.uncached( () -> compareUncached( params ) );
+        return NodeCache.uncached( () -> doCompare( params ) );
     }
 
-    private CompareContentResults compareUncached( final CompareContentsParams params )
+    private CompareContentResults doCompare( final CompareContentsParams params )
     {
         return CompareContentsCommand.create()
             .nodeService( this.nodeService )
@@ -841,10 +841,10 @@ public class ContentServiceImpl
     @Override
     public GetPublishStatusesResult getPublishStatuses( final GetPublishStatusesParams params )
     {
-        return NodeCache.uncached( () -> getPublishStatusesUncached( params ) );
+        return NodeCache.uncached( () -> doGetPublishStatuses( params ) );
     }
 
-    private GetPublishStatusesResult getPublishStatusesUncached( final GetPublishStatusesParams params )
+    private GetPublishStatusesResult doGetPublishStatuses( final GetPublishStatusesParams params )
     {
         final Instant now = Instant.now();
 
@@ -908,10 +908,10 @@ public class ContentServiceImpl
     @Override
     public SortContentResult sort( final SortContentParams params )
     {
-        return NodeCache.uncached( () -> sortUncached( params ) );
+        return NodeCache.uncached( () -> doSort( params ) );
     }
 
-    private SortContentResult sortUncached( final SortContentParams params )
+    private SortContentResult doSort( final SortContentParams params )
     {
         verifyDraftBranch();
 
@@ -930,10 +930,10 @@ public class ContentServiceImpl
     @Override
     public boolean hasUnpublishedChildren( final HasUnpublishedChildrenParams params )
     {
-        return NodeCache.uncached( () -> hasUnpublishedChildrenUncached( params ) );
+        return NodeCache.uncached( () -> doHasUnpublishedChildren( params ) );
     }
 
-    private boolean hasUnpublishedChildrenUncached( final HasUnpublishedChildrenParams params )
+    private boolean doHasUnpublishedChildren( final HasUnpublishedChildrenParams params )
     {
         return nodeService.hasUnpublishedChildren( NodeId.from( params.getContentId() ), ContentConstants.BRANCH_MASTER );
     }
@@ -941,10 +941,10 @@ public class ContentServiceImpl
     @Override
     public ApplyContentPermissionsResult applyPermissions( final ApplyContentPermissionsParams params )
     {
-        return NodeCache.uncached( () -> applyPermissionsUncached( params ) );
+        return NodeCache.uncached( () -> doApplyPermissions( params ) );
     }
 
-    private ApplyContentPermissionsResult applyPermissionsUncached( final ApplyContentPermissionsParams params )
+    private ApplyContentPermissionsResult doApplyPermissions( final ApplyContentPermissionsParams params )
     {
         verifyDraftBranch();
 
@@ -1104,10 +1104,10 @@ public class ContentServiceImpl
     @Override
     public PatchContentResult patch( final PatchContentParams params )
     {
-        return NodeCache.uncached( () -> patchUncached( params ) );
+        return NodeCache.uncached( () -> doPatch( params ) );
     }
 
-    private PatchContentResult patchUncached( final PatchContentParams params )
+    private PatchContentResult doPatch( final PatchContentParams params )
     {
         verifyDraftBranch();
         requireAdminRole();
@@ -1136,10 +1136,10 @@ public class ContentServiceImpl
     @NullMarked
     public UpdateContentMetadataResult updateMetadata( final UpdateContentMetadataParams params )
     {
-        return NodeCache.uncached( () -> updateMetadataUncached( params ) );
+        return NodeCache.uncached( () -> doUpdateMetadata( params ) );
     }
 
-    private UpdateContentMetadataResult updateMetadataUncached( final UpdateContentMetadataParams params )
+    private UpdateContentMetadataResult doUpdateMetadata( final UpdateContentMetadataParams params )
     {
         verifyDraftBranch();
 
@@ -1167,10 +1167,10 @@ public class ContentServiceImpl
     @NullMarked
     public UpdateWorkflowResult updateWorkflow( final UpdateWorkflowParams params )
     {
-        return NodeCache.uncached( () -> updateWorkflowUncached( params ) );
+        return NodeCache.uncached( () -> doUpdateWorkflow( params ) );
     }
 
-    private UpdateWorkflowResult updateWorkflowUncached( final UpdateWorkflowParams params )
+    private UpdateWorkflowResult doUpdateWorkflow( final UpdateWorkflowParams params )
     {
         verifyDraftBranch();
 

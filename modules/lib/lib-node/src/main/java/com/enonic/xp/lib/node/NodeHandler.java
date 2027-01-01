@@ -36,7 +36,7 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object create( final ScriptValue params )
     {
-        return executeUncached( CreateNodeHandler.create()
+        return execute( CreateNodeHandler.create()
                             .nodeService( this.nodeService )
                             .params( params )
                             .build() );
@@ -45,17 +45,18 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object update( final ScriptValue editor, String key )
     {
-        return executeUncached( UpdateNodeHandler.create().nodeService( this.nodeService ).key( NodeKey.from( key ) ).editor( editor ).build() );
+        return NodeCache.uncached( () -> execute(
+            UpdateNodeHandler.create().nodeService( this.nodeService ).key( NodeKey.from( key ) ).editor( editor ).build() ) );
     }
 
     @SuppressWarnings("unused")
     public Object sort( final String key, final String childOrder )
     {
-        return executeUncached( SortHandler.create()
+        return NodeCache.uncached( () -> execute( SortHandler.create()
                             .nodeService( this.nodeService )
                             .key( NodeKey.from( key ) )
                             .childOrder( ChildOrder.from( childOrder ) )
-                            .build() );
+                            .build() ) );
     }
 
     @SuppressWarnings("unused")
@@ -67,7 +68,7 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object delete( final String[] keys )
     {
-        return executeUncached( DeleteNodeHandler.create()
+        return execute( DeleteNodeHandler.create()
                             .nodeService( this.nodeService )
                             .keys( NodeKeys.from( keys ) )
                             .build() );
@@ -86,36 +87,36 @@ public class NodeHandler
             .targetBranch( params.getTargetBranch() )
             .build();
 
-        return executeUncached( handler );
+        return NodeCache.uncached( () -> execute( handler ) );
     }
 
     @SuppressWarnings("unused")
     public Object patch( final PatchNodeHandlerParams params )
     {
-        return executeUncached( PatchNodeHandler.create()
+        return NodeCache.uncached( () -> execute( PatchNodeHandler.create()
                             .nodeService( this.nodeService )
                             .key( params.getKey() )
                             .branches( params.getBranches() )
                             .editor( params.getEditor() )
-                            .build() );
+                            .build() ) );
     }
 
     @SuppressWarnings("unused")
     public Object diff( final DiffBranchesHandlerParams params )
     {
-        return executeUncached( DiffBranchesHandler.create()
+        return NodeCache.uncached( () -> execute( DiffBranchesHandler.create()
                             .includeChildren( params.isIncludeChildren() )
                             .key( params.getKey() )
                             .targetBranch( params.getTargetBranch() )
                             .nodeService( this.nodeService )
-                            .build() );
+                            .build() ) );
     }
 
     @SuppressWarnings("unused")
     public Object move( final String source, final String target )
     {
-        return executeUncached(
-            MoveNodeHandler.create().source( NodeKey.from( source ) ).target( target ).nodeService( this.nodeService ).build() );
+        return NodeCache.uncached( () -> execute(
+            MoveNodeHandler.create().source( NodeKey.from( source ) ).target( target ).nodeService( this.nodeService ).build() ) );
     }
 
     @SuppressWarnings("unused")
@@ -178,8 +179,8 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object commit( final String[] keys, final String message )
     {
-        return executeUncached(
-            CommitNodeHandler.create().nodeService( this.nodeService ).keys( NodeKeys.from( keys ) ).message( message ).build() );
+        return NodeCache.uncached( () -> execute(
+            CommitNodeHandler.create().nodeService( this.nodeService ).keys( NodeKeys.from( keys ) ).message( message ).build() ) );
     }
 
     @SuppressWarnings("unused")
@@ -208,7 +209,7 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object duplicate( final DuplicateNodeHandlerParams params )
     {
-        return executeUncached( DuplicateNodeHandler.create()
+        return execute( DuplicateNodeHandler.create()
                             .nodeId( params.nodeId() )
                             .name( params.name() )
                             .parent( params.parent() )
@@ -227,7 +228,7 @@ public class NodeHandler
         final AccessControlList addPermissionsEntries = getAccessControlList( addPermissions );
         final AccessControlList removePermissionsEntries = getAccessControlList( removePermissions );
 
-        return executeUncached( ApplyPermissionsHandler.create()
+        return NodeCache.uncached( () -> execute( ApplyPermissionsHandler.create()
                             .nodeKey( NodeKey.from( key ) )
                             .branches( Optional.ofNullable( branches )
                                            .map( b -> b.stream().map( Branch::from ).collect( Branches.collector() ) )
@@ -237,17 +238,12 @@ public class NodeHandler
                             .addPermissions( addPermissionsEntries )
                             .removePermissions( removePermissionsEntries )
                             .nodeService( this.nodeService )
-                            .build() );
+                            .build() ) );
     }
 
     private Object execute( final AbstractNodeHandler handler )
     {
         return this.context.callWith( handler::execute );
-    }
-
-    private Object executeUncached( final AbstractNodeHandler handler )
-    {
-        return NodeCache.uncached( () -> execute( handler ) );
     }
 
     private static AccessControlList getAccessControlList( final ScriptValue permissions )
