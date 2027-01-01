@@ -15,12 +15,15 @@ import com.enonic.xp.content.ContentService;
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.RenderMode;
 import com.enonic.xp.portal.handler.BasePortalHandler;
 import com.enonic.xp.portal.impl.PortalRequestHelper;
+import com.enonic.xp.portal.impl.handler.HandlerHelper;
 import com.enonic.xp.portal.impl.handler.PathMatchers;
 import com.enonic.xp.project.Project;
+import com.enonic.xp.project.ProjectConstants;
 import com.enonic.xp.project.ProjectName;
 import com.enonic.xp.project.ProjectService;
 import com.enonic.xp.repository.RepositoryId;
@@ -32,12 +35,15 @@ import com.enonic.xp.web.WebRequest;
 import com.enonic.xp.web.WebResponse;
 import com.enonic.xp.web.exception.ExceptionRenderer;
 import com.enonic.xp.web.handler.WebHandler;
+import com.enonic.xp.web.handler.WebHandlerChain;
 
 
 @Component(immediate = true, service = WebHandler.class, configurationPid = "com.enonic.xp.portal")
 public class SiteHandler
     extends BasePortalHandler
 {
+    private static final String CACHED_REPOSITORIES = "{" + ProjectConstants.PROJECT_REPO_ID_PREFIX + "*,system.app}";
+
     private final ContentService contentService;
 
     private final ProjectService projectService;
@@ -55,6 +61,20 @@ public class SiteHandler
     protected boolean canHandle( final WebRequest webRequest )
     {
         return webRequest.getBasePath().startsWith( PathMatchers.SITE_PREFIX );
+    }
+
+    @Override
+    protected WebResponse doHandle( final WebRequest webRequest, final WebResponse webResponse, final WebHandlerChain webHandlerChain )
+        throws Exception
+    {
+        return isRendering( webRequest )
+            ? NodeCache.cached( CACHED_REPOSITORIES, () -> super.doHandle( webRequest, webResponse, webHandlerChain ) )
+            : super.doHandle( webRequest, webResponse, webHandlerChain );
+    }
+
+    private static boolean isRendering( final WebRequest webRequest )
+    {
+        return webRequest.getEndpointPath() == null || "component".equals( HandlerHelper.findEndpoint( webRequest ) );
     }
 
     @Override
