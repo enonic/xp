@@ -34,15 +34,10 @@ public class ModifyScheduledJobCommand
 
     private ScheduledJob doExecute()
     {
-        final ScheduledJob original = GetScheduledJobCommand.create().
-            nodeService( nodeService ).
-            name( params.getName() ).
-            build().
-            execute();
-
         final UpdateNodeParams updateNodeParams = UpdateNodeParams.create().
             path( new NodePath( NodePath.ROOT, NodeName.from( params.getName().getValue() ) ) ).
-            editor( toBeEdited -> toBeEdited.data = SchedulerSerializer.toUpdateNodeData( params, original ) ).
+            editor( toBeEdited -> toBeEdited.data =
+                SchedulerSerializer.toUpdateNodeData( params, SchedulerSerializer.fromNode( toBeEdited.build() ) ) ).
             refresh( RefreshMode.ALL ).
             build();
 
