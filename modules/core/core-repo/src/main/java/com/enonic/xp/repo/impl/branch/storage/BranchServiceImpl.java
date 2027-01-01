@@ -2,11 +2,11 @@ package com.enonic.xp.repo.impl.branch.storage;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -43,6 +43,7 @@ import com.enonic.xp.repo.impl.branch.BranchService;
 import com.enonic.xp.repo.impl.branch.search.NodeBranchQuery;
 import com.enonic.xp.repo.impl.branch.search.NodeBranchQueryResultFactory;
 import com.enonic.xp.repo.impl.cache.BranchPath;
+import com.enonic.xp.repo.impl.index.IndexValueNormalizer;
 import com.enonic.xp.repo.impl.search.NodeSearchService;
 import com.enonic.xp.repo.impl.search.SearchDao;
 import com.enonic.xp.repo.impl.search.SearchRequest;
@@ -291,9 +292,9 @@ public class BranchServiceImpl
     }
 
     @Override
-    public NodeBranchEntries getByPaths( final NodePaths nodePaths, final InternalContext context )
+    public Map<NodePath, NodeBranchEntry> getByPaths( final NodePaths nodePaths, final InternalContext context )
     {
-        final NodeBranchEntries.Builder result = NodeBranchEntries.create();
+        final Map<NodePath, NodeBranchEntry> result = new LinkedHashMap<>();
         final Set<NodePath> unresolved = new LinkedHashSet<>( nodePaths.getSet() );
 
         final Map<NodePath, NodeId> cachedIds = getCachedIdsAfterStores( nodePaths, context );
@@ -302,7 +303,7 @@ public class BranchServiceImpl
             get( cachedIds.values(), context ).stream()
                 .filter( entry -> entry.getNodeId().equals( cachedIds.get( entry.getNodePath() ) ) )
                 .filter( entry -> unresolved.remove( entry.getNodePath() ) )
-                .forEach( result::add );
+                .forEach( entry -> result.put( entry.getNodePath(), entry ) );
         }
 
         final List<NodePath> readSeparately = new ArrayList<>( unresolved.stream().filter( cachedIds::containsKey ).toList() );
@@ -312,15 +313,22 @@ public class BranchServiceImpl
             readSeparately.addAll( unresolved );
             unresolved.clear();
         }
-        readSeparately.stream().map( nodePath -> get( nodePath, context ) ).filter( Objects::nonNull ).forEach( result::add );
+        for ( final NodePath nodePath : readSeparately )
+        {
+            final NodeBranchEntry entry = get( nodePath, context );
+            if ( entry != null )
+            {
+                result.put( nodePath, entry );
+            }
+        }
 
         if ( !unresolved.isEmpty() )
         {
             storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
-            Iterables.partition( unresolved, PATHS_BATCH_SIZE ).forEach( batch -> searchAllByPaths( batch, context ).forEach( result::add ) );
+            Iterables.partition( unresolved, PATHS_BATCH_SIZE ).forEach( batch -> result.putAll( searchAllByPaths( batch, context ) ) );
         }
 
-        return result.build();
+        return result;
     }
 
     private Map<NodePath, NodeId> getCachedIdsAfterStores( final NodePaths nodePaths, final InternalContext context )
@@ -338,12 +346,38 @@ public class BranchServiceImpl
         return cachedIds;
     }
 
-    private NodeBranchEntries searchAllByPaths( final List<NodePath> nodePaths, final InternalContext context )
+    private Map<NodePath, NodeBranchEntry> searchAllByPaths( final List<NodePath> nodePaths, final InternalContext context )
     {
-        final SearchResult result = searchByPaths( nodePaths, nodePaths.size(), context );
-        return NodeBranchQueryResultFactory.create( result.getTotalHits() > nodePaths.size() ? searchByPaths( nodePaths,
-                                                                                                              NodeSearchService.GET_ALL_SIZE_FLAG,
-                                                                                                              context ) : result );
+        final SearchResult firstResult = searchByPaths( nodePaths, nodePaths.size(), context );
+        final SearchResult searchResult = firstResult.getTotalHits() > nodePaths.size() ? searchByPaths( nodePaths,
+                                                                                                         NodeSearchService.GET_ALL_SIZE_FLAG,
+                                                                                                         context ) : firstResult;
+
+        final Map<String, NodeBranchEntry> entriesByIndexedPath = new HashMap<>();
+        for ( final NodeBranchEntry entry : NodeBranchQueryResultFactory.create( searchResult ) )
+        {
+            entriesByIndexedPath.putIfAbsent( toIndexedPath( entry.getNodePath() ), entry );
+        }
+
+        final Map<NodePath, NodeBranchEntry> result = new LinkedHashMap<>();
+        for ( final NodePath nodePath : nodePaths )
+        {
+            final NodeBranchEntry entry = entriesByIndexedPath.get( IndexValueNormalizer.normalize( nodePath.toString() ) );
+            if ( entry != null )
+            {
+                result.put( nodePath, entry );
+            }
+        }
+        return result;
+    }
+
+    private static String toIndexedPath( final NodePath nodePath )
+    {
+        return nodePath.toString()
+            .codePoints()
+            .map( Character::toLowerCase )
+            .collect( StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append )
+            .toString();
     }
 
     private SearchResult searchByPaths( final Collection<NodePath> nodePaths, final int size, final InternalContext context )

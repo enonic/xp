@@ -367,7 +367,7 @@ public class NodeStorageServiceImpl
     }
 
     @Override
-    public NodeBranchEntries getNodeBranchEntriesByPaths( final NodePaths nodePaths, final InternalContext context )
+    public Map<NodePath, NodeBranchEntry> getNodeBranchEntriesByPaths( final NodePaths nodePaths, final InternalContext context )
     {
         return this.branchService.getByPaths( nodePaths, context );
     }

@@ -1,6 +1,7 @@
 package com.enonic.xp.repo.impl.branch;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import com.enonic.xp.branch.Branches;
@@ -32,7 +33,7 @@ public interface BranchService
 
     boolean isPathCached( NodePath nodePath, InternalContext context );
 
-    NodeBranchEntries getByPaths( NodePaths nodePaths, InternalContext context );
+    Map<NodePath, NodeBranchEntry> getByPaths( NodePaths nodePaths, InternalContext context );
 
     void evictPath( NodePath nodePath, InternalContext context );
 
