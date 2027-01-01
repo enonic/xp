@@ -50,6 +50,7 @@ import com.enonic.xp.node.MoveNodeParams;
 import com.enonic.xp.node.MoveNodeResult;
 import com.enonic.xp.node.MultiRepoNodeQuery;
 import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeCommitEntry;
 import com.enonic.xp.node.NodeCommitId;
 import com.enonic.xp.node.NodeCommitQuery;
@@ -569,6 +570,11 @@ public class NodeServiceImpl
     @Override
     public Node create( final CreateNodeParams params )
     {
+        return NodeCache.uncached( () -> createUncached( params ) );
+    }
+
+    private Node createUncached( final CreateNodeParams params )
+    {
         return doCreate( params );
     }
 
@@ -589,6 +595,11 @@ public class NodeServiceImpl
     }
 
     public Node update( final UpdateNodeParams params )
+    {
+        return NodeCache.uncached( () -> updateUncached( params ) );
+    }
+
+    private Node updateUncached( final UpdateNodeParams params )
     {
         verifyContext();
 
@@ -616,6 +627,11 @@ public class NodeServiceImpl
 
     @Override
     public PatchNodeResult patch( final PatchNodeParams params )
+    {
+        return NodeCache.uncached( () -> patchUncached( params ) );
+    }
+
+    private PatchNodeResult patchUncached( final PatchNodeParams params )
     {
         verifyContext();
 
@@ -658,6 +674,11 @@ public class NodeServiceImpl
     @Override
     public MoveNodeResult move( final MoveNodeParams params )
     {
+        return NodeCache.uncached( () -> moveUncached( params ) );
+    }
+
+    private MoveNodeResult moveUncached( final MoveNodeParams params )
+    {
         verifyContext();
         final MoveNodeResult moveNodeResult = MoveNodeCommand.create()
             .params( params )
@@ -676,6 +697,11 @@ public class NodeServiceImpl
 
     @Override
     public DeleteNodeResult delete( final DeleteNodeParams deleteNodeParams )
+    {
+        return NodeCache.uncached( () -> deleteUncached( deleteNodeParams ) );
+    }
+
+    private DeleteNodeResult deleteUncached( final DeleteNodeParams deleteNodeParams )
     {
         verifyContext();
         final NodeBranchEntries deletedNodes = DeleteNodeCommand.create()
@@ -705,6 +731,11 @@ public class NodeServiceImpl
     @Override
     public PushNodesResult push( final PushNodeParams params )
     {
+        return NodeCache.uncached( () -> pushUncached( params ) );
+    }
+
+    private PushNodesResult pushUncached( final PushNodeParams params )
+    {
         verifyBranches( ContextAccessor.current().getBranch(), params.getTarget() );
 
         final PushNodesResult pushNodesResult = PushNodesCommand.create()
@@ -729,6 +760,11 @@ public class NodeServiceImpl
     @Override
     public DuplicateNodeResult duplicate( final DuplicateNodeParams params )
     {
+        return NodeCache.uncached( () -> duplicateUncached( params ) );
+    }
+
+    private DuplicateNodeResult duplicateUncached( final DuplicateNodeParams params )
+    {
         verifyContext();
         final DuplicateNodeResult result = DuplicateNodeCommand.create()
             .params( params )
@@ -750,12 +786,22 @@ public class NodeServiceImpl
     @Override
     public NodeComparison compare( final NodeId nodeId, final Branch target )
     {
+        return NodeCache.uncached( () -> compareUncached( nodeId, target ) );
+    }
+
+    private NodeComparison compareUncached( final NodeId nodeId, final Branch target )
+    {
         verifyContext();
         return CompareNodeCommand.create().nodeId( nodeId ).target( target ).storageService( this.nodeStorageService ).build().execute();
     }
 
     @Override
     public NodeComparisons compare( final NodeIds nodeIds, final Branch target )
+    {
+        return NodeCache.uncached( () -> compareUncached( nodeIds, target ) );
+    }
+
+    private NodeComparisons compareUncached( final NodeIds nodeIds, final Branch target )
     {
         verifyContext();
         return CompareNodesCommand.create().nodeIds( nodeIds ).target( target ).storageService( this.nodeStorageService ).build().execute();
@@ -799,6 +845,11 @@ public class NodeServiceImpl
     @Override
     public ResolveSyncWorkResult resolveSyncWork( final SyncWorkResolverParams params )
     {
+        return NodeCache.uncached( () -> resolveSyncWorkUncached( params ) );
+    }
+
+    private ResolveSyncWorkResult resolveSyncWorkUncached( final SyncWorkResolverParams params )
+    {
         verifyContext();
         return ResolveSyncWorkCommand.create()
             .target( params.getBranch() )
@@ -817,6 +868,11 @@ public class NodeServiceImpl
 
     @Override
     public SortNodeResult sort( final SortNodeParams params )
+    {
+        return NodeCache.uncached( () -> sortUncached( params ) );
+    }
+
+    private SortNodeResult sortUncached( final SortNodeParams params )
     {
         verifyContext();
         final SortNodeResult result = SortNodeCommand.create()
@@ -853,6 +909,11 @@ public class NodeServiceImpl
 
     @Override
     public ApplyNodePermissionsResult applyPermissions( final ApplyNodePermissionsParams params )
+    {
+        return NodeCache.uncached( () -> applyPermissionsUncached( params ) );
+    }
+
+    private ApplyNodePermissionsResult applyPermissionsUncached( final ApplyNodePermissionsParams params )
     {
         verifyContext();
         final ApplyPermissionsResult internalResult = ApplyNodePermissionsCommand.create()
@@ -954,6 +1015,11 @@ public class NodeServiceImpl
     @Override
     public ImportNodeResult importNode( final ImportNodeParams params )
     {
+        return NodeCache.uncached( () -> importNodeUncached( params ) );
+    }
+
+    private ImportNodeResult importNodeUncached( final ImportNodeParams params )
+    {
         verifyContext();
         final ImportNodeResult importNodeResult = ImportNodeCommand.create()
             .binaryAttachments( params.getBinaryAttachments() )
@@ -1023,6 +1089,11 @@ public class NodeServiceImpl
     @Override
     public boolean hasUnpublishedChildren( final NodeId parent, final Branch target )
     {
+        return NodeCache.uncached( () -> hasUnpublishedChildrenUncached( parent, target ) );
+    }
+
+    private boolean hasUnpublishedChildrenUncached( final NodeId parent, final Branch target )
+    {
         verifyContext();
         return HasUnpublishedChildrenCommand.create()
             .parent( parent )
@@ -1037,12 +1108,22 @@ public class NodeServiceImpl
     @Override
     public NodeCommitEntry commit( final CommitNodeParams params )
     {
+        return NodeCache.uncached( () -> commitUncached( params ) );
+    }
+
+    private NodeCommitEntry commitUncached( final CommitNodeParams params )
+    {
         verifyContext();
         return doCommit( params.getNodeCommitEntry(), params.getNodeVersionIds() );
     }
 
     @Override
     public NodeCommitEntry commit( final NodeCommitEntry nodeCommitEntry, final NodeIds nodeIds )
+    {
+        return NodeCache.uncached( () -> commitUncached( nodeCommitEntry, nodeIds ) );
+    }
+
+    private NodeCommitEntry commitUncached( final NodeCommitEntry nodeCommitEntry, final NodeIds nodeIds )
     {
         verifyContext();
 
@@ -1074,6 +1155,11 @@ public class NodeServiceImpl
     @Override
     @NullMarked
     public Attributes applyVersionAttributes( final ApplyVersionAttributesParams params )
+    {
+        return NodeCache.uncached( () -> applyVersionAttributesUncached( params ) );
+    }
+
+    private Attributes applyVersionAttributesUncached( final ApplyVersionAttributesParams params )
     {
         verifyContext();
 

@@ -86,6 +86,8 @@ public class BranchServiceImpl
         final RepositoryId repositoryId = context.getRepositoryId();
         final Branch branch = context.getBranch();
 
+        BranchLookupCache.forgetStored( nodeBranchEntry.getNodeId(), repositoryId, branch );
+
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             this.storageDao.store( BranchStorageRequestFactory.create( nodeBranchEntry, cK.getRepositoryId(), cK.getBranch() ) );
             return nodeBranchEntry.getNodeId();
@@ -99,6 +101,8 @@ public class BranchServiceImpl
         final Branch branch = context.getBranch();
 
         final InternalContext primaryContext = InternalContext.create( context ).searchPreference( SearchPreference.PRIMARY ).build();
+
+        BranchLookupCache.forgetStored( nodeBranchEntry.getNodeId(), repositoryId, branch );
 
         cache.asMap().compute( new BranchPath( repositoryId, branch, nodeBranchEntry.getNodePath() ), ( cK, inCache ) -> {
             if ( inCache != null && !inCache.equals( nodeBranchEntry.getNodeId() ) &&
@@ -119,6 +123,8 @@ public class BranchServiceImpl
     {
         final RepositoryId repositoryId = context.getRepositoryId();
         final Branch branch = context.getBranch();
+
+        entries.forEach( entry -> BranchLookupCache.forgetDeleted( entry.getNodeId(), repositoryId, branch ) );
 
         try
         {
@@ -151,6 +157,12 @@ public class BranchServiceImpl
     @Override
     public BooleanSupplier existsAsync( final NodeId nodeId, final InternalContext context )
     {
+        final boolean isRoot = NodeId.ROOT.equals( nodeId );
+        if ( isRoot && BranchLookupCache.isBranchFound( context ) )
+        {
+            return () -> true;
+        }
+
         final GetByIdRequest getByIdRequest = GetByIdRequest.create()
             .id( BranchDocumentId.asString( nodeId, context.getBranch() ) )
             .storageSettings( createStorageSettings( context.getRepositoryId() ) )
@@ -158,11 +170,28 @@ public class BranchServiceImpl
             .routing( nodeId.toString() )
             .build();
         final Supplier<GetResult> result = this.storageDao.getByIdAsync( getByIdRequest );
-        return () -> !result.get().isEmpty();
+        return () -> {
+            final boolean exists = !result.get().isEmpty();
+            if ( exists && isRoot )
+            {
+                BranchLookupCache.rememberBranch( context );
+            }
+            return exists;
+        };
     }
 
     private NodeBranchEntry doGetById( final NodeId nodeId, final InternalContext context )
     {
+        final Optional<NodeBranchEntry> cached = BranchLookupCache.find( nodeId, context );
+        if ( cached.isPresent() )
+        {
+            return cached.get();
+        }
+        if ( BranchLookupCache.isMissing( nodeId, context ) )
+        {
+            return null;
+        }
+
         final GetByIdRequest getByIdRequest = GetByIdRequest.create()
             .id( BranchDocumentId.asString( nodeId, context.getBranch() ) )
             .storageSettings( createStorageSettings( context.getRepositoryId() ) )
@@ -174,10 +203,11 @@ public class BranchServiceImpl
 
         if ( getResult.isEmpty() )
         {
+            BranchLookupCache.rememberMissing( nodeId, context );
             return null;
         }
 
-        return NodeBranchVersionFactory.create( getResult.getReturnValues() );
+        return BranchLookupCache.remember( NodeBranchVersionFactory.create( getResult.getReturnValues() ), context );
     }
 
     @Override
@@ -191,8 +221,16 @@ public class BranchServiceImpl
     {
         final StorageSource storageSettings = createStorageSettings( context.getRepositoryId() );
 
+        final Map<NodeId, Optional<NodeBranchEntry>> entries = new LinkedHashMap<>();
         for ( final NodeId nodeId : nodeIds )
         {
+            final Optional<NodeBranchEntry> cached = BranchLookupCache.find( nodeId, context );
+            entries.put( nodeId, cached );
+            if ( cached.isPresent() || BranchLookupCache.isMissing( nodeId, context ) )
+            {
+                continue;
+            }
+
             getByIdsRequest.add( GetByIdRequest.create()
                                      .id( BranchDocumentId.asString( nodeId, context.getBranch() ) )
                                      .storageSettings( storageSettings )
@@ -204,14 +242,15 @@ public class BranchServiceImpl
 
         final List<GetResult> getResults = this.storageDao.getByIds( getByIdsRequest );
 
-        final NodeBranchEntries.Builder builder = NodeBranchEntries.create();
-
         getResults.stream()
             .filter( Predicate.not( GetResult::isEmpty ) )
             .map( GetResult::getReturnValues )
             .map( NodeBranchVersionFactory::create )
-            .forEach( builder::add );
+            .forEach( entry -> entries.put( entry.getNodeId(), Optional.of( BranchLookupCache.remember( entry, context ) ) ) );
 
+        final NodeBranchEntries.Builder builder = NodeBranchEntries.create();
+        entries.forEach( ( nodeId, entry ) -> entry.ifPresentOrElse( builder::add,
+                                                                     () -> BranchLookupCache.rememberMissing( nodeId, context ) ) );
         return builder.build();
     }
 
@@ -221,6 +260,10 @@ public class BranchServiceImpl
         if ( nodePath.isRoot() )
         {
             return doGetById( NodeId.ROOT, context );
+        }
+        if ( BranchLookupCache.isMissing( nodePath, context ) )
+        {
+            return null;
         }
 
         final RepositoryId repositoryId = context.getRepositoryId();
@@ -266,8 +309,13 @@ public class BranchServiceImpl
 
     private Optional<NodeBranchEntry> findAtPath( final NodePath nodePath, final InternalContext context )
     {
-        storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
-        return getFirstEntry( searchByPaths( List.of( nodePath ), 1, context ) );
+        final boolean refreshed = storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+        final SearchResult result = searchByPaths( List.of( nodePath ), 1, context );
+        if ( result.isEmpty() && refreshed && result.isComplete() )
+        {
+            BranchLookupCache.rememberMissing( nodePath, context );
+        }
+        return getFirstEntry( result );
     }
 
     private Optional<NodeBranchEntry> findOccupant( final NodePath nodePath, final InternalContext context )
@@ -298,6 +346,7 @@ public class BranchServiceImpl
     {
         final Map<NodePath, NodeBranchEntry> result = new LinkedHashMap<>();
         final Set<NodePath> unresolved = new LinkedHashSet<>( nodePaths.getSet() );
+        unresolved.removeIf( nodePath -> BranchLookupCache.isMissing( nodePath, context ) );
 
         final Map<NodePath, NodeId> cachedIds = getCachedIds( nodePaths, context );
         for ( final List<NodeId> batch : Iterables.partition( cachedIds.values(), PATHS_BATCH_SIZE ) )
@@ -326,9 +375,9 @@ public class BranchServiceImpl
 
         if ( !unresolved.isEmpty() )
         {
-            storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
+            final boolean refreshed = storageDao.refresh( StoreStorageName.from( context.getRepositoryId() ) );
             Iterables.partition( unresolved, PATHS_BATCH_SIZE ).forEach( batch -> {
-                final Map<NodePath, NodeBranchEntry> found = searchAllByPaths( batch, context );
+                final Map<NodePath, NodeBranchEntry> found = searchAllByPaths( batch, refreshed, context );
                 cacheIfAbsent( found, context );
                 result.putAll( found );
             } );
@@ -369,7 +418,8 @@ public class BranchServiceImpl
         } );
     }
 
-    private Map<NodePath, NodeBranchEntry> searchAllByPaths( final List<NodePath> nodePaths, final InternalContext context )
+    private Map<NodePath, NodeBranchEntry> searchAllByPaths( final List<NodePath> nodePaths, final boolean refreshed,
+                                                             final InternalContext context )
     {
         final SearchResult firstResult = searchByPaths( nodePaths, nodePaths.size(), context );
         final SearchResult searchResult = firstResult.getTotalHits() > nodePaths.size() ? searchByPaths( nodePaths,
@@ -389,6 +439,10 @@ public class BranchServiceImpl
             if ( entry != null )
             {
                 result.put( nodePath, entry );
+            }
+            else if ( refreshed && searchResult.isComplete() )
+            {
+                BranchLookupCache.rememberMissing( nodePath, context );
             }
         }
         return result;
@@ -435,6 +489,7 @@ public class BranchServiceImpl
     @Override
     public void evictAllPaths()
     {
+        BranchLookupCache.forgetAll();
         cache.invalidateAll();
     }
 
