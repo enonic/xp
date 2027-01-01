@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import org.elasticsearch.action.ActionFuture;
 import org.elasticsearch.action.admin.indices.refresh.RefreshResponse;
@@ -148,6 +149,12 @@ public class StorageDaoImpl
     @Override
     public GetResult getById( final GetByIdRequest request )
     {
+        return getByIdAsync( request ).get();
+    }
+
+    @Override
+    public Supplier<GetResult> getByIdAsync( final GetByIdRequest request )
+    {
         final StorageSource storageSource = request.getStorageSource();
         final GetRequest getRequest =
             new GetRequest( storageSource.getStorageName().getName() ).type( storageSource.getStorageType().getName() )
@@ -158,9 +165,8 @@ public class StorageDaoImpl
                 .id( request.getId() )
                 .routing( request.getRouting() );
 
-        final GetResponse getResponse = client.get( getRequest ).actionGet( request.getTimeout(), TimeUnit.SECONDS );
-
-        return GetResultFactory.create( getResponse, request.getReturnFields() );
+        final ActionFuture<GetResponse> response = client.get( getRequest );
+        return () -> GetResultFactory.create( response.actionGet( request.getTimeout(), TimeUnit.SECONDS ), request.getReturnFields() );
     }
 
     @Override

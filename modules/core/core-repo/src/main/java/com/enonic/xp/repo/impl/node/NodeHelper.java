@@ -1,6 +1,7 @@
 package com.enonic.xp.repo.impl.node;
 
 import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 import org.elasticsearch.index.IndexNotFoundException;
 
@@ -34,21 +35,36 @@ public class NodeHelper
 
     static void verifyBranchExists( final NodeStorageService nodeStorageService, final RepositoryId repositoryId, final Branch branch )
     {
-        final boolean rootExists;
+        verifyBranchExists( () -> nodeStorageService.exists( NodeId.ROOT, createContext( repositoryId, branch ) ), repositoryId, branch );
+    }
+
+    static Runnable verifyBranchExistsAsync( final NodeStorageService nodeStorageService, final RepositoryId repositoryId,
+                                             final Branch branch )
+    {
+        final BooleanSupplier rootExists = nodeStorageService.existsAsync( NodeId.ROOT, createContext( repositoryId, branch ) );
+        return () -> verifyBranchExists( rootExists, repositoryId, branch );
+    }
+
+    private static void verifyBranchExists( final BooleanSupplier rootExists, final RepositoryId repositoryId, final Branch branch )
+    {
+        final boolean exists;
         try
         {
-            rootExists = nodeStorageService.exists( NodeId.ROOT, InternalContext.create( ContextAccessor.current() )
-                .repositoryId( repositoryId )
-                .branch( branch )
-                .build() );
+            exists = rootExists.getAsBoolean();
         }
         catch ( IndexNotFoundException e )
         {
             throw new RepositoryNotFoundException( repositoryId );
         }
-        if ( !rootExists )
+
+        if ( !exists )
         {
             throw new BranchNotFoundException( branch );
         }
+    }
+
+    private static InternalContext createContext( final RepositoryId repositoryId, final Branch branch )
+    {
+        return InternalContext.create( ContextAccessor.current() ).repositoryId( repositoryId ).branch( branch ).build();
     }
 }

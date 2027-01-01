@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -330,6 +331,12 @@ public class NodeStorageServiceImpl
     }
 
     @Override
+    public BooleanSupplier existsAsync( final NodeId nodeId, final InternalContext context )
+    {
+        return this.branchService.existsAsync( nodeId, context );
+    }
+
+    @Override
     public NodeBranchEntries getNodeBranchEntries( final NodeIds nodeIds, final InternalContext context )
     {
         return this.branchService.get( nodeIds, context );
@@ -351,6 +358,12 @@ public class NodeStorageServiceImpl
     public NodeBranchEntry getNodeBranchEntry( final NodePath nodePath, final InternalContext context )
     {
         return this.branchService.get( nodePath, context );
+    }
+
+    @Override
+    public boolean isPathCached( final NodePath nodePath, final InternalContext context )
+    {
+        return this.branchService.isPathCached( nodePath, context );
     }
 
     @Override

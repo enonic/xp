@@ -324,7 +324,6 @@ public class NodeServiceImpl
     @Traced("node.findByParent")
     public FindNodesByParentResult findByParent( final FindNodesByParentParams params )
     {
-        verifyContext();
         Tracer.withCurrent( trace -> {
             trace.attribute( "parent", Objects.toString( params.getParentPath() != null ? params.getParentPath() : params.getParentId(), null ) );
             if ( params.getFrom() != null )
@@ -348,12 +347,39 @@ public class NodeServiceImpl
 
     private FindNodesByParentResult executeFindByParent( final FindNodesByParentParams params )
     {
-        final NodePath parentPath = resolveFindByParentPath( params );
-        if ( parentPath == null )
+        final NodeQuery query = verifyContextDuring( params.getParentPath(), () -> createChildrenQuery( params ) );
+        if ( query == null )
         {
             return FindNodesByParentResult.create().nodeIds( NodeIds.empty() ).build();
         }
 
+        final FindNodesByQueryResult result = executeFindByQuery( query );
+
+        return FindNodesByParentResult.create().nodeIds( result.getNodeIds() ).totalHits( result.getTotalHits() ).build();
+    }
+
+    private @Nullable NodeQuery createChildrenQuery( final FindNodesByParentParams params )
+    {
+        if ( params.getParentPath() != null )
+        {
+            return applyChildOrderOfParent( createChildrenQuery( params, params.getParentPath(), params.getChildOrder() ) );
+        }
+
+        final Node parent = doGetById( params.getParentId() );
+        if ( parent == null )
+        {
+            return null;
+        }
+
+        final boolean inheritsOrder =
+            isNullOrEmpty( params.getChildOrder() ) && !params.isRecursive() && !params.isCountOnly() && params.getSize() != 0;
+        return applyChildOrderOfParent(
+            createChildrenQuery( params, parent.path(), inheritsOrder ? parent.getChildOrder() : params.getChildOrder() ) );
+    }
+
+    private static NodeQuery createChildrenQuery( final FindNodesByParentParams params, final NodePath parentPath,
+                                                  final @Nullable ChildOrder childOrder )
+    {
         final boolean countOnly = params.isCountOnly();
 
         final NodeQuery.Builder query = NodeQuery.create()
@@ -363,25 +389,17 @@ public class NodeServiceImpl
             .from( countOnly ? 0 : params.getFrom() )
             .size( countOnly ? 0 : params.getSize() );
 
-        final ChildOrder childOrder = params.getChildOrder();
-        if ( childOrder != null && !childOrder.isEmpty() )
+        if ( !isNullOrEmpty( childOrder ) )
         {
             query.setOrderExpressions( childOrder.getOrderExpressions() );
         }
 
-        final FindNodesByQueryResult result = executeFindByQuery( query.build() );
-
-        return FindNodesByParentResult.create().nodeIds( result.getNodeIds() ).totalHits( result.getTotalHits() ).build();
+        return query.build();
     }
 
-    private @Nullable NodePath resolveFindByParentPath( final FindNodesByParentParams params )
+    private static boolean isNullOrEmpty( final @Nullable ChildOrder childOrder )
     {
-        if ( params.getParentPath() != null )
-        {
-            return params.getParentPath();
-        }
-        final Node parent = doGetById( params.getParentId() );
-        return parent == null ? null : parent.path();
+        return childOrder == null || childOrder.isEmpty();
     }
 
     @Override
@@ -462,7 +480,6 @@ public class NodeServiceImpl
     @Traced("node.findByQuery")
     public FindNodesByQueryResult findByQuery( final NodeQuery nodeQuery )
     {
-        verifyContext();
         Tracer.withCurrent( trace -> {
             trace.attribute( "query", Objects.toString( nodeQuery.getQuery(), null ) );
             trace.attribute( "filter", Objects.toString( nodeQuery.getQueryFilters(), null ) );
@@ -472,7 +489,8 @@ public class NodeServiceImpl
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        final FindNodesByQueryResult result = executeFindByQuery( nodeQuery );
+        final NodeQuery orderedQuery = verifyContextDuring( nodeQuery.getParent(), () -> applyChildOrderOfParent( nodeQuery ) );
+        final FindNodesByQueryResult result = executeFindByQuery( orderedQuery );
 
         Tracer.attribute( "hits", result.getTotalHits() );
 
@@ -482,7 +500,7 @@ public class NodeServiceImpl
     private FindNodesByQueryResult executeFindByQuery( final NodeQuery nodeQuery )
     {
         return FindNodesByQueryCommand.create()
-            .query( applyChildOrderOfParent( nodeQuery ) )
+            .query( nodeQuery )
             .indexServiceInternal( this.indexServiceInternal )
             .storageService( this.nodeStorageService )
             .searchService( this.nodeSearchService )
@@ -1076,6 +1094,32 @@ public class NodeServiceImpl
     {
         final Context currentContext = ContextAccessor.current();
         verifyBranches( currentContext.getBranch() );
+    }
+
+    private <T> T verifyContextDuring( final @Nullable NodePath pathToRead, final Supplier<T> action )
+    {
+        final Context currentContext = ContextAccessor.current();
+        if ( pathToRead != null && !this.nodeStorageService.isPathCached( pathToRead, InternalContext.from( currentContext ) ) )
+        {
+            verifyContext();
+            return action.get();
+        }
+
+        final Runnable verification =
+            NodeHelper.verifyBranchExistsAsync( this.nodeStorageService, currentContext.getRepositoryId(), currentContext.getBranch() );
+
+        final T result;
+        try
+        {
+            result = action.get();
+        }
+        catch ( RuntimeException e )
+        {
+            verification.run();
+            throw e;
+        }
+        verification.run();
+        return result;
     }
 
     private void verifyBranches( final Branch... branches )

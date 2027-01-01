@@ -328,6 +328,19 @@ class BranchServiceImplTest
     }
 
     @Test
+    void path_is_cached_after_store()
+    {
+        final InternalContext context = createContext();
+        final NodePath path = new NodePath( "/a" );
+
+        assertThat( this.branchService.isPathCached( NodePath.ROOT, context ) ).isTrue();
+        assertThat( this.branchService.isPathCached( path, context ) ).isFalse();
+        this.branchService.store( createEntry( "1", path ), context );
+        assertThat( this.branchService.isPathCached( path, context ) ).isTrue();
+        verifyNoInteractions( this.searchDao );
+    }
+
+    @Test
     void store_when_other_node_is_at_path()
     {
         final InternalContext context = createContext();

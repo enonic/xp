@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.osgi.service.component.annotations.Activate;
@@ -19,7 +21,6 @@ import org.osgi.service.component.annotations.Reference;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-
 import com.google.common.collect.Iterables;
 
 import com.enonic.xp.branch.Branch;
@@ -144,13 +145,20 @@ public class BranchServiceImpl
     @Override
     public boolean exists( final NodeId nodeId, final InternalContext context )
     {
+        return existsAsync( nodeId, context ).getAsBoolean();
+    }
+
+    @Override
+    public BooleanSupplier existsAsync( final NodeId nodeId, final InternalContext context )
+    {
         final GetByIdRequest getByIdRequest = GetByIdRequest.create()
             .id( BranchDocumentId.asString( nodeId, context.getBranch() ) )
             .storageSettings( createStorageSettings( context.getRepositoryId() ) )
             .searchPreference( context.getSearchPreference() )
             .routing( nodeId.toString() )
             .build();
-        return !this.storageDao.getById( getByIdRequest ).isEmpty();
+        final Supplier<GetResult> result = this.storageDao.getByIdAsync( getByIdRequest );
+        return () -> !result.get().isEmpty();
     }
 
     private NodeBranchEntry doGetById( final NodeId nodeId, final InternalContext context )
@@ -247,6 +255,13 @@ public class BranchServiceImpl
             } ).orElse( null );
         } );
         return found.get();
+    }
+
+    @Override
+    public boolean isPathCached( final NodePath nodePath, final InternalContext context )
+    {
+        return nodePath.isRoot() ||
+            cache.getIfPresent( new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath ) ) != null;
     }
 
     private Optional<NodeBranchEntry> findAtPath( final NodePath nodePath, final InternalContext context )
