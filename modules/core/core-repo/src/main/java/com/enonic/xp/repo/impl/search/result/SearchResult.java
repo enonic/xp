@@ -19,6 +19,8 @@ public class SearchResult
 
     private final float maxScore;
 
+    private final boolean complete;
+
     private SearchResult( final Builder builder )
     {
         this.hits = builder.searchHits;
@@ -26,6 +28,7 @@ public class SearchResult
         this.suggestions = builder.suggestions;
         this.totalHits = builder.totalHits;
         this.maxScore = builder.maxScore;
+        this.complete = builder.complete;
     }
 
     public boolean isEmpty()
@@ -51,6 +54,11 @@ public class SearchResult
     public float getMaxScore()
     {
         return maxScore;
+    }
+
+    public boolean isComplete()
+    {
+        return complete;
     }
 
     public Aggregations getAggregations()
@@ -79,6 +87,8 @@ public class SearchResult
         private long totalHits = 0L;
 
         private float maxScore = 0;
+
+        private boolean complete = true;
 
         public Builder hits( final List<SearchHit> searchHits )
         {
@@ -112,6 +122,12 @@ public class SearchResult
         public Builder maxScore( final float maxScore )
         {
             this.maxScore = maxScore;
+            return this;
+        }
+
+        public Builder complete( final boolean complete )
+        {
+            this.complete = complete;
             return this;
         }
     }

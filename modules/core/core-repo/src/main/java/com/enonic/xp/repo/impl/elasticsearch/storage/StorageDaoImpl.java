@@ -6,6 +6,7 @@ import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
 
 import org.elasticsearch.action.ActionFuture;
+import org.elasticsearch.action.admin.indices.refresh.RefreshResponse;
 import org.elasticsearch.action.delete.DeleteAction;
 import org.elasticsearch.action.delete.DeleteRequestBuilder;
 import org.elasticsearch.action.get.GetRequest;
@@ -153,6 +154,7 @@ public class StorageDaoImpl
                 .fetchSourceContext(
                     request.getReturnFields() == null ? FetchSourceContext.DO_NOT_FETCH_SOURCE : FetchSourceContext.FETCH_SOURCE )
                 .preference( requireNonNullElse( request.getSearchPreference(), SearchPreference.LOCAL ).getName() )
+                .realtime( true )
                 .id( request.getId() )
                 .routing( request.getRouting() );
 
@@ -171,7 +173,7 @@ public class StorageDaoImpl
 
         final MultiGetRequestBuilder multiGetRequestBuilder =
             new MultiGetRequestBuilder( this.client, MultiGetAction.INSTANCE ).setPreference(
-                requireNonNullElse( requests.getSearchPreference(), SearchPreference.LOCAL ).getName() );
+                requireNonNullElse( requests.getSearchPreference(), SearchPreference.LOCAL ).getName() ).setRealtime( true );
 
         for ( final GetByIdRequest request : requests.getRequests() )
         {
@@ -205,9 +207,10 @@ public class StorageDaoImpl
     }
 
     @Override
-    public void refresh( final StorageName storageName )
+    public boolean refresh( final StorageName storageName )
     {
-        client.admin().indices().prepareRefresh( storageName.getName() ).execute().actionGet();
+        final RefreshResponse response = client.admin().indices().prepareRefresh( storageName.getName() ).execute().actionGet();
+        return response.getSuccessfulShards() > 0 && response.getFailedShards() == 0;
     }
 
     @Reference
