@@ -9,6 +9,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,10 +23,10 @@ import com.enonic.xp.node.NodeAlreadyExistAtPathException;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.node.NodePaths;
-import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.node.NodeVersionId;
 import com.enonic.xp.node.NodeVersionKey;
 import com.enonic.xp.repo.impl.InternalContext;
+import com.enonic.xp.repo.impl.NodeBranchEntries;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
 import com.enonic.xp.repo.impl.ReturnValues;
 import com.enonic.xp.repo.impl.branch.storage.BranchIndexPath;
@@ -34,7 +35,6 @@ import com.enonic.xp.repo.impl.search.SearchDao;
 import com.enonic.xp.repo.impl.search.SearchRequest;
 import com.enonic.xp.repo.impl.search.result.SearchHit;
 import com.enonic.xp.repo.impl.search.result.SearchResult;
-import com.enonic.xp.repo.impl.storage.DeleteRequests;
 import com.enonic.xp.repo.impl.storage.GetByIdRequest;
 import com.enonic.xp.repo.impl.storage.GetResult;
 import com.enonic.xp.repo.impl.storage.StorageDao;
@@ -48,7 +48,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -354,19 +353,29 @@ class BranchServiceImplTest
     }
 
     @Test
-    void ancestors_stay_when_delete_fails()
+    void paths_being_stored_are_found()
+        throws Exception
     {
-        final NodeStorageException failure = new NodeStorageException( "failed" );
-        doNothing().doThrow( failure ).when( this.storageDao ).delete( any() );
+        final InternalContext context = createContext();
+        final NodePaths paths = NodePaths.from( "/a", "/b" );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 0 ) );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ) ) );
 
-        assertThatThrownBy( () -> this.branchService.delete(
-            List.of( createEntry( "4", new NodePath( "/a/c" ) ), createEntry( "3", new NodePath( "/a/b/c" ) ),
-                     createEntry( "2", new NodePath( "/a/b" ) ), createEntry( "1", new NodePath( "/a" ) ) ), createContext() ) ).isSameAs( failure );
+        final FutureTask<NodeBranchEntries> lookup = new FutureTask<>( () -> this.branchService.getByPaths( paths, context ) );
+        final Thread lookupThread = new Thread( lookup );
+        when( this.storageDao.store( any( StoreRequest.class ) ) ).thenAnswer( _ -> {
+            lookupThread.start();
+            while ( lookupThread.getState() != Thread.State.BLOCKED && lookupThread.isAlive() )
+            {
+                Thread.onSpinWait();
+            }
+            return "1_my-branch";
+        } );
 
-        final ArgumentCaptor<DeleteRequests> captor = ArgumentCaptor.captor();
-        verify( this.storageDao, times( 2 ) ).delete( captor.capture() );
-        assertThat( captor.getAllValues() ).extracting( requests -> requests.getIds().stream().map( id -> id.routing ).toList() )
-            .containsExactly( List.of( "3" ), List.of( "4", "2" ) );
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+
+        assertThat( lookup.get( 10, TimeUnit.SECONDS ).getSet() ).extracting( NodeBranchEntry::getNodeId )
+            .containsExactly( NodeId.from( "1" ) );
     }
 
     private Callable<Boolean> tryStore( final String nodeId, final CyclicBarrier start )

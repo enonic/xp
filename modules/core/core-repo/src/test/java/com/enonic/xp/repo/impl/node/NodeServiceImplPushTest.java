@@ -28,6 +28,7 @@ import com.enonic.xp.node.PushNodesResult;
 import com.enonic.xp.repo.impl.InternalContext;
 import com.enonic.xp.repo.impl.NodeBranchEntries;
 import com.enonic.xp.repo.impl.NodeBranchEntry;
+import com.enonic.xp.repo.impl.SearchPreference;
 import com.enonic.xp.repo.impl.binary.BinaryService;
 import com.enonic.xp.repo.impl.index.IndexServiceInternal;
 import com.enonic.xp.repo.impl.search.NodeSearchService;
@@ -129,6 +130,19 @@ class NodeServiceImplPushTest
         assertThat( push( entries, new ArrayList<>() ).getFailed() ).extracting( PushNodeResult::getFailureReason )
             .containsExactly( PushNodeResult.Reason.ALREADY_EXIST );
         verify( storageService, never() ).push( any(), any() );
+    }
+
+    @Test
+    void target_paths_are_read_from_primary()
+    {
+        final List<NodeBranchEntry> entries = List.of( createEntry( "node", "/parent/node" ) );
+        sourceContains( entries );
+        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( NodeBranchEntries.empty() );
+
+        push( entries, new ArrayList<>() );
+
+        verify( storageService ).getNodeBranchEntriesByPaths( any(), argThat(
+            context -> context.getSearchPreference() == SearchPreference.PRIMARY ) );
     }
 
     @Test
