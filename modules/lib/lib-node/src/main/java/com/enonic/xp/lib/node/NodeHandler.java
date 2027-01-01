@@ -14,7 +14,6 @@ import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.lib.value.ScriptValueTranslator;
 import com.enonic.xp.lib.value.ScriptValueTranslatorResult;
 import com.enonic.xp.node.ApplyPermissionsScope;
-import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeCommitId;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.RefreshMode;
@@ -45,8 +44,7 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object update( final ScriptValue editor, String key )
     {
-        return NodeCache.uncached( () -> execute(
-            UpdateNodeHandler.create().nodeService( this.nodeService ).key( NodeKey.from( key ) ).editor( editor ).build() ) );
+        return execute( UpdateNodeHandler.create().nodeService( this.nodeService ).key( NodeKey.from( key ) ).editor( editor ).build() );
     }
 
     @SuppressWarnings("unused")
@@ -93,12 +91,12 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object patch( final PatchNodeHandlerParams params )
     {
-        return NodeCache.uncached( () -> execute( PatchNodeHandler.create()
-                                                      .nodeService( this.nodeService )
-                                                      .key( params.getKey() )
-                                                      .branches( params.getBranches() )
-                                                      .editor( params.getEditor() )
-                                                      .build() ) );
+        return execute( PatchNodeHandler.create()
+                            .nodeService( this.nodeService )
+                            .key( params.getKey() )
+                            .branches( params.getBranches() )
+                            .editor( params.getEditor() )
+                            .build() );
     }
 
     @SuppressWarnings("unused")
