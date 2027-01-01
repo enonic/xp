@@ -62,6 +62,8 @@ public class BranchServiceImpl
 
     private static final int PATHS_BATCH_SIZE = 1_000;
 
+    private static final int CACHED_PATHS_TIMEOUT_SECONDS = 5;
+
     private final Cache<BranchPath, NodeBranchEntry> cache =
         Caffeine.newBuilder().maximumSize( 100000 ).expireAfterAccess( Duration.ofMinutes( 10 ) ).build();
 
@@ -167,8 +169,12 @@ public class BranchServiceImpl
     @Override
     public NodeBranchEntries get( final Iterable<NodeId> nodeIds, final InternalContext context )
     {
-        final GetByIdsRequest getByIdsRequest = new GetByIdsRequest( context.getSearchPreference() );
+        return doGetByIds( nodeIds, new GetByIdsRequest( context.getSearchPreference() ), context );
+    }
 
+    private NodeBranchEntries doGetByIds( final Iterable<NodeId> nodeIds, final GetByIdsRequest getByIdsRequest,
+                                          final InternalContext context )
+    {
         final StorageSource storageSettings = createStorageSettings( context.getRepositoryId() );
 
         for ( final NodeId nodeId : nodeIds )
@@ -238,9 +244,9 @@ public class BranchServiceImpl
         final Set<NodePath> unresolved = new LinkedHashSet<>( nodePaths.getSet() );
 
         final Map<NodePath, NodeId> cachedIds = getCachedIdsAfterStores( nodePaths, context );
-        if ( !cachedIds.isEmpty() )
+        for ( final List<NodeId> batch : Iterables.partition( cachedIds.values(), PATHS_BATCH_SIZE ) )
         {
-            get( cachedIds.values(), context ).stream()
+            doGetByIds( batch, new GetByIdsRequest( context.getSearchPreference(), CACHED_PATHS_TIMEOUT_SECONDS ), context ).stream()
                 .filter( entry -> entry.getNodeId().equals( cachedIds.get( entry.getNodePath() ) ) )
                 .filter( entry -> unresolved.remove( entry.getNodePath() ) )
                 .forEach( entry -> result.put( entry.getNodePath(), entry ) );

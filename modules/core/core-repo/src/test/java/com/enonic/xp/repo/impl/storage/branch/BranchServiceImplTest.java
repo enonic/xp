@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ import com.enonic.xp.repo.impl.search.SearchRequest;
 import com.enonic.xp.repo.impl.search.result.SearchHit;
 import com.enonic.xp.repo.impl.search.result.SearchResult;
 import com.enonic.xp.repo.impl.storage.GetByIdRequest;
+import com.enonic.xp.repo.impl.storage.GetByIdsRequest;
 import com.enonic.xp.repo.impl.storage.GetResult;
 import com.enonic.xp.repo.impl.storage.StorageDao;
 import com.enonic.xp.repo.impl.storage.StoreRequest;
@@ -43,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -181,6 +184,42 @@ class BranchServiceImplTest
             .extracting( NodeBranchEntry::getNodeId )
             .containsExactly( NodeId.from( "1" ), NodeId.from( "2" ) );
         verify( this.storageDao ).getByIds( any() );
+        verifyNoInteractions( this.searchDao );
+    }
+
+    @Test
+    void wait_for_cached_path_is_limited()
+    {
+        final InternalContext context = createContext();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ) ) );
+
+        this.branchService.getByPaths( NodePaths.from( "/a" ), context );
+
+        final ArgumentCaptor<GetByIdsRequest> captor = ArgumentCaptor.captor();
+        verify( this.storageDao ).getByIds( captor.capture() );
+        assertThat( captor.getValue().getTimeout() ).hasValue( 5 );
+    }
+
+    @Test
+    void many_cached_paths_are_read_in_batches()
+    {
+        final InternalContext context = createContext();
+        final List<String> ids = IntStream.range( 0, 1001 ).mapToObj( String::valueOf ).toList();
+        ids.forEach( id -> this.branchService.store( createEntry( id, new NodePath( "/" + id ) ), context ) );
+        when( this.storageDao.getByIds( any() ) ).thenAnswer( invocation -> invocation.<GetByIdsRequest>getArgument( 0 )
+            .getRequests()
+            .stream()
+            .map( GetByIdRequest::getRouting )
+            .map( id -> createResult( id, "/" + id ) )
+            .toList() );
+
+        final NodePaths paths = ids.stream().map( id -> new NodePath( "/" + id ) ).collect( NodePaths.collector() );
+        assertThat( this.branchService.getByPaths( paths, context ).keySet() ).containsExactlyElementsOf( paths );
+
+        final ArgumentCaptor<GetByIdsRequest> captor = ArgumentCaptor.captor();
+        verify( this.storageDao, times( 2 ) ).getByIds( captor.capture() );
+        assertThat( captor.getAllValues() ).extracting( request -> request.getRequests().size() ).containsExactly( 1000, 1 );
         verifyNoInteractions( this.searchDao );
     }
 

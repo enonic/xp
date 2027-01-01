@@ -1,7 +1,9 @@
 package com.enonic.xp.repo.impl.elasticsearch.storage;
 
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
+import org.elasticsearch.ElasticsearchTimeoutException;
 import org.elasticsearch.action.ActionFuture;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
@@ -24,6 +26,8 @@ import com.enonic.xp.repository.RepositoryId;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -64,6 +68,16 @@ class StorageDaoImplTest
             .hasCause( failure );
     }
 
+    @Test
+    void getByIds_waits_no_longer_than_timeout()
+    {
+        final ElasticsearchTimeoutException timeout = new ElasticsearchTimeoutException( "Timeout waiting for task." );
+        when( response.actionGet( 5, TimeUnit.SECONDS ) ).thenThrow( timeout );
+
+        assertThatThrownBy( () -> storageDao.getByIds( addItem( new GetByIdsRequest( null, 5 ) ) ) ).isSameAs( timeout );
+        verify( response, never() ).actionGet();
+    }
+
     private void itemFailsWith( final Throwable failure )
     {
         final MultiGetResponse.Failure itemFailure = new MultiGetResponse.Failure( "storage-my-repo", "branch", "my-id", failure );
@@ -73,7 +87,11 @@ class StorageDaoImplTest
 
     private static GetByIdsRequest createRequest()
     {
-        final GetByIdsRequest request = new GetByIdsRequest( null );
+        return addItem( new GetByIdsRequest( null ) );
+    }
+
+    private static GetByIdsRequest addItem( final GetByIdsRequest request )
+    {
         request.add( GetByIdRequest.create()
                          .id( "my-id" )
                          .storageSettings( StorageSource.create()
