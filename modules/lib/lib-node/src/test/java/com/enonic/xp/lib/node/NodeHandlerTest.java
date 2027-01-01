@@ -25,7 +25,10 @@ class NodeHandlerTest
     void node_to_change_is_read_uncached()
     {
         assertThat( isReadCached( handler -> handler.update( mock( ScriptValue.class ), "nodeid" ) ) ).isFalse();
-        assertThat( isReadCached( handler -> handler.move( "nodeid", "/new/path" ) ) ).isFalse();
+        final PatchNodeHandlerParams patchParams = new PatchNodeHandlerParams();
+        patchParams.setKey( "nodeid" );
+        patchParams.setEditor( mock( ScriptValue.class ) );
+        assertThat( isReadCached( handler -> handler.patch( patchParams ) ) ).isFalse();
     }
 
     private static boolean isReadCached( final Consumer<NodeHandler> operation )

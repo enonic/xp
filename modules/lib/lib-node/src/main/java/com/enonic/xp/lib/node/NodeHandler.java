@@ -52,11 +52,11 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object sort( final String key, final String childOrder )
     {
-        return NodeCache.uncached( () -> execute( SortHandler.create()
+        return execute( SortHandler.create()
                             .nodeService( this.nodeService )
                             .key( NodeKey.from( key ) )
                             .childOrder( ChildOrder.from( childOrder ) )
-                            .build() ) );
+                            .build() );
     }
 
     @SuppressWarnings("unused")
@@ -87,36 +87,36 @@ public class NodeHandler
             .targetBranch( params.getTargetBranch() )
             .build();
 
-        return NodeCache.uncached( () -> execute( handler ) );
+        return execute( handler );
     }
 
     @SuppressWarnings("unused")
     public Object patch( final PatchNodeHandlerParams params )
     {
         return NodeCache.uncached( () -> execute( PatchNodeHandler.create()
-                            .nodeService( this.nodeService )
-                            .key( params.getKey() )
-                            .branches( params.getBranches() )
-                            .editor( params.getEditor() )
-                            .build() ) );
+                                                      .nodeService( this.nodeService )
+                                                      .key( params.getKey() )
+                                                      .branches( params.getBranches() )
+                                                      .editor( params.getEditor() )
+                                                      .build() ) );
     }
 
     @SuppressWarnings("unused")
     public Object diff( final DiffBranchesHandlerParams params )
     {
-        return NodeCache.uncached( () -> execute( DiffBranchesHandler.create()
+        return execute( DiffBranchesHandler.create()
                             .includeChildren( params.isIncludeChildren() )
                             .key( params.getKey() )
                             .targetBranch( params.getTargetBranch() )
                             .nodeService( this.nodeService )
-                            .build() ) );
+                            .build() );
     }
 
     @SuppressWarnings("unused")
     public Object move( final String source, final String target )
     {
-        return NodeCache.uncached( () -> execute(
-            MoveNodeHandler.create().source( NodeKey.from( source ) ).target( target ).nodeService( this.nodeService ).build() ) );
+        return execute(
+            MoveNodeHandler.create().source( NodeKey.from( source ) ).target( target ).nodeService( this.nodeService ).build() );
     }
 
     @SuppressWarnings("unused")
@@ -179,8 +179,8 @@ public class NodeHandler
     @SuppressWarnings("unused")
     public Object commit( final String[] keys, final String message )
     {
-        return NodeCache.uncached( () -> execute(
-            CommitNodeHandler.create().nodeService( this.nodeService ).keys( NodeKeys.from( keys ) ).message( message ).build() ) );
+        return execute(
+            CommitNodeHandler.create().nodeService( this.nodeService ).keys( NodeKeys.from( keys ) ).message( message ).build() );
     }
 
     @SuppressWarnings("unused")
@@ -228,7 +228,7 @@ public class NodeHandler
         final AccessControlList addPermissionsEntries = getAccessControlList( addPermissions );
         final AccessControlList removePermissionsEntries = getAccessControlList( removePermissions );
 
-        return NodeCache.uncached( () -> execute( ApplyPermissionsHandler.create()
+        return execute( ApplyPermissionsHandler.create()
                             .nodeKey( NodeKey.from( key ) )
                             .branches( Optional.ofNullable( branches )
                                            .map( b -> b.stream().map( Branch::from ).collect( Branches.collector() ) )
@@ -238,7 +238,7 @@ public class NodeHandler
                             .addPermissions( addPermissionsEntries )
                             .removePermissions( removePermissionsEntries )
                             .nodeService( this.nodeService )
-                            .build() ) );
+                            .build() );
     }
 
     private Object execute( final AbstractNodeHandler handler )

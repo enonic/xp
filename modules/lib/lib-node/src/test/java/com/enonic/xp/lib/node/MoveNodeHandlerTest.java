@@ -2,6 +2,7 @@ package com.enonic.xp.lib.node;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import com.enonic.xp.branch.Branches;
@@ -14,6 +15,11 @@ import com.enonic.xp.node.NodeName;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.repository.Repository;
 import com.enonic.xp.repository.RepositoryId;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class MoveNodeHandlerTest
     extends BaseNodeHandlerTest
@@ -99,4 +105,23 @@ class MoveNodeHandlerTest
         runScript( "/lib/xp/examples/node/move-3.js" );
     }
 
+    @Test
+    void target_parent_is_passed_when_node_is_already_there()
+    {
+        final Node node = createNode( new NodePath( "/folder" ), NodeName.from( "node" ) );
+        when( this.nodeService.getById( node.id() ) ).thenReturn( node );
+        when( this.nodeService.move( any() ) ).thenReturn(
+            MoveNodeResult.create().addMovedNode( MoveNodeResult.MovedNode.create().previousPath( node.path() ).node( node ).build() ).build() );
+
+        MoveNodeHandler.create()
+            .source( NodeKey.from( node.id().toString() ) )
+            .target( "/folder/renamed" )
+            .nodeService( this.nodeService )
+            .build()
+            .execute();
+
+        final ArgumentCaptor<MoveNodeParams> params = ArgumentCaptor.forClass( MoveNodeParams.class );
+        verify( this.nodeService ).move( params.capture() );
+        assertThat( params.getValue().getNewParentPath() ).isEqualTo( new NodePath( "/folder" ) );
+    }
 }
