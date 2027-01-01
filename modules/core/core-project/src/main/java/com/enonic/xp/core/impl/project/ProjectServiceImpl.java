@@ -204,7 +204,7 @@ public class ProjectServiceImpl
     public Project modify( ModifyProjectParams params )
     {
         return ProjectPermissionsContextManager.initUpdateContext( params.getName() ).callWith( () -> {
-            final Project result = NodeCache.uncached( () -> doModify( params ) );
+            final Project result = doModify( params );
             LOG.debug( "Project updated: {}", params.getName() );
             return result;
         } );
