@@ -742,6 +742,7 @@ export interface RepoConnection {
 
     /**
      * This function updates a node.
+     * The editor receives the current node and is called while the node is being updated.
      *
      * @example-ref examples/node/update.js
      *
@@ -755,6 +756,7 @@ export interface RepoConnection {
 
     /**
      * This function patches a node.
+     * The editor is called once for each different version of the node in the given branches, and its result applies to that version.
      *
      * @example-ref examples/node/patch-1.js
      *

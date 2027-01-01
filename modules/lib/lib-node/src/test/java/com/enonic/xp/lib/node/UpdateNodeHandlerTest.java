@@ -21,7 +21,6 @@ import com.enonic.xp.index.IndexPath;
 import com.enonic.xp.node.AttachedBinaries;
 import com.enonic.xp.node.AttachedBinary;
 import com.enonic.xp.node.BinaryAttachment;
-import com.enonic.xp.node.BinaryAttachments;
 import com.enonic.xp.node.EditableNode;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeEditor;
@@ -67,20 +66,14 @@ public class UpdateNodeHandlerTest
             final Node editedNode = editableNode.build();
             final Node.Builder builder = Node.create( editedNode );
 
-            final BinaryAttachments binaryAttachments = updateNodeParams.getBinaryAttachments();
             final AttachedBinaries.Builder binariesBuilder = AttachedBinaries.create();
-            for ( final BinaryAttachment binaryAttachment : binaryAttachments )
+            for ( final BinaryAttachment binaryAttachment : editableNode.binaryAttachments )
             {
                 binariesBuilder.add( new AttachedBinary( binaryAttachment.getReference(), "fisk" ) );
             }
 
             return builder.attachedBinaries( binariesBuilder.build() ).build();
         } );
-    }
-
-    private void mockGetNode( final Node node )
-    {
-        Mockito.when( this.nodeService.getById( Mockito.isA( NodeId.class ) ) ).thenReturn( node );
     }
 
     @Test
@@ -102,7 +95,6 @@ public class UpdateNodeHandlerTest
                 AccessControlList.of( AccessControlEntry.create().allow( Permission.READ ).principal( RoleKeys.EVERYONE ).build() ) )
             .build();
 
-        mockGetNode( node );
         mockUpdateNode( node );
 
         runScript( "/lib/xp/examples/node/update.js" );
@@ -141,7 +133,6 @@ public class UpdateNodeHandlerTest
 
         final Node node = Node.create().id( NodeId.from( "abc" ) ).parentPath( NodePath.ROOT ).data( data ).name( "myNode" ).build();
 
-        mockGetNode( node );
         mockUpdateNode( node );
 
         runScript( "/lib/xp/examples/node/update-keep-types.js" );
@@ -172,7 +163,7 @@ public class UpdateNodeHandlerTest
 
         final Node node = Node.create().id( NodeId.from( "abc" ) ).parentPath( NodePath.ROOT ).data( data ).name( "myNode" ).build();
 
-        mockGetNode( node );
+        mockUpdateNode( node );
 
         assertThatThrownBy( () -> runScript( "/lib/xp/examples/node/update-null-editor.js" ) ).hasMessageContaining(
             "Editor script did not return a value" ).rootCause().isInstanceOf( IllegalArgumentException.class );

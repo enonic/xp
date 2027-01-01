@@ -1,8 +1,6 @@
 package com.enonic.xp.lib.node;
 
 import com.enonic.xp.lib.node.mapper.NodeMapper;
-import com.enonic.xp.node.Node;
-import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.node.UpdateNodeParams;
 import com.enonic.xp.script.ScriptValue;
 
@@ -28,27 +26,10 @@ public class UpdateNodeHandler
     @Override
     public Object execute()
     {
-        final Node node = getExistingNode();
-        final NodeEditorInput editorInput = NodeHandlerUtils.prepareEditorInput( node, this.editor );
+        final UpdateNodeParams.Builder params = UpdateNodeParams.create().editor( NodeHandlerUtils.createEditor( this.editor ) );
+        NodeHandlerUtils.applyKey( this.key, params::id, params::path );
 
-        final UpdateNodeParams updateNodeParams = UpdateNodeParams.create()
-            .id( node.id() ).editor( editorInput.editor() ).setBinaryAttachments( editorInput.binaryAttachments() )
-            .build();
-
-        final Node updatedNode = this.nodeService.update( updateNodeParams );
-        return new NodeMapper( updatedNode, false );
-    }
-
-    private Node getExistingNode()
-    {
-        final Node node = doGetNode( key );
-
-        if ( node == null )
-        {
-            throw new NodeNotFoundException( "Cannot update node with key: [" + this.key.getValue() + "]" );
-        }
-
-        return node;
+        return new NodeMapper( this.nodeService.update( params.build() ), false );
     }
 
     public void setKey( final String key )
