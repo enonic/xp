@@ -1,7 +1,9 @@
 package com.enonic.xp.repo.impl.elasticsearch.storage;
 
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
+import org.elasticsearch.ElasticsearchTimeoutException;
 import org.elasticsearch.action.ActionFuture;
 import org.elasticsearch.action.admin.indices.refresh.RefreshResponse;
 import org.elasticsearch.action.get.GetRequest;
@@ -35,6 +37,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -119,6 +122,17 @@ class StorageDaoImplTest
         assertThat( (Object) captor.getValue() ).extracting( "realtime" ).isEqualTo( true );
     }
 
+    @Test
+    void getByIds_waits_no_longer_than_timeout()
+    {
+        final ElasticsearchTimeoutException timeout = new ElasticsearchTimeoutException( "Timeout waiting for task." );
+        when( client.multiGet( any( MultiGetRequest.class ) ) ).thenReturn( response );
+        when( response.actionGet( 5, TimeUnit.SECONDS ) ).thenThrow( timeout );
+
+        assertThatThrownBy( () -> storageDao.getByIds( addItem( new GetByIdsRequest( null, 5 ) ) ) ).isSameAs( timeout );
+        verify( response, never() ).actionGet();
+    }
+
     private void itemFailsWith( final Throwable failure )
     {
         when( client.multiGet( any( MultiGetRequest.class ) ) ).thenReturn( response );
@@ -129,7 +143,11 @@ class StorageDaoImplTest
 
     private static GetByIdsRequest createRequest()
     {
-        final GetByIdsRequest request = new GetByIdsRequest( null );
+        return addItem( new GetByIdsRequest( null ) );
+    }
+
+    private static GetByIdsRequest addItem( final GetByIdsRequest request )
+    {
         request.add( createGetByIdRequest() );
         return request;
     }

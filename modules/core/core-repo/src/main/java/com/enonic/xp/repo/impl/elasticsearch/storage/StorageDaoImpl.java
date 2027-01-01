@@ -2,6 +2,7 @@ package com.enonic.xp.repo.impl.elasticsearch.storage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -15,6 +16,7 @@ import org.elasticsearch.action.get.MultiGetAction;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetRequestBuilder;
+import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.client.Client;
 import org.elasticsearch.client.Requests;
@@ -190,8 +192,10 @@ public class StorageDaoImpl
             multiGetRequestBuilder.add( item );
         }
 
+        final ActionFuture<MultiGetResponse> response = this.client.multiGet( multiGetRequestBuilder.request() );
+        final OptionalInt timeout = requests.getTimeout();
         final MultiGetItemResponse[] multiGetItemResponses =
-            this.client.multiGet( multiGetRequestBuilder.request() ).actionGet().getResponses();
+            ( timeout.isPresent() ? response.actionGet( timeout.getAsInt(), TimeUnit.SECONDS ) : response.actionGet() ).getResponses();
 
         final List<GetResult> result = new ArrayList<>();
         for ( int i = 0; i < multiGetItemResponses.length; i++ )
