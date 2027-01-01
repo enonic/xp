@@ -18,6 +18,7 @@ import com.enonic.xp.exception.ForbiddenAccessException;
 import com.enonic.xp.node.AttachedBinaries;
 import com.enonic.xp.node.AttachedBinary;
 import com.enonic.xp.node.BinaryAttachments;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.project.ProjectConstants;
@@ -157,7 +158,7 @@ public class RepositoryServiceImpl
     {
         requireAdminRole();
 
-        doCreateBranch( createBranchParams, ContextAccessor.current().getRepositoryId() );
+        NodeCache.uncached( () -> doCreateBranch( createBranchParams, ContextAccessor.current().getRepositoryId() ) );
 
         final RepositoryAuditLogSupport auditLog = repositoryAuditLogSupport.get();
         if ( auditLog != null )

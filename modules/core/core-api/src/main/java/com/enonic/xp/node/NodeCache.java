@@ -12,11 +12,12 @@ import com.enonic.xp.util.GlobPatternMatcher;
 /**
  * Caches node lookups while a block of code runs. Use it around code that reads the same nodes many times, such as rendering a page.
  * <p>
- * A node that has been read in the block stays as it was first read, also when another thread or server changes it.
- * A node that was missing stays missing. Changes made in the block itself are visible right away.
+ * A node that has been read in the block may stay as it was first read when another thread or server changes it.
+ * A node that was missing may stay missing. Changes made by the current thread are visible right away.
  * Permissions are checked on every read.
  * <p>
- * The cache belongs to the current thread and ends with the outermost cached block.
+ * The cache belongs to the current thread and ends with the outermost cached block. Its size is limited:
+ * when it is full, further lookups read current data.
  * <p>
  * To change a node based on its current data, make the change in the editor given to {@link NodeService#update(UpdateNodeParams)}.
  * The editor always receives a freshly read node.

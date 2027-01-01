@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ import com.enonic.xp.core.impl.security.SecurityServiceImpl;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.impl.shared.LocalSharedMapService;
 import com.enonic.xp.node.Node;
+import com.enonic.xp.node.NodeCache;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
 import com.enonic.xp.project.CreateProjectParams;
@@ -798,6 +800,27 @@ class ProjectServiceImplTest
             assertEquals( "new display name", modifiedProject.getDisplayName() );
         } );
 
+    }
+
+    @Test
+    void modify_keeps_change_made_by_other_thread()
+    {
+        final ProjectName projectName = ProjectName.from( "test-project" );
+        doCreateProjectAsAdmin( projectName );
+
+        adminContext().runWith( () -> NodeCache.cached( "com.enonic.cms.*", () -> {
+            projectService.get( projectName );
+            CompletableFuture.runAsync( () -> adminContext().runWith( () -> projectService.modify(
+                ModifyProjectParams.create().name( projectName ).editor( edit -> edit.description = "other" ).build() ) ) ).join();
+
+            projectService.modify(
+                ModifyProjectParams.create().name( projectName ).editor( edit -> edit.displayName = "mine" ).build() );
+
+            final Project project = projectService.get( projectName );
+            assertEquals( "other", project.getDescription() );
+            assertEquals( "mine", project.getDisplayName() );
+            return null;
+        } ) );
     }
 
     @Test
