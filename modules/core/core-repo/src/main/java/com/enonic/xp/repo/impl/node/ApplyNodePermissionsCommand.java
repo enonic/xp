@@ -80,10 +80,6 @@ public class ApplyNodePermissionsCommand
 
         NodePermissionsResolver.requireContextUserPermissionOrAdmin( Permission.READ, persistedNode );
 
-        final AccessControlList permissions =
-            compileNewPermissions( persistedNode.getPermissions(), params.getPermissions(), params.getAddPermissions(),
-                                   params.getRemovePermissions() );
-
         int versions = 0;
         int reported = 0;
 
@@ -94,7 +90,7 @@ public class ApplyNodePermissionsCommand
             final List<Map<Branch, NodeBranchEntry>> rootEntries = resolveBatch( List.of( rootEntry ) );
             versions += countVersions( rootEntries );
             reported = report( versions, reported );
-            applyBatch( rootEntries, permissions );
+            applyBatch( rootEntries );
         }
 
         if ( ApplyPermissionsScope.SUBTREE == params.getScope() || ApplyPermissionsScope.TREE == params.getScope() )
@@ -125,7 +121,7 @@ public class ApplyNodePermissionsCommand
                 final long projectedAhead = subtreeNodes == 0 ? ahead : ahead * subtreeVersions / subtreeNodes;
                 reported = report( (int) Math.min( Integer.MAX_VALUE, versions + projectedAhead ), reported );
 
-                applyBatch( entriesToApply, permissions );
+                applyBatch( entriesToApply );
 
                 cursor = batch.cursor();
             }
@@ -179,14 +175,20 @@ public class ApplyNodePermissionsCommand
         return entriesToApply;
     }
 
-    private void applyBatch( final List<Map<Branch, NodeBranchEntry>> entriesToApply, final AccessControlList permissions )
+    private void applyBatch( final List<Map<Branch, NodeBranchEntry>> entriesToApply )
     {
-        final Branch referenceBranch = ContextAccessor.current().getBranch();
+        final InternalContext referenceContext = InternalContext.from( ContextAccessor.current() );
 
         for ( final Map<Branch, NodeBranchEntry> entryMap : entriesToApply )
         {
-            final NodeBranchEntry referenceEntry = entryMap.get( referenceBranch );
-            final boolean denied = referenceEntry != null && !allowedOnReferenceBranch( referenceEntry, referenceBranch );
+            final NodeBranchEntry referenceEntry = entryMap.get( referenceContext.getBranch() );
+            final AccessControlList referencePermissions =
+                this.nodeStorageService.getNodePermissions( referenceEntry.getNodeVersionKey(), referenceContext );
+            final boolean denied = !NodePermissionsResolver.hasPermission( referenceContext.getPrincipalKeys(), Permission.WRITE_PERMISSIONS,
+                                                                           referencePermissions );
+            final AccessControlList permissions =
+                compileNewPermissions( referencePermissions, params.getPermissions(), params.getAddPermissions(),
+                                       params.getRemovePermissions() );
 
             for ( final Branch branch : branches )
             {
@@ -240,15 +242,6 @@ public class ApplyNodePermissionsCommand
                 results.addResult( entry.getNodeId(), branch, result.version(), result.node().getPermissions() );
             }
         } );
-    }
-
-    private boolean allowedOnReferenceBranch( final NodeBranchEntry entry, final Branch referenceBranch )
-    {
-        final InternalContext referenceContext = InternalContext.create( ContextAccessor.current() ).branch( referenceBranch ).build();
-
-        return NodePermissionsResolver.hasPermission( referenceContext.getPrincipalKeys(), Permission.WRITE_PERMISSIONS,
-                                                      this.nodeStorageService.getNodePermissions( entry.getNodeVersionKey(),
-                                                                                                  referenceContext ) );
     }
 
     private AccessControlList compileNewPermissions( final AccessControlList persistedPermissions, final AccessControlList permissions,

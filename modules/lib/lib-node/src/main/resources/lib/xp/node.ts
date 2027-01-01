@@ -1232,9 +1232,9 @@ class RepoConnectionImpl
      *
      * @param {object} params JSON with the parameters.
      * @param {string} params.key Path or ID of the node.
-     * @param {object} [params.permissions] the permissions json
-     * @param {object} [params.addPermissions] the permissions to add json
-     * @param {object} [params.removePermissions] the permissions to remove json
+     * @param {object} [params.permissions] the permissions json. Replaces the permissions of every node in the scope.
+     * @param {object} [params.addPermissions] the permissions to add json. Added to each node's own permissions.
+     * @param {object} [params.removePermissions] the permissions to remove json. Removed from each node's own permissions.
      * @param {string[]} [params.branches] Additional branches to apply permissions to. Current context branch should not be included.
      * @param {string} [params.scope] Scope of operation. Possible values are 'SINGLE', 'TREE' or 'SUBTREE'. Default is 'SINGLE'.
      *

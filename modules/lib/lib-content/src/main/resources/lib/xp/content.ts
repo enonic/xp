@@ -1481,12 +1481,12 @@ interface ApplyPermissionsHandler {
  * @param {object} params JSON parameters.
  * @param {string} params.key Path or id of the content.
  * @param {string} [params.scope] Scope of operation. Possible values are 'SINGLE', 'TREE' or 'SUBTREE'. Default is 'SINGLE'.
- * @param {array} [params.permissions] Array of permissions. Cannot be used together with addPermissions and removePermissions.
+ * @param {array} [params.permissions] Array of permissions. Replaces the permissions of every content in the scope. Cannot be used together with addPermissions and removePermissions.
  * @param {string} params.permissions.principal Principal key.
  * @param {array} [params.permissions.allow] Allowed permissions.
  * @param {array} [params.permissions.deny] Denied permissions.
- * @param {array} [params.addPermissions] Array of permissions to add. Cannot be used together with permissions.
- * @param {array} [params.removePermissions] Array of permissions to remove. Cannot be used together with permissions.
+ * @param {array} [params.addPermissions] Array of permissions to add to each content's own permissions. Cannot be used together with permissions.
+ * @param {array} [params.removePermissions] Array of permissions to remove from each content's own permissions. Cannot be used together with permissions.
  *
  * @returns {object} Result of the apply permissions operation.
  */

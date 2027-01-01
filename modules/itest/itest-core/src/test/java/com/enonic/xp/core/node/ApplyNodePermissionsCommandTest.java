@@ -367,6 +367,45 @@ class ApplyNodePermissionsCommandTest
     }
 
     @Test
+    void add_and_remove_keep_own_permissions_of_children()
+    {
+        final AccessControlEntry own = AccessControlEntry.create().principal( PrincipalKey.from( "user:my-provider:own" ) ).allow( READ ).build();
+        final AccessControlEntry added =
+            AccessControlEntry.create().principal( PrincipalKey.from( "user:my-provider:added" ) ).allow( READ ).build();
+
+        final Node parent = createNode( CreateNodeParams.create().name( "my-node" ).parent( NodePath.ROOT ).build() );
+        final AccessControlList childPermissions = AccessControlList.create( parent.getPermissions() ).add( own ).build();
+        final Node child =
+            createNode( CreateNodeParams.create().name( "my-node1" ).parent( parent.path() ).permissions( childPermissions ).build() );
+        pushNodes( WS_OTHER, parent.id(), child.id() );
+        refresh();
+
+        final ApplyNodePermissionsResult addResult = nodeService.applyPermissions( ApplyNodePermissionsParams.create()
+                                                                                       .nodeId( parent.id() )
+                                                                                       .scope( ApplyPermissionsScope.TREE )
+                                                                                       .branches( Branches.from( WS_DEFAULT, WS_OTHER ) )
+                                                                                       .addPermissions( AccessControlList.of( added ) )
+                                                                                       .build() );
+
+        final AccessControlList expected = AccessControlList.create( childPermissions ).add( added ).build();
+        assertEquals( expected, addResult.getResult( child.id(), WS_DEFAULT ).permissions() );
+        assertEquals( expected, addResult.getResult( child.id(), WS_OTHER ).permissions() );
+        assertEquals( AccessControlList.create( parent.getPermissions() ).add( added ).build(),
+                      addResult.getResult( parent.id(), WS_DEFAULT ).permissions() );
+
+        final ApplyNodePermissionsResult removeResult = nodeService.applyPermissions( ApplyNodePermissionsParams.create()
+                                                                                          .nodeId( parent.id() )
+                                                                                          .scope( ApplyPermissionsScope.TREE )
+                                                                                          .branches( Branches.from( WS_DEFAULT, WS_OTHER ) )
+                                                                                          .removePermissions( AccessControlList.of( added ) )
+                                                                                          .build() );
+
+        assertTrue( removeResult.getResult( child.id(), WS_DEFAULT ).permissions().getEntry( own.getPrincipal() ).isAllowed( READ ) );
+        assertEquals( removeResult.getResult( child.id(), WS_DEFAULT ).nodeVersionId(),
+                      removeResult.getResult( child.id(), WS_OTHER ).nodeVersionId() );
+    }
+
+    @Test
     void add_and_remove()
     {
         final Node createdNode = createNode( CreateNodeParams.create().name( "my-node" ).parent( NodePath.ROOT ).build() );
