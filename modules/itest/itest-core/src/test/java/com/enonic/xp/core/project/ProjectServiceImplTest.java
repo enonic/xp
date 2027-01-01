@@ -35,9 +35,11 @@ import com.enonic.xp.core.impl.security.SecurityInitializer;
 import com.enonic.xp.core.impl.security.SecurityServiceImpl;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.impl.shared.LocalSharedMapService;
+import com.enonic.xp.node.CreateNodeParams;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
 import com.enonic.xp.node.NodePath;
+import com.enonic.xp.node.RefreshMode;
 import com.enonic.xp.project.CreateProjectParams;
 import com.enonic.xp.project.ModifyProjectIconParams;
 import com.enonic.xp.project.ModifyProjectParams;
@@ -63,6 +65,7 @@ import com.enonic.xp.security.PrincipalRelationships;
 import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.SystemConstants;
 import com.enonic.xp.security.User;
+import com.enonic.xp.security.acl.AccessControlEntry;
 import com.enonic.xp.security.acl.AccessControlList;
 import com.enonic.xp.security.acl.Permission;
 import com.enonic.xp.security.auth.AuthenticationInfo;
@@ -534,6 +537,40 @@ class ProjectServiceImplTest
         assertTrue( rootPermissions.getEntry( RoleKeys.EVERYONE ).isAllowed( Permission.READ ) );
         assertTrue( rootPermissions.getEntry( ProjectAccessHelper.createRoleKey( projectName, ProjectRole.OWNER ) ).isAllowedAll() );
         assertTrue( rootPermissions.getEntry( ProjectAccessHelper.createRoleKey( projectName, ProjectRole.EDITOR ) ).isAllowedAll() );
+    }
+
+    @Test
+    void setPublicRead_keeps_own_permissions_of_content()
+    {
+        final ProjectName projectName = ProjectName.from( "test-project" );
+        doCreateProjectAsAdmin( projectName );
+
+        final AccessControlEntry own = AccessControlEntry.create()
+            .principal( PrincipalKey.from( "user:system:own" ) )
+            .allow( Permission.READ, Permission.MODIFY )
+            .build();
+        final Context draft = ContextBuilder.from( adminContext() )
+            .branch( ContentConstants.BRANCH_DRAFT )
+            .repositoryId( projectName.getRepoId() )
+            .build();
+        final NodeId contentId = draft.callWith( () -> nodeService.create( CreateNodeParams.create()
+                                                                               .name( "content-with-own-permissions" )
+                                                                               .parent( ContentConstants.CONTENT_ROOT_PATH )
+                                                                               .permissions( AccessControlList.of( own ) )
+                                                                               .refresh( RefreshMode.ALL )
+                                                                               .build() ).id() );
+
+        adminContext().callWith(
+            () -> projectService.setPublicRead( SetProjectPublicReadParams.create().name( projectName ).publicRead( true ).build() ) );
+
+        final AccessControlList publicPermissions = draft.callWith( () -> nodeService.getById( contentId ).getPermissions() );
+        assertEquals( own, publicPermissions.getEntry( own.getPrincipal() ) );
+        assertTrue( publicPermissions.getEntry( RoleKeys.EVERYONE ).isAllowed( Permission.READ ) );
+
+        adminContext().callWith(
+            () -> projectService.setPublicRead( SetProjectPublicReadParams.create().name( projectName ).publicRead( false ).build() ) );
+
+        assertEquals( AccessControlList.of( own ), draft.callWith( () -> nodeService.getById( contentId ).getPermissions() ) );
     }
 
     @Test

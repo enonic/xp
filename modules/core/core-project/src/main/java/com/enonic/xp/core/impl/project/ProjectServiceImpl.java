@@ -496,22 +496,22 @@ public class ProjectServiceImpl
                 return false;
             }
 
-            final AccessControlList currentPermissions = contentRoot.getPermissions();
-            final AccessControlList newPermissions = publicRead
-                ? AccessControlList.create( currentPermissions )
-                  .add( AccessControlEntry.create()
-                        .principal( RoleKeys.EVERYONE )
-                        .allow( Permission.READ )
-                        .build() )
-                  .build()
-                : AccessControlList.create( currentPermissions ).remove( RoleKeys.EVERYONE ).build();
-
             final ApplyNodePermissionsParams.Builder paramsBuilder = ApplyNodePermissionsParams.create()
                 .nodeId( contentRoot.id() )
-                .permissions( newPermissions )
                 .scope( ApplyPermissionsScope.TREE )
                 .branches( Branches.from( ContentConstants.BRANCH_DRAFT, ContentConstants.BRANCH_MASTER ) )
                 .versionAttributesResolver( projectVersionAttributesResolver( "content.permissions" ) );
+
+            if ( publicRead )
+            {
+                paramsBuilder.addPermissions(
+                    AccessControlList.of( AccessControlEntry.create().principal( RoleKeys.EVERYONE ).allow( Permission.READ ).build() ) );
+            }
+            else
+            {
+                paramsBuilder.removePermissions(
+                    AccessControlList.of( AccessControlEntry.create().principal( RoleKeys.EVERYONE ).build() ) );
+            }
 
             if ( listener != null )
             {
