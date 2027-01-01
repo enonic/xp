@@ -6,6 +6,9 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.branch.Branch;
+import com.enonic.xp.context.Context;
+import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.core.AbstractNodeTest;
 import com.enonic.xp.node.CreateNodeParams;
 import com.enonic.xp.node.DeleteNodeParams;
@@ -21,6 +24,7 @@ import com.enonic.xp.node.PushNodeParams;
 import com.enonic.xp.node.RefreshMode;
 import com.enonic.xp.node.UpdateNodeParams;
 import com.enonic.xp.repository.BranchNotFoundException;
+import com.enonic.xp.repository.CreateBranchParams;
 import com.enonic.xp.repository.DeleteBranchParams;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -140,14 +144,18 @@ class NodeCacheTest
     @Test
     void deleted_branch()
     {
+        final Branch branch = Branch.from( "temporary" );
+        final Context branchContext = ContextBuilder.from( ctxDefault() ).branch( branch ).build();
+
         cached( () -> {
             final Node node = create( NodePath.ROOT, "node" );
-            nodeService.push( PushNodeParams.create().ids( NodeIds.from( node.id() ) ).target( WS_OTHER ).build() );
-            ctxOther().runWith( () -> read( node ) );
+            ctxDefaultAdmin().callWith( () -> repositoryService.createBranch( CreateBranchParams.from( branch ) ) );
+            nodeService.push( PushNodeParams.create().ids( NodeIds.from( node.id() ) ).target( branch ).build() );
+            branchContext.runWith( () -> read( node ) );
 
-            ctxDefaultAdmin().callWith( () -> repositoryService.deleteBranch( DeleteBranchParams.from( WS_OTHER ) ) );
+            ctxDefaultAdmin().callWith( () -> repositoryService.deleteBranch( DeleteBranchParams.from( branch ) ) );
 
-            assertThatThrownBy( () -> ctxOther().runWith( () -> read( node ) ) ).isInstanceOf( BranchNotFoundException.class );
+            assertThatThrownBy( () -> branchContext.runWith( () -> read( node ) ) ).isInstanceOf( BranchNotFoundException.class );
         } );
     }
 
