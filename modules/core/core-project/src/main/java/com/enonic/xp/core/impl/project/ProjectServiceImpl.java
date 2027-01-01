@@ -54,6 +54,7 @@ import com.enonic.xp.node.ApplyPermissionsScope;
 import com.enonic.xp.node.Attributes;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeEditor;
+import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.node.NodeService;
 import com.enonic.xp.node.PatchNodeParams;
 import com.enonic.xp.node.VersionAttributesResolver;
@@ -612,47 +613,29 @@ public class ProjectServiceImpl
             throw new ProjectNotFoundException( projectName );
         }
 
-        final Node currentContentRoot = getProjectContentRoot( projectName );
-        if ( currentContentRoot == null )
-        {
-            throw new ProjectNotFoundException( projectName );
-        }
-        final Project current = toProject( repository, currentContentRoot );
-        if ( current == null )
-        {
-            throw new ProjectNotFoundException( projectName );
-        }
-
-        final EditableProject editable = new EditableProject( current );
-        params.getEditor().edit( editable );
-
-        Preconditions.checkArgument( editable.displayName != null && !editable.displayName.isBlank(),
-                                     "displayName must not be null or blank" );
+        final Project modified = requireNonNull( toProject( repository, updateProjectContentRoot( repository, params ) ) );
 
         UpdateProjectRoleNamesCommand.create()
             .securityService( securityService )
             .projectName( projectName )
-            .projectDisplayName( editable.displayName )
+            .projectDisplayName( modified.getDisplayName() )
             .build()
             .execute();
 
-        final Node updatedContentRootNode = updateProjectContentRoot( projectName, editable, params.getIcon(), params.isRemoveIcon() );
-
-        final Project.Builder project = Project.create()
-            .name( projectName )
-            .displayName( editable.displayName )
-            .description( editable.description )
-            .language( editable.language );
-        current.getParents().forEach( project::addParent );
-        requireNonNullElse( editable.siteConfigs, SiteConfigs.empty() ).forEach( project::addSiteConfig );
-        buildIcon( project, updatedContentRootNode.data() );
-        return project.build();
+        return modified;
     }
 
-    private Node updateProjectContentRoot( final ProjectName projectName, final EditableProject editable,
-                                           final @Nullable CreateAttachment icon, final boolean removeIcon )
+    private Node updateProjectContentRoot( final Repository repository, final ModifyProjectParams params )
     {
+        final CreateAttachment icon = params.getIcon();
+
         final NodeEditor editor = edit -> {
+            final EditableProject editable = new EditableProject( requireNonNull( toProject( repository, edit.source ) ) );
+            params.getEditor().edit( editable );
+
+            Preconditions.checkArgument( editable.displayName != null && !editable.displayName.isBlank(),
+                                         "displayName must not be null or blank" );
+
             final PropertySet propertySet = edit.data.getRoot();
 
             propertySet.resetString( ContentPropertyNames.DISPLAY_NAME, editable.displayName );
@@ -670,7 +653,7 @@ public class ProjectServiceImpl
                 propertySet.removeProperties( ContentPropertyNames.ATTACHMENT );
                 AttachmentSerializer.create( propertySet, CreateAttachments.from( icon ) );
             }
-            else if ( removeIcon )
+            else if ( params.isRemoveIcon() )
             {
                 propertySet.removeProperties( ContentPropertyNames.ATTACHMENT );
             }
@@ -686,8 +669,15 @@ public class ProjectServiceImpl
             patchBuilder.attachBinary( icon.getBinaryReference(), icon.getByteSource() );
         }
         final PatchNodeParams patchParams = patchBuilder.build();
-        return contentRootDataContext( projectName ).callWith(
-            () -> nodeService.patch( patchParams ).getResult( ContextAccessor.current().getBranch() ) );
+        try
+        {
+            return contentRootDataContext( params.getName() ).callWith(
+                () -> nodeService.patch( patchParams ).getResult( ContextAccessor.current().getBranch() ) );
+        }
+        catch ( NodeNotFoundException | BranchNotFoundException e )
+        {
+            throw new ProjectNotFoundException( params.getName() );
+        }
     }
 
     private static VersionAttributesResolver projectVersionAttributesResolver( final String actionKey )
