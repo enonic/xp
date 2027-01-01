@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -253,9 +252,7 @@ public class PushNodesCommand
         final InternalContext targetContext =
             InternalContext.create( targetContext() ).searchPreference( SearchPreference.PRIMARY ).build();
 
-        return this.nodeStorageService.getNodeBranchEntriesByPaths( paths.build(), targetContext )
-            .stream()
-            .collect( Collectors.toMap( NodeBranchEntry::getNodePath, Function.identity(), ( first, _ ) -> first ) );
+        return this.nodeStorageService.getNodeBranchEntriesByPaths( paths.build(), targetContext );
     }
 
     private static boolean targetAlreadyExists( final @Nullable NodeBranchEntry existing, final NodeComparisons comparisons )

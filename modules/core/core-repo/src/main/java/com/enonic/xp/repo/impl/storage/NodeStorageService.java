@@ -2,6 +2,7 @@ package com.enonic.xp.repo.impl.storage;
 
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 
 import com.enonic.xp.node.Attributes;
@@ -61,7 +62,7 @@ public interface NodeStorageService
 
     NodeBranchEntry getNodeBranchEntry( NodePath nodePath, InternalContext context );
 
-    NodeBranchEntries getNodeBranchEntriesByPaths( NodePaths nodePaths, InternalContext context );
+    Map<NodePath, NodeBranchEntry> getNodeBranchEntriesByPaths( NodePaths nodePaths, InternalContext context );
 
     NodeBranchEntries getNodeBranchEntries( NodeIds nodeIds, InternalContext context );
 

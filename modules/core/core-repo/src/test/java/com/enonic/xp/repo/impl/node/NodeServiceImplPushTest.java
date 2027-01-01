@@ -3,10 +3,13 @@ package com.enonic.xp.repo.impl.node;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -91,7 +94,7 @@ class NodeServiceImplPushTest
         final NodeBranchEntry parent = createEntry( "parent", "/parent" );
         final NodeBranchEntry child = createEntry( "child", "/parent/child" );
         sourceContains( List.of( child, parent ) );
-        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( NodeBranchEntries.empty() );
+        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( Map.of() );
 
         final List<Integer> progress = new ArrayList<>();
         assertThat( push( List.of( child, parent ), progress ).getSuccessful() ).hasSize( 2 );
@@ -109,7 +112,7 @@ class NodeServiceImplPushTest
     {
         final List<NodeBranchEntry> entries = List.of( createEntry( "a", "/a" ), createEntry( "b", "/b" ), createEntry( "c", "/c" ) );
         sourceContains( entries );
-        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( NodeBranchEntries.empty() );
+        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( Map.of() );
         final NodeStorageException failure = new NodeStorageException( "failed" );
         doNothing().doThrow( failure ).when( storageService ).push( any(), any() );
 
@@ -119,13 +122,15 @@ class NodeServiceImplPushTest
         verify( storageService, never() ).push( eq( entries.getLast() ), any() );
     }
 
-    @Test
-    void node_at_same_path_exists_in_target()
+    @ParameterizedTest
+    @ValueSource(strings = {"/parent/NODE", "/parent/\u0130"})
+    void node_at_same_path_exists_in_target( final String existingPath )
     {
         final List<NodeBranchEntry> entries = List.of( createEntry( "node", "/parent/node" ) );
         sourceContains( entries );
         when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn(
-            createEntries( List.of( createEntry( "parent", "/parent" ), createEntry( "other", "/parent/NODE" ) ) ) );
+            Map.of( new NodePath( "/parent" ), createEntry( "parent", "/parent" ), new NodePath( "/parent/node" ),
+                    createEntry( "other", existingPath ) ) );
 
         assertThat( push( entries, new ArrayList<>() ).getFailed() ).extracting( PushNodeResult::getFailureReason )
             .containsExactly( PushNodeResult.Reason.ALREADY_EXIST );
@@ -137,7 +142,7 @@ class NodeServiceImplPushTest
     {
         final List<NodeBranchEntry> entries = List.of( createEntry( "node", "/parent/node" ) );
         sourceContains( entries );
-        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( NodeBranchEntries.empty() );
+        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( Map.of() );
 
         push( entries, new ArrayList<>() );
 
@@ -150,7 +155,7 @@ class NodeServiceImplPushTest
     {
         final List<NodeBranchEntry> entries = List.of( createEntry( "node", "/parent/node" ) );
         sourceContains( entries );
-        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( NodeBranchEntries.empty() );
+        when( storageService.getNodeBranchEntriesByPaths( any(), inTarget() ) ).thenReturn( Map.of() );
 
         assertThat( push( entries, new ArrayList<>() ).getFailed() ).extracting( PushNodeResult::getFailureReason )
             .containsExactly( PushNodeResult.Reason.PARENT_NOT_FOUND );
