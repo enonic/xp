@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import org.elasticsearch.action.bulk.BulkItemResponse;
-import org.elasticsearch.action.bulk.BulkRequest;
-import org.elasticsearch.action.bulk.BulkResponse;
-import org.elasticsearch.action.delete.DeleteRequest;
+import org.elasticsearch.action.delete.DeleteAction;
+import org.elasticsearch.action.delete.DeleteRequestBuilder;
 import org.elasticsearch.action.get.GetRequest;
 import org.elasticsearch.action.get.GetResponse;
 import org.elasticsearch.action.get.MultiGetAction;
@@ -24,7 +22,6 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 import com.google.common.base.Throwables;
-import com.google.common.collect.Lists;
 
 import com.enonic.xp.node.NodeStorageException;
 import com.enonic.xp.repo.impl.SearchPreference;
@@ -48,8 +45,6 @@ public class StorageDaoImpl
     implements StorageDao
 {
     private static final long DEFAULT_STORE_TIMEOUT_SECONDS = 10;
-
-    private static final int DELETE_BATCH_SIZE = 1_000;
 
     private Client client;
 
@@ -119,39 +114,31 @@ public class StorageDaoImpl
     @Override
     public void delete( final DeleteRequests requests )
     {
-        final String index = requests.getSettings().getStorageName().getName();
-        final String type = requests.getSettings().getStorageType().getName();
+        final StorageSource settings = requests.getSettings();
 
-        for ( final List<RoutableId> ids : Lists.partition( requests.getIds(), DELETE_BATCH_SIZE ) )
+        for ( final RoutableId id : requests.getIds() )
         {
-            final BulkRequest bulkRequest = new BulkRequest().refresh( requests.isForceRefresh() );
-            ids.forEach( id -> bulkRequest.add( new DeleteRequest( index, type, id.id ).routing( id.routing ) ) );
-
-            final BulkResponse response;
             try
             {
-                response = this.client.bulk( bulkRequest ).actionGet( requests.getTimeout(), TimeUnit.SECONDS );
+                final org.elasticsearch.action.delete.DeleteRequest request =
+                    new DeleteRequestBuilder( this.client, DeleteAction.INSTANCE ).setIndex( settings.getStorageName().getName() )
+                        .setType( settings.getStorageType().getName() )
+                        .setRefresh( requests.isForceRefresh() )
+                        .setId( id.id )
+                        .setRouting( id.routing )
+                        .request();
+
+                this.client.delete( request ).actionGet( requests.getTimeout(), TimeUnit.SECONDS );
+            }
+            catch ( ClusterBlockException e )
+            {
+                throw new NodeStorageException( "Cannot delete node " + id + ", Repository in 'READ-ONLY mode'" );
             }
             catch ( Exception e )
             {
-                throw deleteFailure( ids.getFirst(), e );
-            }
-
-            for ( final BulkItemResponse item : response )
-            {
-                if ( item.isFailed() )
-                {
-                    throw deleteFailure( ids.get( item.getItemId() ), item.getFailure().getCause() );
-                }
+                throw new NodeStorageException( "Cannot delete node " + id, e );
             }
         }
-    }
-
-    private static NodeStorageException deleteFailure( final RoutableId id, final Throwable cause )
-    {
-        return cause instanceof ClusterBlockException
-            ? new NodeStorageException( "Cannot delete node " + id.id + ", Repository in 'READ-ONLY mode'" )
-            : new NodeStorageException( "Cannot delete node " + id.id, cause );
     }
 
     @Override
