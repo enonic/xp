@@ -281,9 +281,8 @@ public class NodeStorageServiceImpl
     @Override
     public Nodes get( final NodePaths nodePaths, final InternalContext context )
     {
-        final Stream<NodeBranchEntry> stream =
-            nodePaths.stream().map( nodePath -> this.branchService.get( nodePath, context ) ).filter( Objects::nonNull );
-        return doReturnNodes( stream, context );
+        final Map<NodePath, NodeBranchEntry> entries = this.branchService.getByPaths( nodePaths, context );
+        return doReturnNodes( nodePaths.stream().map( entries::get ).filter( Objects::nonNull ), context );
     }
 
     @Override

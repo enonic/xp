@@ -246,6 +246,66 @@ class BranchServiceImplTest
     }
 
     @Test
+    void searched_paths_are_cached()
+    {
+        final InternalContext context = createContext();
+        final NodePaths paths = NodePaths.from( "/a", "/b" );
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 2, createHit( "1", "/a" ), createHit( "2", "/b" ) ) );
+        when( this.storageDao.getByIds( any() ) ).thenReturn( List.of( createResult( "1", "/a" ), createResult( "2", "/b" ) ) );
+
+        this.branchService.getByPaths( paths, context );
+
+        assertThat( this.branchService.getByPaths( paths, context ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
+            .containsExactly( NodeId.from( "1" ), NodeId.from( "2" ) );
+        verify( this.searchDao ).search( any() );
+        verify( this.storageDao ).refresh( any() );
+    }
+
+    @Test
+    void path_that_only_index_recognizes_is_not_cached()
+    {
+        final InternalContext context = createContext();
+        when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 1, createHit( "1", "/i\u0307" ) ) );
+
+        this.branchService.getByPaths( NodePaths.from( "/\u0130", "/b" ), context );
+
+        assertThat( this.branchService.isPathCached( new NodePath( "/\u0130" ), context ) ).isFalse();
+    }
+
+    @Test
+    void newer_cached_id_is_kept_after_search()
+    {
+        final InternalContext context = createContext();
+        final NodePath path = new NodePath( "/a" );
+        final Map<String, String> storage = stubStorage();
+        storage.put( "2", "/a" );
+        when( this.searchDao.search( any() ) ).thenAnswer( _ -> {
+            this.branchService.store( createEntry( "2", path ), context );
+            return createSearchResult( 1, createHit( "1", "/a" ) );
+        } );
+
+        this.branchService.getByPaths( NodePaths.from( "/a", "/b" ), context );
+
+        assertThat( this.branchService.get( path, context ).getNodeId() ).isEqualTo( NodeId.from( "2" ) );
+        verify( this.searchDao ).search( any() );
+    }
+
+    @Test
+    void root_is_read_by_id_with_cached_paths()
+    {
+        final InternalContext context = createContext();
+        this.branchService.store( createEntry( "1", new NodePath( "/a" ) ), context );
+        when( this.storageDao.getByIds( any() ) ).thenReturn(
+            List.of( createResult( NodeId.ROOT.toString(), "/" ), createResult( "1", "/a" ) ) );
+
+        assertThat( this.branchService.getByPaths( NodePaths.from( "/", "/a" ), context ).values() )
+            .extracting( NodeBranchEntry::getNodeId )
+            .containsExactly( NodeId.ROOT, NodeId.from( "1" ) );
+        verifyNoInteractions( this.searchDao );
+    }
+
+    @Test
     void all_entries_are_read_when_nodes_share_path()
     {
         when( this.searchDao.search( any() ) ).thenReturn( createSearchResult( 3, createHit( "1", "/a" ), createHit( "2", "/a" ) ),
