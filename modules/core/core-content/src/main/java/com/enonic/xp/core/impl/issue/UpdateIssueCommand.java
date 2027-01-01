@@ -7,11 +7,11 @@ import com.enonic.xp.issue.EditableIssue;
 import com.enonic.xp.issue.EditablePublishRequestIssue;
 import com.enonic.xp.issue.Issue;
 import com.enonic.xp.issue.IssueEditor;
-import com.enonic.xp.issue.IssueId;
+import com.enonic.xp.issue.IssueNotFoundException;
 import com.enonic.xp.issue.PublishRequestIssue;
 import com.enonic.xp.issue.UpdateIssueParams;
-import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
+import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.node.RefreshMode;
 import com.enonic.xp.node.UpdateNodeParams;
 import com.enonic.xp.security.User;
@@ -38,16 +38,21 @@ public class UpdateIssueCommand
 
     private Issue doExecute()
     {
-        Issue editedIssue = editIssue( params.getEditor(), getIssue( params.getId() ) );
-
         final UpdateNodeParams updateNodeParams = UpdateNodeParams.create()
-            .id( NodeId.from( editedIssue.getId() ) )
-            .editor( editableNode -> editableNode.data = ISSUE_DATA_SERIALIZER.toUpdateNodeData( editedIssue ) )
+            .id( NodeId.from( params.getId() ) )
+            .editor( editableNode -> editableNode.data = ISSUE_DATA_SERIALIZER.toUpdateNodeData(
+                editIssue( params.getEditor(), IssueNodeTranslator.fromNode( editableNode.build() ) ) ) )
             .refresh( RefreshMode.ALL )
             .build();
-        final Node updatedNode = this.nodeService.update( updateNodeParams );
 
-        return IssueNodeTranslator.fromNode( updatedNode );
+        try
+        {
+            return IssueNodeTranslator.fromNode( this.nodeService.update( updateNodeParams ) );
+        }
+        catch ( NodeNotFoundException e )
+        {
+            throw new IssueNotFoundException( params.getId() );
+        }
     }
 
     private Issue editIssue( final IssueEditor editor, final Issue original )
@@ -61,11 +66,6 @@ public class UpdateIssueCommand
         }
 
         return editableIssue.builder().modifiedTime( Millis.now() ).modifier( getCurrentUser().getKey() ).build();
-    }
-
-    private Issue getIssue( final IssueId issueId )
-    {
-        return GetIssueByIdCommand.create().issueId( issueId ).nodeService( this.nodeService ).build().execute();
     }
 
     User getCurrentUser()
