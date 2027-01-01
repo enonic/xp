@@ -139,6 +139,21 @@ class PushNodesCommandTest
 
 
     @Test
+    void push_fail_if_index_matches_other_letter_case()
+    {
+        final Node node = createNode( CreateNodeParams.create().parent( NodePath.ROOT ).name( "i" ).build() );
+        final Node other = createNode( CreateNodeParams.create().parent( NodePath.ROOT ).name( "other" ).build() );
+
+        ctxOther().callWith( () -> createNode( CreateNodeParams.create().parent( NodePath.ROOT ).name( "\u0130" ).build() ) );
+
+        final PushNodesResult result = pushNodes( WS_OTHER, node.id(), other.id() );
+
+        assertThat( result.getFailed() ).extracting( PushNodeResult::getNodeId, PushNodeResult::getFailureReason )
+            .containsExactly( tuple( node.id(), PushNodeResult.Reason.ALREADY_EXIST ) );
+        assertThat( result.getSuccessful() ).extracting( PushNodeResult::getNodeId ).containsExactly( other.id() );
+    }
+
+    @Test
     void push_rename_push_test()
     {
         PushNodesResult result;

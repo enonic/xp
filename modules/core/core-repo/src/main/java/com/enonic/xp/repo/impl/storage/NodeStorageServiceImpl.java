@@ -354,6 +354,12 @@ public class NodeStorageServiceImpl
     }
 
     @Override
+    public Map<NodePath, NodeBranchEntry> getNodeBranchEntriesByPaths( final NodePaths nodePaths, final InternalContext context )
+    {
+        return this.branchService.getByPaths( nodePaths, context );
+    }
+
+    @Override
     public void invalidate()
     {
         this.branchService.evictAllPaths();
