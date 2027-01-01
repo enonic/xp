@@ -4,6 +4,8 @@ import java.io.IOException;
 
 import org.elasticsearch.action.ActionFuture;
 import org.elasticsearch.action.admin.indices.refresh.RefreshResponse;
+import org.elasticsearch.action.get.GetRequest;
+import org.elasticsearch.action.get.GetResponse;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -28,9 +31,11 @@ import com.enonic.xp.repository.RepositoryId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +46,9 @@ class StorageDaoImplTest
 
     @Mock
     private ActionFuture<MultiGetResponse> response;
+
+    @Mock
+    private ActionFuture<GetResponse> getFuture;
 
     private StorageDaoImpl storageDao;
 
@@ -85,6 +93,32 @@ class StorageDaoImplTest
             expected );
     }
 
+    @Test
+    void getById_is_realtime()
+    {
+        when( client.get( any( GetRequest.class ) ) ).thenReturn( getFuture );
+        when( getFuture.actionGet( anyLong(), any() ) ).thenReturn( mock( GetResponse.class ) );
+
+        storageDao.getById( createGetByIdRequest() );
+
+        final ArgumentCaptor<GetRequest> captor = ArgumentCaptor.captor();
+        verify( client ).get( captor.capture() );
+        assertThat( captor.getValue() ).extracting( "realtime" ).isEqualTo( true );
+    }
+
+    @Test
+    void getByIds_is_realtime()
+    {
+        when( client.multiGet( any( MultiGetRequest.class ) ) ).thenReturn( response );
+        when( response.actionGet() ).thenReturn( new MultiGetResponse( new MultiGetItemResponse[0] ) );
+
+        storageDao.getByIds( createRequest() );
+
+        final ArgumentCaptor<MultiGetRequest> captor = ArgumentCaptor.captor();
+        verify( client ).multiGet( captor.capture() );
+        assertThat( (Object) captor.getValue() ).extracting( "realtime" ).isEqualTo( true );
+    }
+
     private void itemFailsWith( final Throwable failure )
     {
         when( client.multiGet( any( MultiGetRequest.class ) ) ).thenReturn( response );
@@ -96,13 +130,18 @@ class StorageDaoImplTest
     private static GetByIdsRequest createRequest()
     {
         final GetByIdsRequest request = new GetByIdsRequest( null );
-        request.add( GetByIdRequest.create()
-                         .id( "my-id" )
-                         .storageSettings( StorageSource.create()
-                                               .storageName( StoreStorageName.from( RepositoryId.from( "my-repo" ) ) )
-                                               .storageType( StaticStorageType.BRANCH )
-                                               .build() )
-                         .build() );
+        request.add( createGetByIdRequest() );
         return request;
+    }
+
+    private static GetByIdRequest createGetByIdRequest()
+    {
+        return GetByIdRequest.create()
+            .id( "my-id" )
+            .storageSettings( StorageSource.create()
+                                  .storageName( StoreStorageName.from( RepositoryId.from( "my-repo" ) ) )
+                                  .storageType( StaticStorageType.BRANCH )
+                                  .build() )
+            .build();
     }
 }

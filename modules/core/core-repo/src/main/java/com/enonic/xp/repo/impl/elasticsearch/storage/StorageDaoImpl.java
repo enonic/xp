@@ -151,6 +151,7 @@ public class StorageDaoImpl
                 .fetchSourceContext(
                     request.getReturnFields() == null ? FetchSourceContext.DO_NOT_FETCH_SOURCE : FetchSourceContext.FETCH_SOURCE )
                 .preference( requireNonNullElse( request.getSearchPreference(), SearchPreference.LOCAL ).getName() )
+                .realtime( true )
                 .id( request.getId() )
                 .routing( request.getRouting() );
 
@@ -169,7 +170,7 @@ public class StorageDaoImpl
 
         final MultiGetRequestBuilder multiGetRequestBuilder =
             new MultiGetRequestBuilder( this.client, MultiGetAction.INSTANCE ).setPreference(
-                requireNonNullElse( requests.getSearchPreference(), SearchPreference.LOCAL ).getName() );
+                requireNonNullElse( requests.getSearchPreference(), SearchPreference.LOCAL ).getName() ).setRealtime( true );
 
         for ( final GetByIdRequest request : requests.getRequests() )
         {
