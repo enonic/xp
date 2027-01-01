@@ -1,12 +1,13 @@
 package com.enonic.xp.lib.node;
 
+import java.util.function.Consumer;
+
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.lib.node.mapper.NodeMapper;
 import com.enonic.xp.lib.value.ScriptValueTranslator;
-import com.enonic.xp.lib.value.ScriptValueTranslatorResult;
-import com.enonic.xp.node.BinaryAttachments;
-import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeEditor;
+import com.enonic.xp.node.NodeId;
+import com.enonic.xp.node.NodePath;
 import com.enonic.xp.script.ScriptValue;
 
 final class NodeHandlerUtils
@@ -15,36 +16,32 @@ final class NodeHandlerUtils
     {
     }
 
-    static NodeEditorInput prepareEditorInput( final Node node, final ScriptValue editorScript )
-    {
-        final ScriptValue appliedResult = applyEditor( node, editorScript );
-
-        if ( appliedResult == null )
-        {
-            throw new IllegalArgumentException( "Editor script did not return a value." );
-        }
-
-        final BinaryAttachments attachments = new BinaryAttachmentsParser().parse( appliedResult );
-        final NodeEditor nodeEditor = createEditor( appliedResult );
-
-        return new NodeEditorInput( nodeEditor, attachments );
-    }
-
-    private static ScriptValue applyEditor( final Node node, final ScriptValue editor )
-    {
-        final NodeMapper nodeMapper = new NodeMapper( node, true );
-        return editor.call( nodeMapper );
-    }
-
-    private static NodeEditor createEditor( final ScriptValue updatedNode )
+    static NodeEditor createEditor( final ScriptValue editorScript )
     {
         return edit -> {
-            if ( updatedNode != null )
+            final ScriptValue editedNode = editorScript.call( new NodeMapper( edit.source, true ) );
+
+            if ( editedNode == null )
             {
-                final ScriptValueTranslatorResult result = new ScriptValueTranslator( false ).create( updatedNode );
-                final PropertyTree tree = result.getPropertyTree();
-                UpdateNodeExecutor.create().editableNode( edit ).propertyTree( tree ).build().execute();
+                throw new IllegalArgumentException( "Editor script did not return a value." );
             }
+
+            edit.binaryAttachments.addAll( new BinaryAttachmentsParser().parse( editedNode ).getList() );
+
+            final PropertyTree tree = new ScriptValueTranslator( false ).create( editedNode ).getPropertyTree();
+            UpdateNodeExecutor.create().editableNode( edit ).propertyTree( tree ).build().execute();
         };
+    }
+
+    static void applyKey( final NodeKey key, final Consumer<NodeId> id, final Consumer<NodePath> path )
+    {
+        if ( key.isId() )
+        {
+            id.accept( key.getAsNodeId() );
+        }
+        else
+        {
+            path.accept( key.getAsPath() );
+        }
     }
 }

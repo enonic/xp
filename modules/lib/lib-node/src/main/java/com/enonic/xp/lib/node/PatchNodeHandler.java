@@ -2,10 +2,7 @@ package com.enonic.xp.lib.node;
 
 import com.enonic.xp.branch.Branches;
 import com.enonic.xp.lib.node.mapper.PatchNodeResultMapper;
-import com.enonic.xp.node.Node;
-import com.enonic.xp.node.NodeNotFoundException;
 import com.enonic.xp.node.PatchNodeParams;
-import com.enonic.xp.node.PatchNodeResult;
 import com.enonic.xp.script.ScriptValue;
 
 @SuppressWarnings("unused")
@@ -34,31 +31,11 @@ public final class PatchNodeHandler
     @Override
     public Object execute()
     {
-        final Node node = getExistingNode();
-        final NodeEditorInput editorInput = NodeHandlerUtils.prepareEditorInput( node, this.editor );
+        final PatchNodeParams.Builder params =
+            PatchNodeParams.create().branches( this.branches ).editor( NodeHandlerUtils.createEditor( this.editor ) );
+        NodeHandlerUtils.applyKey( this.nodeKey, params::id, params::path );
 
-        final PatchNodeParams params = PatchNodeParams.create()
-            .id( getNodeId( this.nodeKey ) )
-            .branches( this.branches )
-            .editor( editorInput.editor() )
-            .setBinaryAttachments( editorInput.binaryAttachments() )
-            .build();
-
-        final PatchNodeResult result = this.nodeService.patch( params );
-
-        return new PatchNodeResultMapper( result );
-    }
-
-    private Node getExistingNode()
-    {
-        final Node node = doGetNode( nodeKey );
-
-        if ( node == null )
-        {
-            throw new NodeNotFoundException( "Cannot find node with key: [" + this.nodeKey.getValue() + "]" );
-        }
-
-        return node;
+        return new PatchNodeResultMapper( this.nodeService.patch( params.build() ) );
     }
 
     public static final class Builder

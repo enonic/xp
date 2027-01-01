@@ -26,12 +26,10 @@ import com.enonic.xp.security.acl.Permission;
 import com.enonic.xp.util.GeoPoint;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,10 +44,40 @@ class PatchNodeHandlerTest
     @Test
     void nodeNotFound()
     {
-        when( nodeService.patch( isA( PatchNodeParams.class ) ) )
-            .thenReturn( PatchNodeResult.create().addResult( ContentConstants.BRANCH_MASTER, mock( Node.class ) ).build() );
+        when( nodeService.patch( isA( PatchNodeParams.class ) ) ).thenThrow( new NodeNotFoundException( "Node not found" ) );
 
-        assertThrows( NodeNotFoundException.class, () -> runScript( "/lib/xp/examples/node/patch-1.js" ) );
+        assertThatThrownBy( () -> runScript( "/lib/xp/examples/node/patch-1.js" ) ).isInstanceOf( NodeNotFoundException.class );
+    }
+
+    @Test
+    void editor_applies_to_each_version()
+    {
+        final Node draft = nodeWithText( "draft" );
+        final Node master = nodeWithText( "master" );
+
+        when( nodeService.patch( isA( PatchNodeParams.class ) ) ).thenAnswer( invocation -> {
+            final PatchNodeParams params = invocation.getArgument( 0 );
+            return PatchNodeResult.create()
+                .addResult( ContentConstants.BRANCH_DRAFT, edit( params, draft ) )
+                .addResult( ContentConstants.BRANCH_MASTER, edit( params, master ) )
+                .build();
+        } );
+
+        runFunction( "/test/PatchNodeHandlerTest.js", "editorAppliesToEachVersion" );
+    }
+
+    private static Node nodeWithText( final String text )
+    {
+        final PropertyTree data = new PropertyTree();
+        data.setString( "text", text );
+        return Node.create().id( NodeId.from( "a" ) ).parentPath( NodePath.ROOT ).name( "myNode" ).data( data ).build();
+    }
+
+    private static Node edit( final PatchNodeParams params, final Node node )
+    {
+        final EditableNode editableNode = new EditableNode( node );
+        params.getEditor().edit( editableNode );
+        return editableNode.build();
     }
 
     @Test
@@ -70,8 +98,6 @@ class PatchNodeHandlerTest
             .permissions(
                 AccessControlList.of( AccessControlEntry.create().allow( Permission.READ ).principal( RoleKeys.EVERYONE ).build() ) )
             .build();
-
-        when( nodeService.getById( eq( node.id() ) ) ).thenReturn( node );
 
         when( nodeService.patch( isA( PatchNodeParams.class ) ) )
             .thenReturn( PatchNodeResult.create()

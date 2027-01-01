@@ -1,11 +1,15 @@
 package com.enonic.xp.core.node;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+
+import com.google.common.io.ByteSource;
 
 import com.enonic.xp.branch.Branch;
 import com.enonic.xp.branch.Branches;
@@ -20,6 +24,7 @@ import com.enonic.xp.index.ChildOrder;
 import com.enonic.xp.index.IndexConfig;
 import com.enonic.xp.index.PatternIndexConfigDocument;
 import com.enonic.xp.node.ApplyNodePermissionsParams;
+import com.enonic.xp.node.BinaryAttachment;
 import com.enonic.xp.node.CreateNodeParams;
 import com.enonic.xp.node.FindNodesByQueryResult;
 import com.enonic.xp.node.Node;
@@ -40,6 +45,7 @@ import com.enonic.xp.security.acl.AccessControlEntry;
 import com.enonic.xp.security.acl.AccessControlList;
 import com.enonic.xp.security.acl.Permission;
 import com.enonic.xp.security.auth.AuthenticationInfo;
+import com.enonic.xp.util.BinaryReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -73,6 +79,23 @@ class PatchNodeCommandTest
         final Node modifiedNode = getNodeById( node.id() );
 
         assertTrue( modifiedNode.getTimestamp().isAfter( node.getTimestamp() ) );
+    }
+
+    @Test
+    void binary_attached_in_editor()
+        throws Exception
+    {
+        final Node node = createNode( CreateNodeParams.create().name( "my-node" ).parent( NodePath.ROOT ).build() );
+        final BinaryReference reference = BinaryReference.from( "my-file" );
+        final ByteSource source = ByteSource.wrap( "my-data".getBytes( StandardCharsets.UTF_8 ) );
+
+        final Node patched = nodeService.patch( PatchNodeParams.create().id( node.id() ).editor( toBeEdited -> {
+            toBeEdited.data.addBinaryReference( "file", reference );
+            toBeEdited.binaryAttachments.add( new BinaryAttachment( reference, source ) );
+        } ).build() ).getResult( ContextAccessor.current().getBranch() );
+
+        assertNotNull( patched.getAttachedBinaries().getByBinaryReference( reference ) );
+        assertTrue( source.contentEquals( nodeService.getBinary( node.id(), reference ) ) );
     }
 
     @Test

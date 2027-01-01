@@ -10,6 +10,7 @@ import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.core.internal.Millis;
 import com.enonic.xp.node.AttachedBinaries;
 import com.enonic.xp.node.Attributes;
+import com.enonic.xp.node.BinaryAttachments;
 import com.enonic.xp.node.EditableNode;
 import com.enonic.xp.node.Node;
 import com.enonic.xp.node.NodeId;
@@ -152,7 +153,10 @@ public final class PatchNodeCommand
             final AttachedBinaries updatedBinaries = UpdatedAttachedBinariesResolver.create()
                 .editableNode( editableNode )
                 .persistedNode( originalNode )
-                .binaryAttachments( this.params.getBinaryAttachments() )
+                .binaryAttachments( BinaryAttachments.create()
+                                        .addAll( this.params.getBinaryAttachments() )
+                                        .addAll( editableNode.binaryAttachments )
+                                        .build() )
                 .binaryService( this.binaryService )
                 .build()
                 .resolve();
