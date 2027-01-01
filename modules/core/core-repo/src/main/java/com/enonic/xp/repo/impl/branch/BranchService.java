@@ -30,6 +30,8 @@ public interface BranchService
 
     NodeBranchEntry get( NodePath nodePath, InternalContext context );
 
+    boolean isPathCached( NodePath nodePath, InternalContext context );
+
     NodeBranchEntries getByPaths( NodePaths nodePaths, InternalContext context );
 
     void evictPath( NodePath nodePath, InternalContext context );

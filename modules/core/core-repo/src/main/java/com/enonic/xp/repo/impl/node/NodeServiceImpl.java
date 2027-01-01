@@ -347,7 +347,7 @@ public class NodeServiceImpl
 
     private FindNodesByParentResult executeFindByParent( final FindNodesByParentParams params )
     {
-        final NodeQuery query = verifyContextDuring( () -> createChildrenQuery( params ) );
+        final NodeQuery query = verifyContextDuring( params.getParentPath(), () -> createChildrenQuery( params ) );
         if ( query == null )
         {
             return FindNodesByParentResult.create().nodeIds( NodeIds.empty() ).build();
@@ -489,7 +489,8 @@ public class NodeServiceImpl
             trace.attribute( "branch", Objects.toString( ContextAccessor.current().getBranch(), null ) );
         } );
 
-        final FindNodesByQueryResult result = executeFindByQuery( verifyContextDuring( () -> applyChildOrderOfParent( nodeQuery ) ) );
+        final NodeQuery orderedQuery = verifyContextDuring( nodeQuery.getParent(), () -> applyChildOrderOfParent( nodeQuery ) );
+        final FindNodesByQueryResult result = executeFindByQuery( orderedQuery );
 
         Tracer.attribute( "hits", result.getTotalHits() );
 
@@ -1095,9 +1096,15 @@ public class NodeServiceImpl
         verifyBranches( currentContext.getBranch() );
     }
 
-    private <T> T verifyContextDuring( final Supplier<T> action )
+    private <T> T verifyContextDuring( final @Nullable NodePath pathToRead, final Supplier<T> action )
     {
         final Context currentContext = ContextAccessor.current();
+        if ( pathToRead != null && !this.nodeStorageService.isPathCached( pathToRead, InternalContext.from( currentContext ) ) )
+        {
+            verifyContext();
+            return action.get();
+        }
+
         final Runnable verification =
             NodeHelper.verifyBranchExistsAsync( this.nodeStorageService, currentContext.getRepositoryId(), currentContext.getBranch() );
 

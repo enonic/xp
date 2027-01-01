@@ -361,6 +361,12 @@ public class NodeStorageServiceImpl
     }
 
     @Override
+    public boolean isPathCached( final NodePath nodePath, final InternalContext context )
+    {
+        return this.branchService.isPathCached( nodePath, context );
+    }
+
+    @Override
     public NodeBranchEntries getNodeBranchEntriesByPaths( final NodePaths nodePaths, final InternalContext context )
     {
         return this.branchService.getByPaths( nodePaths, context );

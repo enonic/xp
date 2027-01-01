@@ -81,6 +81,7 @@ class NodeServiceImplReadTest
         nodeService = new NodeServiceImpl( indexServiceInternal, storageService, searchService, eventPublisher, binaryService );
         lenient().when( storageService.existsAsync( eq( NodeId.ROOT ), any() ) ).thenReturn( rootExists );
         lenient().when( rootExists.getAsBoolean() ).thenReturn( true );
+        lenient().when( storageService.isPathCached( eq( NODE.path() ), any() ) ).thenReturn( true );
         lenient().when( searchService.query( any( NodeQuery.class ), any(), any() ) ).thenReturn( SearchResult.create().hits( List.of() ).build() );
     }
 
@@ -118,6 +119,18 @@ class NodeServiceImplReadTest
         assertThatThrownBy( this::findByQuery ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByParentPath ).isInstanceOf( BranchNotFoundException.class );
         assertThatThrownBy( this::findByParentId ).isInstanceOf( BranchNotFoundException.class );
+        verifyNoInteractions( searchService );
+    }
+
+    @Test
+    void uncached_parent_path_is_not_searched_when_branch_is_missing()
+    {
+        when( storageService.isPathCached( eq( NODE.path() ), any() ) ).thenReturn( false );
+        when( storageService.exists( eq( NodeId.ROOT ), any() ) ).thenReturn( false );
+
+        assertThatThrownBy( this::findByQuery ).isInstanceOf( BranchNotFoundException.class );
+        assertThatThrownBy( this::findByParentPath ).isInstanceOf( BranchNotFoundException.class );
+        verify( storageService, never() ).get( any( NodePath.class ), any() );
         verifyNoInteractions( searchService );
     }
 

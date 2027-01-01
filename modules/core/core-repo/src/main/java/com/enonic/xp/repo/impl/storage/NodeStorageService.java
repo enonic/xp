@@ -62,6 +62,8 @@ public interface NodeStorageService
 
     NodeBranchEntry getNodeBranchEntry( NodePath nodePath, InternalContext context );
 
+    boolean isPathCached( NodePath nodePath, InternalContext context );
+
     NodeBranchEntries getNodeBranchEntriesByPaths( NodePaths nodePaths, InternalContext context );
 
     NodeBranchEntries getNodeBranchEntries( NodeIds nodeIds, InternalContext context );

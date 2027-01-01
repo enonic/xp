@@ -250,6 +250,13 @@ public class BranchServiceImpl
         return found.get();
     }
 
+    @Override
+    public boolean isPathCached( final NodePath nodePath, final InternalContext context )
+    {
+        return nodePath.isRoot() ||
+            cache.getIfPresent( new BranchPath( context.getRepositoryId(), context.getBranch(), nodePath ) ) != null;
+    }
+
     private Optional<NodeBranchEntry> findAtPath( final NodePath nodePath, final InternalContext context )
     {
         return getFirstEntry( refreshAndSearch( nodePath, context ) );
